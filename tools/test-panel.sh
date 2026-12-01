@@ -8,13 +8,22 @@ S="$TOP/overlay/usr/local/sbin/rg35xxh-panel"
 fail=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 run() {   # run <PE6> -> output in $T/out.txt
-  RG35XXH_PANEL_BOOT="$T/boot" RG35XXH_PANEL_STATE="$T/state" RG35XXH_PANEL_TEST_PE6="$1" \
-    RG35XXH_PANEL_DRYRUN=1 python3 "$S" > "$T/out.txt" 2>&1 || true
+  status=0
+  RG35XXH_PANEL_BOOT="$T/boot" RG35XXH_PANEL_STATE="$T/state" RG35XXH_PANEL_MODEL_FILE="$T/model" \
+    RG35XXH_PANEL_TEST_PE6="$1" RG35XXH_PANEL_DRYRUN=1 python3 "$S" > "$T/out.txt" 2>&1 || status=$?
 }
 printf 'regular' > "$T/boot/dtb-regular.img"
 printf 'rev6'    > "$T/boot/dtb-rev6.img"
 cp "$T/boot/dtb-regular.img" "$T/boot/dtb.img"
 is() { cmp -s "$T/boot/dtb.img" "$T/boot/dtb-$1.img"; }
+
+printf 'model=rg40xx-v\nram=DDR4\n' > "$T/model"
+run 0
+check "other model skips the panel check" "[ '$status' = 0 ] && is regular && grep -Fxq 'rg35xxh-panel: model file does not identify an RG35XX H, skipping panel check' '$T/out.txt' && [ \"\$(wc -l < '$T/out.txt')\" = 1 ] && [ ! -e '$T/state' ] && [ ! -e '$T/boot/logs/panel.txt' ]"
+printf 'ram=DDR4\n' > "$T/model"
+run 0
+check "model file without a model ID skips the panel check" "[ '$status' = 0 ] && is regular && grep -q 'skipping panel check' '$T/out.txt'"
+printf 'model=rg35xx-h\nram=DDR4\n' > "$T/model"
 
 run 1
 check "regular board, regular dtb: nothing" "is regular && grep -q 'matches' '$T/out.txt' && [ ! -e '$T/boot/logs/panel.txt' ]"
@@ -58,7 +67,12 @@ run 0
 run 1
 check "empty source file: dtb.img unchanged" "is rev6"
 printf 'regular' > "$T/boot/dtb-regular.img"; cp "$T/boot/dtb-regular.img" "$T/boot/dtb.img"
-rm "$T/boot/dtb-rev6.img"
+safe_rm "$T/boot/dtb-rev6.img"
 run 0
 check "rev6 file missing: nothing changed" "is regular && grep -q missing '$T/out.txt'"
+printf 'rev6' > "$T/boot/dtb-rev6.img"
+safe_rm "$T/model"
+run 0
+check "migrated card without a model file still switches" "[ '$status' = 0 ] && is rev6 && grep -q 'switching to dtb-rev6.img' '$T/out.txt'"
+
 [ "$fail" = 0 ] && echo "all panel tests passed" || { echo "panel tests FAILED"; exit 1; }
