@@ -1,5 +1,15 @@
 # Handtop changelog
 
+## v0.5.1
+Fixes for the update system, and the first update you can get without reflashing.
+
+- **Moving a v0.4.x card over no longer says you changed `usb_f_fs_xinput.ko`** when you didn't. Handtop's kernel modules are now part of what the move compares, so only files you really changed are listed and backed up.
+- **Going back (`handtop=previous`) no longer refuses some rollbacks that would work.** The check before going back now only counts packages that actually change.
+- **Clearer permission notes when moving over.** The result now says which file permissions are back to Handtop's and which stayed as you set them, and warns if a sudoers file needs attention.
+- **Safer package reinstalls.** If reinstalling a Handtop package fails half-way, Debian's original settings files stay protected.
+- **FFmpeg rebuilt (Handtop revision 2).** Same version and same hardware decoding; the library no longer carries the build machine's paths. It arrives as an ordinary update, and going back takes it back too.
+- **For builders:** the archive now checks every new package against the published one before it, adds packages in all-or-nothing batches, and keeps a history of FFmpeg's build inputs; the root tests clean up only what their own run created.
+
 ## v0.5.0
 Updates without reflashing: Handtop now updates itself from Apps → Update, and v0.4.0 / v0.4.1 cards can move over with one command.
 
