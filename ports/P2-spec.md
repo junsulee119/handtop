@@ -1,6 +1,6 @@
 # P2: profiles and build (spec)
 
-**Status (2026-12-01): draft for Jason's review.** Once the open questions at the end are decided, this file is the contract the P2 tasks follow; a task that needs to break it stops and says so instead of inventing its own rule. Background and the decisions behind it: [PLAN.md](PLAN.md).
+**Status (2026-12-01): agreed with Jason.** This file is the contract the P2 tasks follow; a task that needs to break it stops and says so instead of inventing its own rule. Background and the decisions behind it: [PLAN.md](PLAN.md).
 
 ## Scope
 
@@ -21,8 +21,8 @@ Not in P2: code reading profiles, screen sizes other than 640×480, the virtual 
 | Layer | Source in the repo | On the card |
 |---|---|---|
 | Platform, build values | `build/platforms/<platform>.sh` (shell, sourced by `build/config.sh`) | not shipped |
-| Platform, runtime values | `ports/profiles/platforms/<platform>.toml` | `/usr/share/handtop/profiles/platforms/<platform>.toml` |
-| Model | `ports/profiles/models/<model>.toml` | `/usr/share/handtop/profiles/models/<model>.toml` |
+| Platform, runtime values | `ports/profiles/platforms/<platform>.toml` | `/usr/local/share/handtop/profiles/platforms/<platform>.toml` |
+| Model | `ports/profiles/models/<model>.toml` | `/usr/local/share/handtop/profiles/models/<model>.toml` |
 | Which model this card is | written by the build | `/etc/handtop/model` (exists since v0.5.0: `model=` and `ram=`) |
 | Which kernel and platform the boot partition has | written by the build | `/etc/handtop/boot-abi` (exists since v0.5.0: `platform=`, `kernel=`, `kernel_sha256=`, `rocknix=`) |
 
@@ -138,14 +138,77 @@ A key may be added in a later schema version; P2 code rejects profiles with a `s
 
 ## Loader, reader, validator
 
-- **`handtop_profile`** (Python, in `src/profile/`): `load(model_id=None)` reads `/etc/handtop/model` when no ID is given and returns the model and its platform. Missing or unknown model, missing platform, unreadable or invalid file: returns `None` and logs one line; it never raises into the caller, so P3 code falls back to changing nothing.
-- **`handtop-profile`** (command): `handtop-profile get display.width`, `handtop-profile get platform.gamepad.device_name`, `handtop-profile model`. Exit 0 with the value, exit 3 when there is no usable profile. For shell scripts and session-start rendering in P3.
-- **Validator** (`tools/profiles/check.py`): all of the rules above, for every file in `ports/profiles/`; run by `tools/ci-checks.sh`. It uses the same loader, so the card and CI can't disagree.
-- Test root: `HANDTOP_PROFILE_ROOT` and `HANDTOP_MODEL_FILE` override the paths for tests.
+Python 3 standard library only (the card has no extra Python packages for this).
+
+### Module `handtop_profile` (`src/profile/handtop_profile/`)
+
+```python
+SCHEMA = 1
+DEFAULT_ROOT = "/usr/local/share/handtop/profiles"   # env HANDTOP_PROFILE_ROOT overrides
+MODEL_FILE = "/etc/handtop/model"                     # env HANDTOP_MODEL_FILE overrides
+
+class ProfileError(Exception): ...
+
+def read_identity(path=None) -> dict | None
+    # {"model": "rg35xx-h", "ram": "DDR4"} from /etc/handtop/model; None if missing or unreadable
+
+def load_files(model_path, platform_path) -> Profile
+    # parse and check both files against the schema; raises ProfileError with every problem found
+
+def load(model_id=None, root=None) -> Profile | None
+    # model_id None: from read_identity(). Never raises: on any problem it logs one line to stderr
+    # (or syslog when there is no terminal) and returns None, so callers change nothing.
+
+def models(root=None, platform=None) -> list[str]
+    # model IDs found under root, sorted; only those of one platform if given
+
+class Profile:
+    id: str              # model ID
+    platform_id: str
+    model: dict          # the model file as parsed
+    platform: dict       # the platform file as parsed
+    def get(self, key, default=None)
+        # dotted key; "platform.<key>" reads the platform profile, anything else the model;
+        # [sources] and [unconfirmed] are not values and can't be read with get()
+    def unconfirmed(self) -> dict   # model and platform [unconfirmed] tables, keys prefixed the same way
+```
+
+`src/profile/handtop_profile/validate.py` holds the rules of this spec as `validate(root, evidence_dir=None, facts=None) -> list[str]` (empty list = valid), so the card, the build and CI share one implementation.
+
+### Command `handtop-profile` (`overlay/usr/local/bin/handtop-profile`)
+
+```
+handtop-profile [--root DIR] [--model ID] get KEY        # scalar: printed; list: one item per line;
+                                                         # table: its keys, one per line
+handtop-profile [--root DIR] [--model ID] model          # the model ID in use
+handtop-profile [--root DIR] models [--platform ID]      # model IDs, one per line
+exit 0: done; 2: usage; 3: no usable profile, or no such key
+```
+
+It imports the module from `/usr/local/lib/handtop-profile` on the card, or from `src/profile` next to it in a repository checkout (resolved from the script's own path), so the build host can use the same command: `overlay/usr/local/bin/handtop-profile --root ports/profiles --model rgcubexx get boot.default`.
+
+### Validator `tools/profiles/check.py`
+
+`tools/profiles/check.py [--root ports/profiles]`: runs `validate()` with `ports/evidence/` and `ports/evidence/h700-20261001-facts.json`, prints each problem as `file: key: message`, exits 1 if there is any. Run by `tools/ci-checks.sh`.
+
+### Values that are not confirmed
+
+A key listed in `[unconfirmed]` holds the value that keeps every function reachable with the D-pad and A and touches no hardware the model may not have:
+
+| Key | Safe value |
+|---|---|
+| `input.sticks` | `0` |
+| `input.l3_r3`, `input.lid` | `false` |
+| `outputs.motor` | `false` |
+| `outputs.leds` | `[]` |
+| `usb.ports[*].host_mode` | `"off"` |
+| `boot.check` | left out; the default variant is used |
+
+Other keys must be sourced; the validator refuses them in `[unconfirmed]`.
 
 ## Packaging and the update system
 
-- **`handtop-profiles`** (Architecture all, version = the release): the loader, the command and every platform and model profile. Owned through `build/pkg/classes.txt` like the other Handtop files. The `handtop` metapackage depends on `handtop-profiles (= <version>)`.
+- **`handtop-profiles`** (Architecture all, version = the release): the module (`/usr/local/lib/handtop-profile/`), the command and every platform and model profile, installed into the root filesystem by a new build step `build/07g-profiles.sh` (runs the module's tests first, like `07f`). Owned through `build/pkg/classes.txt` like the other Handtop files. The `handtop` metapackage depends on `handtop-profiles (= <version>)`.
 - **Virtual platform package:** `handtop-platform-h700` gets `Provides: handtop-platform (= <version>)` and `Conflicts: handtop-platform`. The `handtop` metapackage depends on `handtop-platform (= <version>)` instead of `handtop-platform-h700 (= <version>)`. Effect: an update can never pull in another platform's packages, and a second platform only adds its own `handtop-platform-<soc>`.
 - **`handtop-update`:** `MIGRATE_TARGETS` takes the platform package from `/etc/handtop/boot-abi` (`platform=`), not a constant. The worker refuses a plan whose platform package doesn't match `boot-abi` (the modules package's kernel check stays as a second guard).
 - **Going back:** `handtop=previous` from the first release with `handtop-profiles` to v0.5.1 must remove `handtop-profiles` and leave the platform packages as v0.5.1 had them. `tools/update-test.sh` gets that case; `tools/migrate-test.sh` checks a moved v0.4.x card ends with `handtop-profiles` installed.
@@ -169,21 +232,26 @@ A key may be added in a later schema version; P2 code rejects profiles with a `s
 
 ## Tasks (parallel, one input and one output file each)
 
-| Task | Writes | Reads only |
-|---|---|---|
-| T1 Loader, reader, validator | `src/profile/`, `tools/profiles/`, its tests, one line in `tools/ci-checks.sh` | this spec |
-| T2 H700 platform + RG35XX H profiles, regression tool | `ports/profiles/platforms/h700.toml`, `ports/profiles/models/rg35xx-h.toml`, `tools/image-diff.py`, `ports/testing/rg35xx-h-p2-allow.txt` | evidence, `build/` |
-| T3 RG40XX V profile | `ports/profiles/models/rg40xx-v.toml` | evidence |
-| T4 RG CubeXX profile | `ports/profiles/models/rgcubexx.toml` | evidence |
-| T5 RG35XX SP profile | `ports/profiles/models/rg35xx-sp.toml` | evidence |
-| T6 Build loop | `build/config.sh`, `build/platforms/`, `build/02-*.sh`, `build/10-image.sh` (split), `rg35xxh-panel` guard | profiles (format only) |
-| T7 Packaging and update system | `build/pkg/*`, `build/09b-packages.sh`, `overlay/usr/local/sbin/handtop-update`, `tools/update-test.sh`, `tools/migrate-test.sh` | this spec |
+Every task starts from the same commit of `device-support` and gets its own branch.
 
-No two tasks write the same file. T3–T5 can't run the validator before integration; they follow this spec and say in their output which values they left unconfirmed. Integration, builds and the root tests are done afterwards on the build server.
+| Task | Branch | Writes | Reads only |
+|---|---|---|---|
+| T1 Loader, reader, validator | `p2/t1-profile-loader` | `src/profile/`, `overlay/usr/local/bin/handtop-profile`, `tools/profiles/`, `ports/profiles/README.md` (how to write a profile), the test and validator steps in `tools/ci-checks.sh` | this spec, evidence |
+| T2 H700 platform and RG35XX H profiles, regression tool | `p2/t2-h700-rg35xx-h` | `ports/profiles/platforms/h700.toml`, `ports/profiles/models/rg35xx-h.toml`, `tools/image-diff.py` and its test, `ports/testing/rg35xx-h-p2-allow.txt`, `.github/workflows/ci.yml` (packages only, if its test needs some) | evidence, `build/`, `tools/image-manifest.sh` |
+| T3 RG40XX V profile | `p2/t3-rg40xx-v` | `ports/profiles/models/rg40xx-v.toml` | evidence |
+| T4 RG CubeXX profile | `p2/t4-rgcubexx` | `ports/profiles/models/rgcubexx.toml` | evidence |
+| T5 RG35XX SP profile | `p2/t5-rg35xx-sp` | `ports/profiles/models/rg35xx-sp.toml` | evidence |
+| T6 Build loop | `p2/t6-build-loop` | `build/config.sh`, `build/platforms/`, `build/01-fetch-rocknix.sh`, `build/02-extract-rocknix.sh`, `build/10-image.sh` (and any new image-loop script under `build/`), `overlay/usr/local/sbin/rg35xxh-panel` (guard), `tools/test-panel.sh`, `docs/building.md`, `docs/services/panel.md` | profiles (format only), the command's interface above |
+| T7 Packaging and the update system | `p2/t7-packaging` | `build/07g-profiles.sh`, `build/build-rootfs.sh`, `build/pkg/*`, `build/09b-packages.sh`, `overlay/usr/local/sbin/handtop-update`, `tools/update-test.sh`, `tools/migrate-test.sh`, `docs/services/update-internals.md`, `docs/apt-repository.md` | this spec |
 
-## Open questions for Jason
+No two tasks write the same file. T3–T6 can't run the validator before T1 is merged; they follow this spec and say in their output which values they left unconfirmed. Integration, image builds and the root tests are done afterwards on the build server.
 
-1. **Image names.** Proposed: `handtop-<date>-v<version>-<model>.img.xz` (+ `-DDR3`), and the RG35XX H keeps its current name, so its download links and docs don't change.
-2. **DDR3 images for every model**, or only for the H until a report says another model has DDR3 units? Proposed: build both for every model (cheap), release both in P5 with the same "no LED at all" rule.
-3. **Format:** TOML as above, or JSON?
-4. **Hostname and labels** stay `rg35xxh` / `rg35xxh-root` on every model in P2 (renaming is not a goal of the plan). Revisit in P3 if a model's owners find it confusing?
+**Merge order into `device-support`:** T1 first (the others' CI then runs its validator), then T2–T5, then T6, then T7. Each branch is merged by a pull request after CI passes and Claude's review; squash-merge, so each task is one commit on `device-support`.
+
+## Decisions (Jason, 2026-12-01)
+
+1. **Image names:** `handtop-<date>-v<version>-<model>.img.xz` (+ `-DDR3`). The RG35XX H keeps its current name (`handtop-<date>-v<version>.img.xz`), so its download links and docs don't change.
+2. **DDR3 images for every model**, built and released next to the DDR4 ones with the same "no LED at all" rule.
+3. **Format:** TOML.
+4. **Hostname and labels** stay `rg35xxh` / `rg35xxh-root` on every model in P2; revisit in P3 if owners find it confusing.
+5. **Branches:** one per task, named `p2/t<N>-<topic>`, merged into `device-support` as above. No branch per device ([PLAN.md](PLAN.md#branches)).

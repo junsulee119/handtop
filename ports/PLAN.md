@@ -19,6 +19,21 @@ This file is the working plan for running Handtop on handhelds other than the An
 11. **Everything about this work is in `ports/`, in English.** An earlier Korean draft of this plan is kept locally and ignored by git.
 12. **The platform (SoC) is its own layer** (Jason, 2026-12-01), between the shared code and the model: kernel and modules, boot layout, bootloader, video decoding, hardware set-up and recovery options belong to the platform, and each model names its platform. P2 defines the layer and the H700 platform only; a second platform still needs a device in hand.
 
+## Branches
+
+Decided 2026-12-01 (Jason): branches are named for the work, never owned by a device.
+
+| Branch | For | Lifetime |
+|---|---|---|
+| `main` | Released and release-ready code; v0.5.x fixes land here directly | permanent |
+| `device-support` | Where the work of this plan is combined and tested | until P5, then merged for good |
+| `p2/t<N>-<topic>` (and `p3/…` later) | One task each, branched from `device-support`, merged back by a pull request after CI and review (squash) | days |
+| `port/<model>`, `platform/<soc>` | Bringing up a model or a new platform, only if the work doesn't fit one task | until it builds and passes the checks |
+
+- **No branch per device.** A model is a profile and its device trees on the shared branch; a long-lived branch per model would need every shared fix merged a dozen times and would split the one release and archive the update system relies on.
+- **`device-support` takes `main` by merging**, not rebasing, from now on (it was rebased once, on 2026-12-01, before any branch started from it).
+- **It merges into `main` at the end of each phase** that keeps the RG35XX H regression check passing (P2 first, aiming at v0.6.0), not once at P5, so each merge stays small.
+
 ## Layers
 
 | Layer | Examples | Decided when |

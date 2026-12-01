@@ -92,6 +92,7 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 - Commit subject: `Area: what changed` (for example `Input daemon: …`, `Session: …`, `build: …`, `Docs: …`), under about 90 characters.
 - Commit body: the problem, the cause, the fix (one bullet per change), and **how it was tested** (on the device or not).
 - One topic per PR. Don't mix a refactor with a behaviour change.
+- **Branches are named for the work, never owned by a device.** `main` holds released and release-ready code; v0.x fixes go there directly. Larger work lives on a shared branch (today `device-support`) and is split into short-lived task branches (`p2/t1-profile-loader`), each merged back by a PR once CI passes. A model or platform bring-up may get its own branch (`port/rgcubexx`, `platform/rk3566`) only until it builds and passes the checks; every model's lasting home is its profile on the shared branch. Shared branches take `main` by merging, not rebasing, once other branches start from them.
 - The PR description includes: what and why; **trade-offs** and who decided them (see "Trade-offs: ask before you implement"); how it was tested (unit tests, QEMU or headless, device model); the scenarios from the reliability checklist that apply, with answers; the hardware-safety checklist with answers, if the change touches anything listed under "Read this first".
 
 ## Do not
