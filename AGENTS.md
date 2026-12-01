@@ -47,7 +47,7 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 
 ## Build and test
 
-- Build (Debian/Ubuntu host, root, about 20 GB free): `sudo bash build/build-rootfs.sh && sudo bash build/10-image.sh`. For DDR3 units, re-run `01`, `02` and `10` with `RAM_TYPE=DDR3`. Details: [docs/building.md](docs/building.md). Windows cannot build the image.
+- Build (Debian/Ubuntu host, root, about 20 GB free): `sudo bash build/build-rootfs.sh && sudo bash build/10-image.sh`. `10-image.sh` makes each model's DDR4 and DDR3 images from one root filesystem (`MODELS` and `RAM_TYPES` pick). Details: [docs/building.md](docs/building.md). Windows cannot build the image.
 - **CI** runs `tools/ci-checks.sh` on every push and pull request (shell syntax under dash / bash, shellcheck errors, py_compile, the input daemon tests, the Wi-Fi import test). Run it locally before a PR; it must pass. Details: [docs/ci.md](docs/ci.md).
 - Input daemon unit tests (no hardware needed): `cd src/inputd && python3 -m pytest -q tests`. All must pass. Keep the `if __name__ == "__main__"` block at the end of `tests/test_core.py` and add new tests above it: the image build runs the file directly, and only tests defined before that block run there.
 - Without the device: `tools/qemu-test.sh`, `tools/headless-test.sh`, `tools/waybar-test.sh`, `tools/osk-test.sh`.

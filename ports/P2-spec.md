@@ -1,6 +1,6 @@
 # P2: profiles and build (spec)
 
-**Status (2026-12-01): agreed with Jason.** This file is the contract the P2 tasks follow; a task that needs to break it stops and says so instead of inventing its own rule. Background and the decisions behind it: [PLAN.md](PLAN.md).
+**Status (2026-12-02): agreed with Jason; implemented by tasks T1–T7.** This file is the contract the P2 tasks follow; a task that needs to break it stops and says so instead of inventing its own rule. Background and the decisions behind it: [PLAN.md](PLAN.md).
 
 ## Scope
 
@@ -44,7 +44,7 @@ A profile is a set of claims about hardware, so each value is either sourced or 
 "input.sticks"   = "evidence/rgcubexx.md"
 
 [unconfirmed]                     # key path -> why; the value given is the safe default
-"usb.host_mode"  = "only the OTG port; host mode untested (evidence/h700.md#usb)"
+"usb.ports[0].host_mode" = "only the OTG port; host mode untested (evidence/h700.md#usb)"
 ```
 
 The validator fails if any value (except `id`, `name`, `platform`, `schema`) is in neither table, or in both. A sourced key's page must exist. "Safe default" means the value P3 code can act on without risk: for example `host_mode = "off"` and no variant check.
@@ -201,7 +201,7 @@ A key listed in `[unconfirmed]` holds the value that keeps every function reacha
 | `input.l3_r3`, `input.lid` | `false` |
 | `outputs.motor` | `false` |
 | `outputs.leds` | `[]` |
-| `usb.ports[*].host_mode` | `"off"` |
+| `usb.ports[<n>].host_mode` (zero-based index, one entry per port) | `"off"` |
 | `boot.check` | left out; the default variant is used |
 
 Other keys must be sourced; the validator refuses them in `[unconfirmed]`.
@@ -224,6 +224,8 @@ Other keys must be sourced; the validator refuses them in `[unconfirmed]`.
   3. The RG35XX H keeps its file names (`dtb-regular.img`, `dtb-rev6.img`): its variants are named `regular` and `rev6`.
 - `MODELS` (default: every model profile of the platform) and `RAM_TYPES` choose what gets built; `release-build.sh` builds all of them.
 - **Safety guard:** `rg35xxh-panel` reads PE6 and replaces `dtb.img`. Until P3 makes it follow the profile, it exits without doing anything unless `/etc/handtop/model` says `model=rg35xx-h`. The same check for anything else written for the H that touches hardware at boot (to be listed by the build task; `rg35xxh-hwinit` uses H700 quirks and stays).
+- Only the `.img.xz` and its checksum are kept in `work/out` (`KEEP_RAW_IMAGES=1` keeps the raw `.img` too): eight raw images would not fit next to a build's `work/`.
+- **Until P5 a release publishes only the RG35XX H's images** (`MODELS=rg35xx-h` in the release build). The other models' images are built and checked, but released only as "Test required" once the reporter app exists (P4).
 - Build time target: about 1.5 minutes per extra image (measured 2026-11-18), so four models with two RAM types each add roughly 10–12 minutes.
 
 ## Regression check
@@ -255,3 +257,10 @@ No two tasks write the same file. T3–T6 can't run the validator before T1 is m
 3. **Format:** TOML.
 4. **Hostname and labels** stay `rg35xxh` / `rg35xxh-root` on every model in P2; revisit in P3 if owners find it confusing.
 5. **Branches:** one per task, named `p2/t<N>-<topic>`, merged into `device-support` as above. No branch per device ([PLAN.md](PLAN.md#branches)).
+
+Also decided (2026-12-02):
+
+6. **RG40XX V and RG35XX SP keep the stock firmware's PE6 mapping** (low = second panel) although no unit has confirmed the low reading. Nothing acts on it before P3; revisit there.
+7. **`handtop-profile models` lists only valid profiles**; CI fails on any invalid one.
+8. **A stock v0.4.x card that moves over takes its platform from its verified release record**, since it has no `/etc/handtop/boot-abi` yet; an existing file must agree with it.
+9. **The regression check may allow `rootfix.cpio` to differ** (its archive records a build time), once its contents are checked in the real build.
