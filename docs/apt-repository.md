@@ -49,6 +49,12 @@ complete import can enter the release repository. Use the whole tested set from 
 published versions from both suites. Publication retains the target suite's versions and all stable
 versions. Use `repo.sh` for archive writes so validation and aptly operations hold the same lock.
 
+The first publication of `handtop-profiles` (Architecture all) passes the predecessor check as a
+new package name. Ownership and package-set checks still apply. Later versions are compared with
+its published baseline. Keep the tested `handtop-profiles` deb in the batch with `handtop` and
+`handtop-platform-h700`. The metapackage requires profiles at its own version, and the H700 deb
+supplies the versioned virtual `handtop-platform` dependency.
+
 The `handtop-apt` checkout has `.gitattributes` `* -text`: any line-ending conversion would break the signatures.
 
 ## Monthly re-sign
