@@ -4,6 +4,41 @@ Before tagging a release and publishing its images and packages. Copy the list i
 issue and tick it off. The order matters: the packages tested are the packages published (same bytes),
 and they only carry the release version when the build runs on the tagged commit.
 
+## Release type: what each one ships
+
+| Type | When | Deliverables |
+|---|---|---|
+| **Patch** (`x.y.Z`) | fixes, small changes | CHANGELOG entry, images, packages, release notes |
+| **Feature** (`x.Y.0`, or a patch with something users will notice) | new app or visible feature | the above + a release picture (`media/handtop-vX.Y.Z.png`, also the README's top picture) |
+| **Big** | a new direction (e.g. themes in v0.4.0, updates in v0.5.0) | the above + an announcement video; the README picture may span several releases ("vA → vB") |
+
+Every release, whatever its type:
+
+- **Versions:** `RELEASE_VERSION` is the new version. A published version never gets new bytes: a changed package is a new version, a changed FFmpeg build a new `FFMPEG_HANDTOP_REV`.
+- **`CHANGELOG.md`:** a `## vX.Y.Z` section, written for users.
+  - Its first paragraph and the bold lead of each line become the Update app's release notes on every card (`Handtop-Changes`).
+  - Known limits get their own bullet.
+  - A last bullet "For builders" covers anything only builders notice.
+- **`README.md`:** the status line, the download name in the install steps, the features list for new features, and the top picture for a feature or big release.
+- **Docs:** each changed component's doc (`docs/apps/`, `docs/services/`). For the update system also `docs/services/update-internals.md` (state files, invariants, decisions). Add a known limit to the doc it limits.
+
+## Release notes and title
+
+- **Title:** `Handtop vX.Y.Z — <what's new in a few words>`, e.g. "Handtop v0.5.0 — Updates without reflashing".
+- **Notes, in this order** (`release/handtop-vX.Y.Z-release-notes.md` in the maintainer's folder):
+  1. the picture, if there is one, linked from `main` (`https://raw.githubusercontent.com/junsulee119/handtop/main/media/...`);
+  2. one sentence on what the release is;
+  3. **how to get it:**
+     - from the previous release: Apps → Update;
+     - from v0.4.x: the one-line migration command and the archive fingerprint;
+     - a new install: which image (DDR4 or DDR3, and whether DDR3 was booted), flashing, login;
+  4. the SHA-256 table of both images, and what `packages.txt` is;
+  5. what's new, from the CHANGELOG, in the same words;
+  6. what was tested on which unit;
+  7. known issues, plus anything users may run into;
+  8. the disclaimer and "Full history in `CHANGELOG.md`".
+- **Assets:** both `.img.xz` images, their `.sha256` files and `handtop-vX.Y.Z-packages.txt`.
+
 ## Code and upstreams
 - [ ] CI is green on the commit being released ([ci.md](ci.md)).
 - [ ] The **"Upstream drift"** issue is closed, or every open line in it is decided: updated, or waived in `build/upstreams.conf` with a reason ([upstreams.md](upstreams.md)). Run the workflow by hand (Actions → Upstream drift → Run workflow) if the last weekly run is old.
@@ -40,7 +75,9 @@ and they only carry the release version when the build runs on the tagged commit
 - [ ] The literal one-line command from `docs/migrate.md`, unchanged, on a stock v0.4.0 and a stock v0.4.1 card: expected fingerprint, versions from stable, data kept, recovery works afterwards. Keep the card logs.
 
 ## Publish
-- [ ] Push the tag; GitHub release with both images, their `.sha256` and `packages.txt`; release notes from the CHANGELOG (with the migration command and the archive fingerprint while v0.4.x cards migrate).
+- [ ] Push the tag; GitHub release with both images, their `.sha256` and `packages.txt`; title and notes as above (with the migration command and the archive fingerprint while v0.4.x cards migrate).
+- [ ] Check the published release: it is "Latest", not a draft or pre-release, and the assets' SHA-256 (GitHub shows them) match the build.
+- [ ] Release picture, if any, committed to `media/` and shown in the README; the notes link it from `main`.
 - [ ] The next re-sign date: 7 days before the deployed `Valid-Until` ([apt-repository.md](apt-repository.md#monthly-re-sign)).
 
 ## If a release has to be withdrawn
