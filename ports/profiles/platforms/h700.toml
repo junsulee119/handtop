@@ -1,0 +1,33 @@
+schema = 1
+id = "h700"
+name = "Allwinner H700"
+
+[kernel]
+modules_package = "handtop-modules-h700"
+platform_package = "handtop-platform-h700"
+
+[gamepad]
+device_name = "H700 Gamepad"
+driver = "rocknix-singleadc-joypad"
+
+[power]
+pmic = "axp717"
+
+[video]
+decoder = "cedrus"
+
+[recovery]
+options = ["joypad", "handtop"]
+
+[ram]
+types = ["DDR4", "DDR3"]
+
+[sources]
+"kernel.modules_package" = "evidence/h700.md#the-same-on-every-model"
+"kernel.platform_package" = "evidence/h700.md#the-same-on-every-model"
+"gamepad.device_name" = "evidence/h700.md#the-same-on-every-model"
+"gamepad.driver" = "evidence/h700.md#the-same-on-every-model"
+"power.pmic" = "evidence/h700.md#the-same-on-every-model"
+"video.decoder" = "evidence/h700.md#the-same-on-every-model"
+"recovery.options" = "evidence/h700.md#the-same-on-every-model"
+"ram.types" = "evidence/h700.md#ram-type"

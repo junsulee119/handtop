@@ -65,6 +65,7 @@ python3 -m pytest -q -p no:cacheprovider src/controls/tests || bad "pytest (src/
 python3 -m pytest -q -p no:cacheprovider src/media/tests || bad "pytest (src/media)"
 python3 -m pytest -q -p no:cacheprovider src/update/tests || bad "pytest (src/update)"
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_release_data.py || bad "pytest (release data)"
+python3 -m pytest -q -p no:cacheprovider tools/tests/test_image_diff.py || bad "pytest (image diff)"
 # handtop-migrate carries handtop-keyring's source, pin and key for cards that don't have the package yet
 python3 - <<'MIG' || bad "tools/apt/handtop-migrate: source, pin or key differs from the overlay"
 import re, sys
