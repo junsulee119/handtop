@@ -51,7 +51,7 @@ Every release, whatever its type:
 
 ## Build (build server, on the tagged commit)
 - [ ] Clean build from an empty `work/` (no reused rootfs), with `HANDTOP_RELEASE=1`: `09b` refuses an untagged commit, checks every Handtop package carries the version, and writes `work/pkg/packages.txt` (package, version, architecture, SHA-256 of Handtop's and Handtop's FFmpeg packages).
-- [ ] DDR4 image, then DDR3 (steps 01, 02, 10 only: the same rootfs and packages); `.sha256` files next to them; keep `packages.txt` with them.
+- [ ] DDR4 and DDR3 images: `MODELS=rg35xx-h` for `10-image.sh` makes both from one root filesystem; `.sha256` files next to them; keep `packages.txt` with them. Until P5 of `ports/PLAN.md`, release only the RG35XX H's images: other models are "Test required" and wait for the reporter app.
 - [ ] The build's own gates passed (every step stops on a failed check; read the end of the log). `09b` checked each diverted file's Debian copy (`<path>.debian`).
 - [ ] Root test round on the release commit: `tools/update-device-archive.sh`, `tools/migrate-test.sh` (v0.4.0, v0.4.1), `tools/update-test.sh` (includes `divert-test.sh`); `tools/apt/repo-test.sh`.
 
