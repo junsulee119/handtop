@@ -1,0 +1,79 @@
+schema = 1
+id = "rg35xx-h"
+name = "Anbernic RG35XX H"
+platform = "h700"
+ram = ["DDR4", "DDR3"]
+
+[display]
+width = 640
+height = 480
+rotation = 0
+size_mm = [70, 53]
+
+[boot]
+default = "regular"
+
+[boot.variants.regular]
+dtb = "sun50i-h700-anbernic-rg35xx-h.dtb"
+
+[boot.variants.rev6]
+dtb = "sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb"
+
+[boot.check]
+kind = "gpio"
+pin = "PE6"
+pull = "up"
+high = "regular"
+low = "rev6"
+
+[input]
+sticks = 2
+l3_r3 = true
+lid = false
+volume_keys = true
+
+[outputs]
+hdmi = true
+motor = true
+leds = ["power", "status"]
+
+[radios]
+wifi = true
+bluetooth = true
+
+[usb]
+# The right port can switch to host in the kernel, but the connector supplies no 5 V.
+ports = [
+  { name = "left", role = "host", host_mode = "on" },
+  { name = "right", role = "otg", host_mode = "off" },
+]
+
+[sources]
+ram = "evidence/rg35xx-h.md#notes"
+"display.width" = "evidence/rg35xx-h.md#from-the-device-tree"
+"display.height" = "evidence/rg35xx-h.md#from-the-device-tree"
+"display.rotation" = "evidence/rg35xx-h.md#sources"
+"display.size_mm" = "evidence/rg35xx-h.md#from-the-device-tree"
+"boot.default" = "evidence/rg35xx-h.md#notes"
+"boot.variants.regular.dtb" = "evidence/rg35xx-h.md#sources"
+"boot.variants.rev6.dtb" = "evidence/rg35xx-h.md#sources"
+"boot.check.kind" = "evidence/rg35xx-h.md#notes"
+"boot.check.pin" = "evidence/rg35xx-h.md#notes"
+"boot.check.pull" = "evidence/rg35xx-h.md#notes"
+"boot.check.high" = "evidence/rg35xx-h.md#notes"
+"boot.check.low" = "evidence/rg35xx-h.md#notes"
+"input.sticks" = "evidence/rg35xx-h.md#from-the-device-tree"
+"input.l3_r3" = "evidence/rg35xx-h.md#from-the-device-tree"
+"input.lid" = "evidence/h700.md#what-differs"
+"input.volume_keys" = "evidence/rg35xx-h.md#from-the-device-tree"
+"outputs.hdmi" = "evidence/rg35xx-h.md#from-the-device-tree"
+"outputs.motor" = "evidence/rg35xx-h.md#from-the-device-tree"
+"outputs.leds" = "evidence/rg35xx-h.md#from-the-device-tree"
+"radios.wifi" = "evidence/rg35xx-h.md#from-the-device-tree"
+"radios.bluetooth" = "evidence/rg35xx-h.md#from-the-device-tree"
+"usb.ports[0].name" = "evidence/h700.md#usb"
+"usb.ports[0].role" = "evidence/h700.md#usb"
+"usb.ports[0].host_mode" = "evidence/h700.md#usb"
+"usb.ports[1].name" = "evidence/h700.md#usb"
+"usb.ports[1].role" = "evidence/h700.md#usb"
+"usb.ports[1].host_mode" = "evidence/h700.md#usb"

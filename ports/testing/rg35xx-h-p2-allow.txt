@@ -1,0 +1,11 @@
+# One path glob, a literal tab, and the reason for allowing that path.
+/usr/local/bin/handtop-profile	Reader installed by handtop-profiles.
+/usr/local/lib/handtop-profile	Module directory installed by handtop-profiles.
+/usr/local/lib/handtop-profile/**	Python module installed by handtop-profiles.
+/usr/local/share/handtop/profiles	Profile directory installed by handtop-profiles.
+/usr/local/share/handtop/profiles/**	Platform and model data installed by handtop-profiles.
+/var/lib/dpkg/info/handtop-profiles.list	dpkg file list for the new package.
+/var/lib/dpkg/info/handtop-profiles.md5sums	dpkg checksums for the new package.
+/var/lib/dpkg/info/handtop-profiles.postinst	dpkg maintainer script for the new package.
+/var/lib/dpkg/status	Records handtop-profiles, the metapackage dependencies and the H700 provider.
+/var/lib/dpkg/status-old	Previous dpkg status during the same package transaction.
