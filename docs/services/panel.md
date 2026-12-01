@@ -8,6 +8,11 @@ RG35XX H units ship with one of two screen panels. They use the same connector b
 
 `rg35xxh-panel.service` (oneshot, `/usr/local/sbin/rg35xxh-panel`), every boot, before the desktop session starts:
 
+The service reads `/etc/handtop/model` before opening the boot files or GPIO. It proceeds for
+`model=rg35xx-h` and for cards migrated from before v0.5.0, which have no model file and came
+from the RG35XX H. With another model ID or an unusable identity file, it logs one line to the
+journal and exits successfully.
+
 1. **Which panel does the board have?** It reads pin **PE6** with its pull-up on: high = regular, low = rev6. `panel.txt` on the boot partition can override this (`regular` / `rev6`; default `auto`).
 2. **Which one will U-Boot load?** It compares `dtb.img` on the boot partition with `dtb-regular.img` and `dtb-rev6.img` (both built from ROCKNIX's DTBs plus the video-engine overlay, [../video-decode.md](../video-decode.md)).
 3. **Match** (almost every boot): nothing is written, a few ms.
@@ -30,7 +35,9 @@ Measured: a regular-panel unit reads PE6 = 1 (with and without the pull-up, so t
 Tested on a regular-panel RG35XX H (DDR4), 2026-10-28, with the service installed on v0.3.0:
 `panel.txt` = `rev6` → switched, restarted once, came up with the rev6 device tree (`/proc/device-tree/rocknix-dt-id`); back to `auto` → PE6 = 1, switched back to regular, restarted once, normal; the next boot only said "matches". PE6 was back to "input bias disabled" afterwards and the input daemon started normally.
 
-Only checked for the RG35XX H. Other H700 models may use PE6 differently.
+Other H700 models may use PE6 differently. In P2 their images start with the profile’s default
+panel DTB. To switch panels on those images from a PC, copy the matching `dtb-<variant>.img` over
+`dtb.img`. Model-specific automatic selection is planned for P3.
 
 ## Safety ([../hardware-safety.md](../hardware-safety.md))
 
@@ -52,7 +59,7 @@ Only checked for the RG35XX H. Other H700 models may use PE6 differently.
 |---|---|
 | `overlay/usr/local/sbin/rg35xxh-panel` | The check (Python, GPIO uAPI v2 via `ioctl`; libgpiod tools aren't installed) |
 | `overlay/etc/systemd/system/rg35xxh-panel.service` | Unit, enabled in `build/09-services.sh` |
-| `build/10-image.sh` | Builds `dtb-regular.img` and `dtb-rev6.img` (`REV6_DTB` in `config.sh`); `dtb.img` starts as the regular one |
+| `build/10-image.sh` | Builds `dtb-regular.img` and `dtb-rev6.img` from the RG35XX H profile. `dtb.img` starts as the regular one |
 | `boot-files/panel.txt` | Override on the boot partition (CRLF) |
 | `/var/lib/rg35xxh/panel-switched` | Set after an automatic switch; removed once `dtb.img` matches (loop guard) |
-| `tools/test-panel.sh` | Tests with a fake boot partition and a fake pin reading (`RG35XXH_PANEL_BOOT`, `RG35XXH_PANEL_STATE`, `RG35XXH_PANEL_TEST_PE6`, `RG35XXH_PANEL_DRYRUN`) |
+| `tools/test-panel.sh` | Tests with a fake boot partition, model file and pin reading (`RG35XXH_PANEL_BOOT`, `RG35XXH_PANEL_STATE`, `RG35XXH_PANEL_MODEL_FILE`, `RG35XXH_PANEL_TEST_PE6`, `RG35XXH_PANEL_DRYRUN`) |

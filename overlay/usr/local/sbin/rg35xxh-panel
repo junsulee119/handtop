@@ -22,7 +22,7 @@ starts after this). dtb.img is replaced by an fsync'ed copy plus rename, so a po
 the old or the new file. An automatic switch is tried once: if dtb.img still doesn't match on
 the next boot (detection flips), it gives up and logs it until the two match again.
 Test hooks: RG35XXH_PANEL_BOOT, RG35XXH_PANEL_STATE, RG35XXH_PANEL_TEST_PE6 (0/1),
-RG35XXH_PANEL_DRYRUN=1 (no reboot).
+RG35XXH_PANEL_MODEL_FILE, RG35XXH_PANEL_DRYRUN=1 (no reboot).
 """
 import fcntl
 import glob
@@ -34,6 +34,7 @@ import time
 
 BOOT = os.environ.get("RG35XXH_PANEL_BOOT", "/boot/firmware")
 STATE = os.environ.get("RG35XXH_PANEL_STATE", "/var/lib/rg35xxh/panel-switched")
+MODEL_FILE = os.environ.get("RG35XXH_PANEL_MODEL_FILE", "/etc/handtop/model")
 FILES = {"regular": "dtb-regular.img", "rev6": "dtb-rev6.img"}
 GPIO_LABEL = "300b000.pinctrl"
 PE6 = 4 * 32 + 6                  # port E (4), pin 6 -> line 134 of the main pin controller
@@ -229,7 +230,22 @@ def wait_for_boot_partition_writers():
         time.sleep(0.5)
 
 
+def is_rg35xx_h():
+    try:
+        with open(MODEL_FILE, encoding="utf-8-sig") as f:
+            models = [line.strip() for line in f if line.startswith("model=")]
+    except FileNotFoundError:
+        # A migrated card from before v0.5.0 has no model file and was always an RG35XX H.
+        return not os.path.lexists(MODEL_FILE)
+    except (OSError, UnicodeError):
+        return False
+    return models == ["model=rg35xx-h"]
+
+
 def main():
+    if not is_rg35xx_h():
+        say("model file does not identify an RG35XX H, skipping panel check")
+        return 0
     if any(read_bytes(n) is None for n in FILES.values()):
         say("%s missing on the boot partition, nothing to do" % " / ".join(FILES.values()))
         return 0
