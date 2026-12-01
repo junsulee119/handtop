@@ -1,6 +1,6 @@
 # Where every file the build adds outside Debian's packages belongs (first match wins).
 # Read by audit-unowned.py. Classes:
-#   handtop-core, handtop-desktop, handtop-video, handtop-keyring  shipped in that package
+#   handtop-core, handtop-desktop, handtop-video, handtop-keyring, handtop-profiles  shipped in that package
 #   image       written once by the image build (provisioning); never shipped or replaced by an update
 #   generated   made by Debian's own maintainer scripts and triggers (alternatives, caches,
 #               enable links of Debian units); recreated on the card, never shipped
@@ -15,6 +15,12 @@ handtop-desktop  /usr/local/bin/rg35xxh-osd
 handtop-desktop  /usr/local/bin/rg35xxh-bootsplash
 handtop-desktop  /usr/local/bin/rg35xxh-update
 handtop-desktop  /usr/local/bin/rg35xxh-update-badge
+
+# ---- Handtop: platform and model profiles (before core's bin and share catch-alls) --------------
+handtop-profiles /usr/local/bin/handtop-profile
+handtop-profiles /usr/local/lib/handtop-profile/*
+handtop-profiles /usr/local/share/handtop/profiles/platforms/*.toml
+handtop-profiles /usr/local/share/handtop/profiles/models/*.toml
 
 # ---- Handtop: hardware, session and system services --------------------------------------------
 handtop-core     /usr/local/sbin/*

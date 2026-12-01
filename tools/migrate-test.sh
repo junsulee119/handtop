@@ -204,10 +204,13 @@ tail -3 "$BASE_WORK/migrate-apply.out"
 st=$(chroot "$ROOTFS" "${ENVV[@]}" /usr/local/sbin/handtop-update status)
 [ "$(echo "$st" | js 'd["last_result"]["ok"] and d["last_result"]["migrated_from"]')" = "$REL" ] &&
   ok "result: moved from $REL" || bad "result: $(echo "$st" | js 'd["last_result"]')"
-for p in handtop handtop-core handtop-desktop handtop-video handtop-keyring handtop-platform-h700 "handtop-modules-h700-$KVER"; do
+for p in handtop handtop-core handtop-desktop handtop-video handtop-keyring handtop-profiles "handtop-modules-h700-$KVER"; do
   [ "$(ver "$p")" = "$V1" ] || bad "$p is '$(ver "$p")', expected $V1"
 done
 [ "$(ver handtop)" = "$V1" ] && ok "Handtop's packages at $V1"
+platform=$(sed -n 's/^platform=//p' "$ROOTFS/etc/handtop/boot-abi")
+[ "$platform" = h700 ] && [ "$(ver "handtop-platform-$platform")" = "$V1" ] &&
+  ok "installed platform package agrees with boot-abi" || bad "installed platform package disagrees with boot-abi"
 [ "$(ver libavcodec61)" = "$FFMPEG_HANDTOP_VERSION" ] && ok "FFmpeg at Handtop's build" || bad "libavcodec61 is $(ver libavcodec61)"
 [ "$(chroot "$ROOTFS" apt-mark showhold | xargs)" = nano ] && ok "v0.4.x's FFmpeg holds released, the user's own kept" ||
   bad "holds: $(chroot "$ROOTFS" apt-mark showhold | xargs)"
@@ -217,7 +220,7 @@ done
   bad "boot-check unit not enabled"
 [ -z "$(chroot "$ROOTFS" dpkg --audit)" ] && ok "dpkg --audit clean" || bad "dpkg --audit: $(chroot "$ROOTFS" dpkg --audit | head -3)"
 # Allowed: the test's own config change, and the source file the test pointed at its archive.
-v=$(chroot "$ROOTFS" dpkg --verify handtop-core handtop-desktop handtop-video handtop-keyring 2>&1 |
+v=$(chroot "$ROOTFS" dpkg --verify handtop-core handtop-desktop handtop-video handtop-keyring handtop-profiles 2>&1 |
     grep -v -e " $CONF\$" -e " $CONF2\$" -e " /etc/apt/sources.list.d/handtop.sources\$" || true)
 [ -z "$v" ] && ok "dpkg --verify clean (but the test's changes)" || bad "dpkg --verify: $v"
 grep -q "changed by the user" "$ROOTFS$CONF" && [ -f "$ROOTFS$CONF.dpkg-dist" ] && ok "changed config kept, package's next to it" || bad "changed config not kept"

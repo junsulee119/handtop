@@ -11,7 +11,7 @@ kernel (its SHA-256). On an upgrade the patched joypad driver being replaced is 
 ROCKNIX's original, which has the vibration deadlock, docs/kernel.md). The new modules take
 effect at the next restart: the package asks for one and loads nothing.
 
-handtop-platform-h700: depends on the modules package of the kernel the image has.
+handtop-platform-h700: provides handtop-platform and depends on the modules package of the kernel the image has.
 handtop: depends on every Handtop package of this version.
 """
 import hashlib
@@ -167,14 +167,15 @@ fi
         # The update worker reads it before scheduling: a card with another KERNEL needs a new image.
         fields={"Handtop-Kernel-SHA256": ksha, "Handtop-Kernel-Release": kver})
     deb(outdir, "handtop-platform-h700", version, "all", ["%s (= %s)" % (mod, version)],
-        "Handtop: Allwinner H700 platform", "Pulls in the kernel modules for the kernel this image has.")
+        "Handtop: Allwinner H700 platform", "Pulls in the kernel modules for the kernel this image has.",
+        fields={"Provides": "handtop-platform (= %s)" % version, "Conflicts": "handtop-platform"})
     deb(outdir, "handtop", version, "all",
         ["handtop-core (= %s)" % version, "handtop-desktop (= %s)" % version,
-         "handtop-video (= %s)" % version,
+         "handtop-video (= %s)" % version, "handtop-profiles (= %s)" % version,
          # Unversioned: the keyring is never taken back by handtop=previous (a newer one may carry the
          # current signing key), so an older metapackage must accept a newer keyring.
          "handtop-keyring",
-         "handtop-platform-h700 (= %s)" % version],
+         "handtop-platform (= %s)" % version],
         "Handtop desktop for handheld consoles", "Metapackage: everything Handtop installs on top of Debian.",
         # Read by the Update app before downloading: the release and its notes, from the signed index.
         fields=meta_fields())
