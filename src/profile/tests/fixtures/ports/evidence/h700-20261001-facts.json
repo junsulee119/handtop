@@ -1,0 +1,11 @@
+{
+  "sun50i-h700-anbernic-rg35xx-h": {
+    "dt_id": "sun50i-h700-anbernic-rg35xx-h"
+  },
+  "sun50i-h700-anbernic-rg35xx-h-rev6-panel": {
+    "dt_id": "sun50i-h700-anbernic-rg35xx-h-rev6-panel"
+  },
+  "sun50i-h700-anbernic-rgcubexx": {
+    "dt_id": "sun50i-h700-anbernic-rgcubexx"
+  }
+}

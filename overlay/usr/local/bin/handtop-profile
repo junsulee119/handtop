@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Read a Handtop profile from the command line."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+script = Path(__file__).resolve()
+library = "/usr/local/lib/handtop-profile"
+if len(script.parents) > 4 and script.parents[3].name == "overlay":
+    library = str(script.parents[4] / "src/profile")
+sys.path.insert(0, library)
+
+from handtop_profile import load, models
+
+
+def _print_value(value):
+    if isinstance(value, (list, dict)):
+        for item in value:
+            _print_item(item)
+    else:
+        _print_item(value)
+
+
+def _print_item(item):
+    if type(item) is bool or isinstance(item, dict):
+        print(json.dumps(item, ensure_ascii=False))
+    else:
+        print(item)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--root", help="directory with model and platform profiles")
+    parser.add_argument("--model", help="override the card's model ID")
+    commands = parser.add_subparsers(dest="command", required=True)
+    get = commands.add_parser("get", help="print a profile value", allow_abbrev=False)
+    get.add_argument("key")
+    commands.add_parser("model", help="print the model ID in use", allow_abbrev=False)
+    listing = commands.add_parser("models", help="list available model IDs", allow_abbrev=False)
+    listing.add_argument("--platform", help="list models for this platform")
+    args = parser.parse_args()
+
+    if args.command == "models":
+        if args.model is not None:
+            parser.error("--model is only valid with get or model")
+        ids = models(args.root, args.platform)
+        if not ids:
+            print("handtop-profile: no usable model profiles found", file=sys.stderr)
+            return 3
+        _print_value(ids)
+        return 0
+
+    profile = load(args.model, args.root)
+    if profile is None:
+        return 3
+    if args.command == "model":
+        print(profile.id)
+        return 0
+    missing = object()
+    value = profile.get(args.key, missing)
+    if value is missing:
+        print(f"handtop-profile: no such key {args.key!r}", file=sys.stderr)
+        return 3
+    _print_value(value)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

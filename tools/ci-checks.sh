@@ -88,6 +88,11 @@ n_pytest="$(cd src/inputd && python3 -m pytest -q --collect-only tests/test_core
 [ -n "$n_direct" ] && [ "$n_direct" = "$n_pytest" ] \
   || bad "the build's direct run of test_core.py has ${n_direct:-?} tests, pytest finds $n_pytest there"
 
+# ---- device profiles: reader fixtures and repository evidence
+step "device profile tests and validation"
+python3 -m pytest -q -p no:cacheprovider src/profile/tests || bad "pytest (src/profile)"
+python3 tools/profiles/check.py || bad "profile validation"
+
 # ---- FFmpeg version history and package-path fixtures
 step "FFmpeg build guards"
 bash tools/ffmpeg-inputs.sh || bad "FFmpeg input record"
