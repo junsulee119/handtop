@@ -259,8 +259,12 @@ def running(apps):
             raise RuntimeError(f"{component} exited before capture completed (status {status})")
 
 
+# Under emulation Controls needs about 70 s to show its first window (ten pages built at start).
+WAIT_SECONDS = {"controls": 240}
+
+
 def wait_for_windows(apps):
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + max(WAIT_SECONDS.get(name, 60) for name, _, _ in apps)
     previous, ready_since = [], time.monotonic()
     while time.monotonic() < deadline:
         running(apps)
@@ -272,8 +276,8 @@ def wait_for_windows(apps):
             return sizes
         time.sleep(0.25)
     missing = ", ".join(app[0] for app, sizes in zip(apps, previous) if not sizes)
-    raise RuntimeError(f"no measurable window within 60 s: {missing}" if missing
-                       else "window sizes did not settle within 60 s")
+    raise RuntimeError(f"no measurable window in time: {missing}" if missing
+                       else "window sizes did not settle in time")
 
 
 def stop(apps):
