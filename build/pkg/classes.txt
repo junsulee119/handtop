@@ -15,6 +15,8 @@ handtop-desktop  /usr/local/bin/rg35xxh-osd
 handtop-desktop  /usr/local/bin/rg35xxh-bootsplash
 handtop-desktop  /usr/local/bin/rg35xxh-update
 handtop-desktop  /usr/local/bin/rg35xxh-update-badge
+handtop-desktop  /usr/local/bin/handtop-report
+handtop-desktop  /usr/local/bin/handtop-report-send
 
 # ---- Handtop: platform and model profiles (before core's bin and share catch-alls) --------------
 handtop-profiles /usr/local/bin/handtop-profile
@@ -48,6 +50,11 @@ handtop-keyring  /etc/apt/preferences.d/handtop.pref
 handtop-desktop  /usr/local/lib/rg35xxh-theme/*
 handtop-desktop  /usr/local/lib/rg35xxh-media/*
 handtop-desktop  /usr/local/lib/rg35xxh-update/*
+handtop-desktop  /usr/local/lib/handtop-report/*
+handtop-desktop  /usr/local/share/applications/handtop-report.desktop
+handtop-desktop  /usr/local/share/handtop-report/relay.conf
+handtop-desktop  /etc/systemd/user/handtop-report-send.service
+handtop-desktop  /etc/systemd/user/handtop-report-send.timer
 handtop-core     /usr/local/share/handtop/*
 handtop-desktop  /usr/local/share/*
 handtop-desktop  /usr/share/rg35xxh/*

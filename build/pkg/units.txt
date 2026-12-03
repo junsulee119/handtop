@@ -1,7 +1,8 @@
 # Handtop's systemd units and what a fresh install does with them (read by build-debs.py).
 #   enable     enabled on a fresh install, and on an existing card the first time a package
 #              version brings the unit; never re-enabled after that, so the user's choice stays
-#   on-demand  started by apps, udev or other units; never enabled
+#   enable-user  like enable, with systemctl --global enable once user units are supported
+#   on-demand    started by apps, udev or other units; never enabled
 # unit                                   policy
 rg35xxh-hwinit.service                   enable
 rg35xxh-panel.service                    enable
@@ -18,6 +19,8 @@ rg35xxh-bootlogo-done.service            enable
 handtop-recovery.service                 enable
 handtop-update-apply.service             enable
 handtop-update-boot-check.service        enable
+handtop-report-send.timer                enable-user
+handtop-report-send.service              on-demand
 rg35xxh-bootlog.service                  on-demand
 rg35xxh-bootlog-update.service           on-demand
 rg35xxh-btclassic.service                on-demand

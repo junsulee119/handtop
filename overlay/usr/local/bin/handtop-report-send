@@ -1,0 +1,25 @@
+#!/usr/bin/python3
+"""Retry reports from the logged-in user's queue."""
+
+import logging
+import os
+import sys
+
+
+def main():
+    if os.geteuid() == 0:
+        return
+    sys.path.insert(0, "/usr/local/lib/handtop-report")
+    logging.basicConfig(level=logging.WARNING, format="handtop-report-send: %(message)s")
+    try:
+        from handtop_report import send
+
+        if any(result.status == "failed" for result in send.send_pending()):
+            logging.warning("A saved report needs to be posted manually.")
+    except Exception:
+        logging.error("Could not run the report sender.")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
