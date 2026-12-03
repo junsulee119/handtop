@@ -1,29 +1,32 @@
 #!/bin/bash
-# Smoke-test the desktop without hardware: run labwc (headless, software renderer) inside the
-# arm64 rootfs under emulation at 640x480 and take screenshots into work/screens/.
+# Desktop smoke test in the built rootfs at the selected model's resolution.
 set -euo pipefail
 source "$(dirname "$(realpath "$0")")/../build/config.sh"
-source "$(dirname "$(realpath "$0")")/../build/lib/chroot.sh"
-trap chroot_umount EXIT
-chroot_mount
-UID_T=$(chroot "$ROOTFS" id -u "$USER_NAME")
-mkdir -p "$ROOTFS/run/user/$UID_T" && chroot "$ROOTFS" chown "$USER_NAME:" "/run/user/$UID_T" && chmod 700 "$ROOTFS/run/user/$UID_T"
-[ -e "$ROOTFS/tmp/screens" ] && safe_rm -r "$ROOTFS/tmp/screens"
-mkdir -p "$ROOTFS/tmp/screens"; chmod 777 "$ROOTFS/tmp/screens"
-cat > "$ROOTFS/tmp/screens/run.sh" <<'S'
-sleep 4
-wlr-randr --output HEADLESS-1 --custom-mode 640x480
-sleep 90; grim /tmp/screens/1-desktop.png
-foot & sleep 15; grim /tmp/screens/2-terminal.png
-rg35xxh-power-menu & sleep 15; grim /tmp/screens/3-power-menu.png; pkill -x wlogout
-rg35xxh-drawer & sleep 45; grim /tmp/screens/4-drawer.png
-labwc --exit
+source "$TOP/tools/virtual-test.sh"
+focused_test_model "$@"
+prepare_headless
+cat > "$HEADLESS_STAGE/run" <<'S'
+#!/bin/bash
+set -euo pipefail
+out="$HANDTOP_TEST_OUT"
+mkdir "$out/session-logs"
+rg35xxh-themed swaybg > "$out/session-logs/swaybg.log" 2>&1 &
+rg35xxh-themed waybar > "$out/session-logs/waybar.log" 2>&1 &
+sleep 90; grim -o "$HANDTOP_INTERNAL_OUTPUT" "$out/1-desktop.png"
+foot &
+sleep 15; grim -o "$HANDTOP_INTERNAL_OUTPUT" "$out/2-terminal.png"
+rg35xxh-power-menu &
+menu=$!
+sleep 15; grim -o "$HANDTOP_INTERNAL_OUTPUT" "$out/3-power-menu.png"
+kill "$menu"; wait "$menu" || true
+rg35xxh-drawer &
+sleep 45; grim -o "$HANDTOP_INTERNAL_OUTPUT" "$out/4-drawer.png"
 S
-chmod +x "$ROOTFS/tmp/screens/run.sh"
-timeout 300 chroot "$ROOTFS" runuser -u "$USER_NAME" -- env HOME="/home/$USER_NAME" \
-  XDG_RUNTIME_DIR="/run/user/$UID_T" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session labwc -s /tmp/screens/run.sh > "$WORK/headless.log" 2>&1 || true
-mkdir -p "$WORK/screens" && cp "$ROOTFS"/tmp/screens/*.png "$WORK/screens/" 2>/dev/null || true
-safe_rm -r "$ROOTFS/tmp/screens"   # /run in the chroot is a tmpfs, removed on unmount
+chmod 755 "$HEADLESS_STAGE/run"
+run_headless focused handtop-dark 300 "$WORK/headless.log"
+mkdir -p "$WORK/screens"
+for shot in 1-desktop 2-terminal 3-power-menu 4-drawer; do
+  cp "$HEADLESS_OUT/$shot.png" "$WORK/screens/"
+done
+cp -r "$HEADLESS_OUT/session-logs" "$WORK/screens/"
 ls -la "$WORK/screens"
-cp -r "$ROOTFS/home/$USER_NAME/.local/state/session" "$WORK/screens/session-logs" 2>/dev/null || true

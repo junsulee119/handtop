@@ -12,6 +12,7 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | [building.md](building.md) | Building the image, testing and debugging |
 | [hardware-safety.md](hardware-safety.md) | **Rules for changes** to code that holds hardware, changes power states or starts / stops those processes; checklist |
 | [ci.md](ci.md) | CI: the checks every push and pull request runs (`tools/ci-checks.sh`), and how to run them locally |
+| [virtual-test.md](virtual-test.md) | Headless desktop and app screenshots by model and theme |
 | [upstreams.md](upstreams.md) | Pinned pieces outside apt (`build/upstreams.conf`), the weekly drift check and its issue, how to update or waive |
 | [release-checklist.md](release-checklist.md) | Before tagging a release: CI, upstream drift, images, device tests |
 | [apt-repository.md](apt-repository.md) | Handtop's signed apt repository (for updates without reflashing): suites, signing key, scripts in `tools/apt/`, publishing, the monthly re-sign |
