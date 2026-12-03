@@ -11,6 +11,7 @@ mpv is the only player on the zero-copy VPU path ([../video-decode.md](../video-
 
 ## The Videos app
 
+- The window fills the available desktop space so larger screens can show more files at the same row and thumbnail sizes.
 - The list shows folders first, then video files, in natural order (Track 2 before Track 10). Hidden files are left out. Each video has a 96×54 thumbnail and a **Resume at m:ss** line when mpv has a saved position for it.
 - Thumbnails go into the shared freedesktop cache (`~/.cache/thumbnails/normal`, with `Thumb::URI` / `Thumb::MTime`), so the File Manager and the app share them. They're made one at a time in a background thread with the ffmpeg CLI (a frame 10 s in, or the first frame of a shorter file), at `nice 10`, with a 20 s limit per file.
 - **Up** (or L1 / R2) goes up one folder. It stops at `~/Videos`, except that a mounted USB stick or SD card (`/media/<user>/…`) adds a **Places** level above it.

@@ -9,6 +9,7 @@ SIMPLE = [
     ("copy", "Copy"), ("paste", "Paste"), ("osk_toggle", "On-screen keyboard"),
     ("mode_gamepad", "Gamepad mode"), ("power_menu", "Power menu"), ("none", "Nothing"),
 ]
+SCROLL_MODIFIER = ("scroll_modifier", "Hold: D-pad scrolls")
 # Keys offered for "A key" and the last key of a combination (evdev names).
 KEYS = [("KEY_ESC", "Esc"), ("KEY_ENTER", "Enter"), ("KEY_BACKSPACE", "Backspace"), ("KEY_TAB", "Tab"),
         ("KEY_SPACE", "Space"), ("KEY_DELETE", "Delete"), ("KEY_UP", "Up"), ("KEY_DOWN", "Down"),
@@ -17,7 +18,7 @@ KEYS = [("KEY_ESC", "Esc"), ("KEY_ENTER", "Enter"), ("KEY_BACKSPACE", "Backspace
     + [(f"KEY_F{i}", f"F{i}") for i in range(1, 13)] \
     + [(f"KEY_{c}", c) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [(f"KEY_{d}", d) for d in "0123456789"]
 MODIFIERS = [("KEY_LEFTCTRL", "Ctrl"), ("KEY_LEFTALT", "Alt"), ("KEY_LEFTSHIFT", "Shift"), ("KEY_LEFTMETA", "Super")]
-_NAMES = dict(SIMPLE)
+_NAMES = dict(SIMPLE + [SCROLL_MODIFIER])
 _KEYS = dict(KEYS + MODIFIERS)
 APP_DIRS = [os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "applications"),
             "/usr/local/share/applications", "/usr/share/applications"]
@@ -34,8 +35,8 @@ LEVELS = [("volume_up", "Volume up"), ("volume_down", "Volume down"),
 _NAMES.update(LEVELS)
 _NAMES["pointer"] = "Move the pointer"
 WARN = {
-    "dpad": "The D-pad is the pointer's backup when a stick drifts. While the on-screen keyboard "
-            "is open it still moves between keys, and in gamepad mode it stays the D-pad.",
+    "dpad": "While the on-screen keyboard is open it still moves between keys, and in gamepad mode "
+            "it stays the D-pad.",
     "vol": "Volume + / - change the sound. F + Volume stays brightness, and gamepad mode keeps "
            "the volume keys as they are.",
     "f": "F is also the brightness key with Volume. Only a tap of F alone is changed here.",
@@ -53,9 +54,11 @@ def extras(button):
     return []
 
 
-def warning(button):
+def warning(button, has_sticks=True):
     if button in ("up", "down", "left", "right"):
-        return WARN["dpad"]
+        pointer = ("The D-pad is the pointer's backup when a stick drifts." if has_sticks
+                   else "The D-pad moves the pointer in desktop mode.")
+        return f"{pointer} {WARN['dpad']}"
     return WARN.get({"vol_up": "vol", "vol_down": "vol"}.get(button, button))
 
 
@@ -107,6 +110,17 @@ def button_name(b):
 COMBO_FIRST = ["a", "b", "x", "y", "l1", "r1", "l2", "r2", "l3", "r3", "select", "start", "f"]
 COMBO_SECOND = COMBO_FIRST[:-1] + ["up", "down", "left", "right"]
 FIRST_NAMES = dict(BUTTONS, f="F", up="D-pad up", down="D-pad down", left="D-pad left", right="D-pad right")
+STICK_BUTTONS = {"l3", "r3"}
+
+
+def available(button, has_sticks):
+    """Whether a button or both buttons of a combination exist."""
+    return has_sticks or STICK_BUTTONS.isdisjoint(button.split("+"))
+
+
+def button_actions(button, has_sticks):
+    # The scroll action needs to be reachable before scrolling when it is unbound.
+    return extras(button) + ([] if has_sticks else [SCROLL_MODIFIER]) + SIMPLE
 
 
 def describe(action, app_names=None):

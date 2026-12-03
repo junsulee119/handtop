@@ -21,7 +21,6 @@ class Videos:
         self.player = None
         self.thumbs = thumbs.Maker(self._thumb_done)
         self.win = Gtk.Window(title="Videos")
-        self.win.set_default_size(640, 440)
         self.win.connect("destroy", lambda *_: self.loop.quit())
         self.win.connect("key-press-event", self._key)
         self.browser = ui.Browser(self.root, files.VIDEO, "Videos", self._row, self._play,
