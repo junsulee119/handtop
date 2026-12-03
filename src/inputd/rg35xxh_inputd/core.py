@@ -51,6 +51,7 @@ DEFAULT_SETTINGS = {
     "natural_scroll": False,       # True: content follows the stick (scroll directions reversed)
     "swap_sticks": False,          # True: right stick = pointer, left stick = scroll (desktop mode)
     "pad_layout": "position",      # gamepad mode: "position" (bottom = Xbox A) or "label" (A = A)
+    "lid_action": "sleep",         # on models with a lid: "sleep" or "screen_off"
 }
 
 # Desktop-mode bindings (overridable from the config file).
@@ -75,6 +76,7 @@ DEFAULT_BINDINGS = {
     "f": "none",                   # a tap of F; F + Vol stays brightness
     "power": "power_menu",         # a tap of Power
 }
+STICKLESS_BINDINGS = {"y": "scroll_modifier", "l3": "none", "r3": "none"}
 BINDABLE = BUTTONS + DPAD + ("vol_up", "vol_down", "power")
 LEVEL_CMDS = ("volume_up", "volume_down", "brightness_up", "brightness_down")   # repeat while held
 
@@ -102,7 +104,7 @@ HOME_TAP_SECONDS = 0.1      # F tap: Home pressed this long (one report would be
 
 
 class Core:
-    def __init__(self, settings=None, bindings=None):
+    def __init__(self, settings=None, bindings=None, *, stick_axes=PAD_AXES):
         self._configure(settings, bindings)
         self.mode = "desktop"
         self.combo_exit = False     # gamepad mapping left with EXIT_COMBO (BT Controller mode)
@@ -110,7 +112,7 @@ class Core:
         self.osk_visible = False
         self.screen_off = False
         self.screen_off_music = False   # Screen off from the Music app: Vol still sets the volume
-        self.axes = {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0}
+        self.axes = dict.fromkeys(stick_axes, 0.0)
         self.pointer_scale = 1.0    # speed factor of the screen the pointer is on (set by the daemon)
         self.held = {}              # name -> press time
         self.swallowed = set()      # buttons whose press was consumed (e.g. screen wake)
@@ -123,6 +125,7 @@ class Core:
         self.vol_repeat = {}        # vol_up/vol_down -> [cmd, next repeat time]
         self.level_bound = set()    # Vol held under a binding other than volume / brightness
         self.dpad_bound = set()     # D-pad directions held under a binding other than the pointer
+        self.scroll_modifiers = set()  # buttons currently holding scroll_modifier
         self.combo_wait = set()     # first buttons of combinations, held, own action not run yet
         self.combo_used = set()     # ... that started a combination (no own action on release)
         self.combo_active = {}      # second button -> the combination action it is holding
@@ -154,10 +157,11 @@ class Core:
             # change (dragging the Controls app's vibration slider holds A while it saves).
             new = dict(DEFAULT_BINDINGS)
             new.update(bindings or {})
-            changed = {n for n in self.held if n in BINDABLE and n not in ("f", "power")
-                       and self.bind.get(n) != new.get(n)}
+            rebound = {n for n in self.held if n in BINDABLE and self.bind.get(n) != new.get(n)}
+            changed = rebound - {"f", "power"}
             in_combo = set(self.combo_active) | self.combo_wait
             out = self._release_all_desktop(changed)
+            self.scroll_modifiers.difference_update(rebound - self.combo_active.keys())
             self.dpad_bound -= changed
             self.level_bound -= changed
             for n in changed:
@@ -192,6 +196,8 @@ class Core:
         self.screen_off_music = bool(off) and bool(music)
 
     def axis(self, name, value, t):
+        if name not in self.axes:
+            return []
         value = max(-1.0, min(1.0, float(value)))
         self.axes[name] = value
         if self.mode == "gamepad":
@@ -221,6 +227,8 @@ class Core:
 
         if name == "power":
             self.power_fired = False
+            if self.mode == "desktop" and self._binding_of(name) == "scroll_modifier":
+                return self._binding(name, True)
             return out
         if name in ("vol_up", "vol_down"):
             direction = "up" if name == "vol_up" else "down"
@@ -236,6 +244,8 @@ class Core:
             return [("cmd", cmd)]
         if name == "f":
             self.f_used = False
+            if self.mode == "desktop" and self._binding_of(name) == "scroll_modifier":
+                return self._binding(name, True)
             return out  # modifier, never forwarded; external modes: Home on tap / hold (_release, tick)
 
         if self.mode == "gamepad":
@@ -263,7 +273,7 @@ class Core:
                 if act:
                     self.combo_used.add(first)
                     self.combo_active[name] = act
-                    return self._action(act, True)
+                    return self._action(act, True, name)
             if name in self.combo_first and name != "f":
                 self.combo_wait.add(name)               # its own action waits for the release
                 return out
@@ -288,6 +298,7 @@ class Core:
 
     def _release(self, name, t):
         pressed_at = self.held.pop(name, None)
+        self.scroll_modifiers.discard(name)
         self.vol_repeat.pop(name, None)       # also for a swallowed release (remapped while held)
         if name == "select" and self.capture_down:
             self.capture_down = False
@@ -327,7 +338,7 @@ class Core:
             return self._pad_button(name, False)
 
         if name in self.combo_active:                     # the second button of a combination
-            return self._action(self.combo_active.pop(name), False)
+            return self._action(self.combo_active.pop(name), False, name)
         if name in self.combo_wait:                       # a first button: its own action if alone
             self.combo_wait.discard(name)
             if name in self.combo_used:
@@ -389,11 +400,15 @@ class Core:
         if self.screen_off or dt == 0.0:
             return out
 
-        # Pointer: left stick (analog) + D-pad (digital, when the keyboard is hidden); swap_sticks
-        # trades the sticks' roles (left-handed use).
-        px, py, sx_, sy_ = ("rx", "ry", "lx", "ly") if self.s["swap_sticks"] else ("lx", "ly", "rx", "ry")
-        vx, vy = self._stick_velocity(self.axes[px], self.axes[py], self.s["pointer_max_speed"],
-                                      self._power_curve)
+        # The sticks can trade roles. An axes-less joypad only uses the digital D-pad below.
+        vx = vy = sx = sy = 0.0
+        scroll_speed = self.s["scroll_speed"] * 120.0
+        if self.axes:
+            px, py, sx_, sy_ = ("rx", "ry", "lx", "ly") if self.s["swap_sticks"] else ("lx", "ly", "rx", "ry")
+            vx, vy = self._stick_velocity(self.axes.get(px, 0.0), self.axes.get(py, 0.0),
+                                          self.s["pointer_max_speed"], self._power_curve)
+            sx, sy = self._stick_velocity(self.axes.get(sx_, 0.0), self.axes.get(sy_, 0.0),
+                                          scroll_speed, self._log_curve)
         if not self.osk_visible:
             dx, dy = 0, 0
             for d in DPAD:
@@ -402,9 +417,15 @@ class Core:
                     ddx, ddy = _dpad_vector(d)
                     dx += ddx
                     dy += ddy
-            dpad = self.s["dpad_speed_ratio"] * self.s["pointer_max_speed"]
-            vx += dx * dpad
-            vy += dy * dpad
+            if self.scroll_modifiers:
+                # A digital direction is full tilt. Normalize diagonals like the scroll stick.
+                speed = scroll_speed / (math.hypot(dx, dy) or 1.0)
+                sx += dx * speed
+                sy += dy * speed
+            else:
+                dpad = self.s["dpad_speed_ratio"] * self.s["pointer_max_speed"]
+                vx += dx * dpad
+                vy += dy * dpad
         self.acc[0] += vx * self.pointer_scale * dt
         self.acc[1] += vy * self.pointer_scale * dt
         mx, my = int(self.acc[0]), int(self.acc[1])
@@ -413,9 +434,7 @@ class Core:
             self.acc[1] -= my
             out.append(("rel", mx, my))
 
-        # Scroll: right stick, both directions. Stick up = scroll up (natural_scroll: down).
-        sx, sy = self._stick_velocity(self.axes[sx_], self.axes[sy_], self.s["scroll_speed"] * 120.0,
-                                      self._log_curve)
+        # Scroll up for physical up unless natural scrolling reverses it.
         if self.s["natural_scroll"]:
             sx, sy = -sx, -sy
         self.acc[2] += -sy * dt
@@ -462,10 +481,16 @@ class Core:
         return self.bind.get(name, "none")
 
     def _binding(self, name, pressed):
-        return self._action(self._binding_of(name), pressed)
+        return self._action(self._binding_of(name), pressed, name)
 
-    def _action(self, action, pressed):
+    def _action(self, action, pressed, name=None):
         if action in ("none", "pointer"):
+            return []
+        if action == "scroll_modifier" and name is not None:
+            if pressed:
+                self.scroll_modifiers.add(name)
+            else:
+                self.scroll_modifiers.discard(name)
             return []
         if action.startswith("click_"):
             return [("mouse", action[len("click_"):], pressed)]
@@ -497,8 +522,8 @@ class Core:
     def _release_combos(self):
         """Let go of running combinations and forget waiting first buttons (mode switch, reload)."""
         out = []
-        for act in self.combo_active.values():
-            out += self._action(act, False)
+        for name, act in self.combo_active.items():
+            out += self._action(act, False, name)
         self.swallowed |= set(self.combo_active) | self.combo_wait
         self.combo_active.clear()
         self.combo_wait.clear()
@@ -524,14 +549,9 @@ class Core:
             if name in skip:
                 continue
             if name in BINDABLE and name not in ("f", "power") and (names is None or name in names):
-
                 action = self._binding_of(name)
-                if action.startswith("click_"):
-                    out.append(("mouse", action[len("click_"):], False))
-                elif action.startswith("key:"):
-                    out.append(("key", action[4:], False))
-                elif action.startswith("combo:"):
-                    out.extend(("key", k, False) for k in reversed(action[6:].split("+")))
+                if action.startswith(("click_", "key:", "combo:")):
+                    out.extend(self._action(action, False, name))
         return out
 
     def _enter_gamepad(self):
@@ -539,6 +559,7 @@ class Core:
         out += self._release_combos()
         self.dpad_bound.clear()            # released just now; their release comes in gamepad mode
         self.level_bound.clear()
+        self.scroll_modifiers.clear()
         self.mode = "gamepad"
         self.start_fired = False
         # The Start press that triggered the switch must not reach the pad.

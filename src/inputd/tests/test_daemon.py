@@ -3,6 +3,7 @@ by small fakes: no hardware, no display, nothing is grabbed or vibrated. Run wit
 (cd src/inputd && python3 -m pytest -q tests). The cases come from the codebase audit of
 2026-10-30 (M02, M05, M06, M07)."""
 import os
+from pathlib import Path
 import sys
 import types
 import zlib
@@ -99,7 +100,10 @@ class FakeGamepad:
 
 def bare_daemon():
     d = daemon.Daemon.__new__(daemon.Daemon)
+    d.model = daemon.device_profile.DeviceProfile(True, False, "DSI-1", None)
     d.gamepad = FakeGamepad()
+    d.lid = d.lid_closed = d.lid_pending = d.lid_request = d.lid_job = None
+    d.bt = None
     d.pad = types.SimpleNamespace(close=lambda: None)
     d.pad_watch = 7
     d.pad_ff = {}
@@ -247,11 +251,18 @@ def test_events_after_the_gap_are_handled_normally():
 def _open_with(monkeypatch, devs):
     by_path = {x.path: x for x in devs}
     monkeypatch.setattr(daemon.evdev, "list_devices", lambda: list(by_path))
-    monkeypatch.setattr(daemon.evdev, "InputDevice", lambda p: by_path[p])
+    monkeypatch.setattr(daemon, "_input_device_name", lambda p: by_path[p].name)
     monkeypatch.setattr(daemon.time, "sleep", lambda s: None)
     d = bare_daemon()
     d.gamepad = None
     d.setup_calls = 0
+    d.opened = []
+
+    def open_device(path):
+        d.opened.append(path)
+        return by_path[path]
+
+    monkeypatch.setattr(daemon.evdev, "InputDevice", open_device)
     d._setup_gamepad = lambda: setattr(d, "setup_calls", d.setup_calls + 1)
     d._watch = lambda dev: None
     return d
@@ -293,6 +304,319 @@ def test_busy_gamepad_released_in_time_is_used(monkeypatch):
     d = _open_with(monkeypatch, [pad, vol, pwr])
     d._open_devices(wait=1.0)
     assert d.gamepad is pad and not pad.closed and calls["n"] == 3
+
+
+def _builtins(pad):
+    return [pad, FakeGamepad("gpio-keys-volume", "/dev/input/event2"),
+            FakeGamepad("axp20x-pek", "/dev/input/event0")]
+
+
+def test_joypad_without_ev_abs_maps_buttons_and_skips_stick_work(monkeypatch, tmp_path):
+    pad = FakeGamepad()
+    pad.capabilities = lambda: {E.EV_KEY: [A], E.EV_FF: []}
+    pad.active_keys = lambda: []
+    pad.read = lambda: [_ev(E.EV_KEY, A, 1), _ev(E.EV_ABS, E.ABS_X, 100),
+                        _ev(E.EV_SYN, E.SYN_DROPPED), _ev(E.EV_SYN, E.SYN_REPORT)]
+    d = _open_with(monkeypatch, _builtins(pad))
+    d.core = daemon.Core()
+    d._setup_gamepad = daemon.Daemon._setup_gamepad.__get__(d)
+    d._open_devices()
+    assert d.gamepad is pad and d.core.axes == d.absinfo == {}
+    assert pad.uploads  # lack of axes does not discard independent rumble capabilities
+    opened = d.opened.copy()
+    assert d._recenter() is True
+    assert d.opened == opened and pad.grabs == 1
+    actions = []
+    d._run = actions.extend
+    assert d._on_device(3, GLib.IO_IN, pad) is True
+    assert actions == [("mouse", "left", True), ("mouse", "left", False)]
+    assert d.core.request_gamepad() == [("mode", "gamepad")]
+    assert d.core.button("right", True, 1.0) == [("pad_abs", "ABS_HAT0X", 1),
+                                                 ("pad_abs", "ABS_HAT0Y", 0)]
+    d.core.request_desktop()
+    d.ticks = 9
+    d.stick_feed = d.osk_visible = False
+    for method in ("_layout_reload", "_config_reload", "_haptic_requests", "_haptic_preview",
+                   "_rec_check", "_focus_check"):
+        monkeypatch.setattr(d, method, lambda *args: None)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    (tmp_path / daemon.STICK_WANT).touch()
+
+    def unexpected(*args):
+        pytest.fail("an axes-less gamepad should skip stick processing")
+
+    d.core._stick_velocity = d._stick_feed_check = unexpected
+    assert d._tick_body() is True
+    assert not (tmp_path / daemon.STICK_FEED).exists()
+
+
+def test_stick_gamepad_keeps_all_four_reports(monkeypatch):
+    pad = FakeGamepad()
+    pad.capabilities = lambda: {E.EV_ABS: [(code, None) for code in daemon.HW_AXES]}
+    d = _open_with(monkeypatch, _builtins(pad))
+    d.core = daemon.Core()
+    d._setup_gamepad = daemon.Daemon._setup_gamepad.__get__(d)
+    d._open_devices()
+    assert d.core.request_gamepad() == [("mode", "gamepad"), ("pad_abs", "ABS_X", 0),
+                                        ("pad_abs", "ABS_Y", 0), ("pad_abs", "ABS_RX", 0),
+                                        ("pad_abs", "ABS_RY", 0)]
+
+
+class FakeLid(FakeGamepad):
+    def __init__(self, shut=False):
+        super().__init__(daemon.LID_DEVICE, "/dev/input/event3")
+        self.shut = shut
+        self.events = []
+
+    def capabilities(self):
+        return {E.EV_SW: [E.SW_LID]}
+
+    def read(self):
+        return self.events
+
+
+def test_lid_state_uses_eviocgsw_on_the_owned_fd(monkeypatch):
+    d = bare_daemon()
+    d.lid = types.SimpleNamespace(fd=17)
+    calls = []
+    monkeypatch.setattr(daemon.E, "SW_LID", 0)
+    fcntl = types.SimpleNamespace(ioctl=lambda *args: calls.append(args) or b"\x01")
+    monkeypatch.setitem(sys.modules, "fcntl", fcntl)
+    assert d._read_lid() is True
+    assert calls == [(17, 0x8001451B, b"\0")]
+
+
+@pytest.mark.parametrize("has_lid, has_switch", [(False, True), (True, True), (True, False)])
+def test_only_profile_lids_with_sw_lid_are_watched(monkeypatch, has_lid, has_switch):
+    lid = FakeLid(shut=True)
+    if not has_switch:
+        lid.capabilities = lambda: {}
+    d = _open_with(monkeypatch, _builtins(FakeGamepad()) + [lid])
+    d.model = d.model._replace(has_lid=has_lid)
+    d._read_lid = lambda: lid.shut
+    watched = []
+    d._watch = watched.append
+    d._open_devices()
+    assert (lid.path in d.opened) == has_lid
+    enabled = has_lid and has_switch
+    assert (d.lid is lid) == (lid in watched) == enabled
+    assert lid.grabs == int(enabled)
+    assert d.lid_closed is (True if enabled else None)
+    assert d.lid_request is None                  # a daemon starting closed takes no action
+
+
+@pytest.fixture
+def lid_daemon(monkeypatch, tmp_path):
+    d = bare_daemon()
+    d.lid = FakeLid()
+    d.lid_closed = d.lid.shut
+    d.core = daemon.Core()
+    d._read_lid = lambda: d.lid.shut
+    d._idle_nudge = lambda: None
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(daemon, "LOWPOWER_STATE", str(tmp_path / "lowpower"))
+    commands = []
+
+    def popen(argv, **kw):
+        assert argv[:4] == ("timeout", "--foreground", "--kill-after=1s", "10s")
+        commands.append(argv[4:])
+        child = types.SimpleNamespace(returncode=None)
+        child.poll = lambda: child.returncode
+        child.terminate = lambda: setattr(child, "returncode", 143)
+        return child
+
+    monkeypatch.setattr(daemon.subprocess, "Popen", popen)
+
+    def edge(closed, at, events=None):
+        monkeypatch.setattr(daemon.time, "monotonic", lambda: at)
+        d.lid.shut = closed
+        d.lid.events = events if events is not None else [_ev(E.EV_SW, E.SW_LID, int(closed))]
+        assert d._on_device(3, GLib.IO_IN, d.lid) is True
+
+    return d, edge, commands
+
+
+def test_lid_debounces_edges_and_reopen_cancels_pending_sleep(lid_daemon):
+    d, edge, commands = lid_daemon
+    edge(True, 0.0)
+    edge(False, 0.02)
+    edge(True, 0.04)
+    edge(True, 0.08)
+    d._lid_tick(0.16)
+    assert commands == []
+    d._lid_tick(0.2)
+    assert commands == [("rg35xxh-sleep",)]
+    child = d.lid_job[1]
+    edge(True, 0.24)
+    d._lid_tick(0.4)
+    assert len(commands) == 1
+    edge(False, 0.42)
+    d._lid_tick(0.6)
+    assert child.returncode == 143 and not d.lid_closed
+    d._lid_tick(0.61)
+    assert d.lid_job is None and len(commands) == 1
+
+
+def test_lid_screen_on_is_serialized_after_screen_off(lid_daemon, tmp_path):
+    d, edge, commands = lid_daemon
+    d.core.s["lid_action"] = "screen_off"
+    edge(True, 0.0)
+    d._lid_tick(0.2)
+    child = d.lid_job[1]
+    edge(False, 0.3)
+    d._lid_tick(0.5)
+    assert commands == [("rg35xxh-screen-off", "--music")]
+    d.core.s["lid_action"] = "sleep"   # opening still restores what the close did
+    (tmp_path / "rg35xxh-screen-off").write_text("music\n")
+    child.returncode = 0
+    d._lid_tick(0.6)
+    assert commands[-1] == ("rg35xxh-screen-on",) and len(commands) == 2
+
+
+@pytest.mark.parametrize("mode, bt", [("gamepad", None), ("desktop", object())])
+def test_lid_edges_in_controller_modes_are_never_replayed(lid_daemon, mode, bt, tmp_path):
+    d, edge, commands = lid_daemon
+    d.core.mode, d.bt = mode, bt
+    edge(True, 0.0)
+    d.core.mode, d.bt = "desktop", None
+    d._lid_tick(0.2)
+    assert d.lid_closed and commands == []
+    d.core.mode, d.bt = mode, bt
+    (tmp_path / "rg35xxh-screen-off").touch()
+    edge(False, 0.3)
+    d._lid_tick(0.5)
+    d.core.mode, d.bt = "desktop", None
+    d._lid_tick(0.6)
+    assert not d.lid_closed and commands == []
+
+
+def test_lid_recovers_switch_state_after_queue_overflow(lid_daemon):
+    d, edge, commands = lid_daemon
+    edge(True, 0.0, [_ev(E.EV_SYN, E.SYN_DROPPED), _ev(E.EV_SW, E.SW_LID, 0),
+                     _ev(E.EV_SYN, E.SYN_REPORT)])
+    d._lid_tick(0.2)
+    assert d.lid_closed and commands == [("rg35xxh-sleep",)]
+
+
+def test_lid_close_does_not_suspend_from_screen_off(lid_daemon, tmp_path):
+    d, edge, commands = lid_daemon
+    (tmp_path / "lowpower").mkdir()
+    edge(True, 0.0)
+    d._lid_tick(0.2)
+    assert d.lid_closed and commands == []
+
+
+def test_failed_lid_command_is_logged_without_retry(lid_daemon, caplog):
+    d, edge, commands = lid_daemon
+    edge(True, 0.0)
+    d._lid_tick(0.2)
+    d.lid_job[1].returncode = 124
+    d._lid_tick(0.4)
+    assert "rg35xxh-sleep exited with status 124" in caplog.text
+    edge(True, 0.5)
+    d._lid_tick(1.0)
+    assert d.lid_job is None and commands == [("rg35xxh-sleep",)]
+
+
+def test_lost_lid_closes_after_the_motor_is_released(monkeypatch, tmp_path):
+    d = bare_daemon()
+    lid = FakeLid()
+    d.lid = lid
+    d.devices = [lid]
+    d.pad = None
+    steps = []
+    d._release_effects = lambda: steps.append("stop motor")
+    lid.ungrab = lambda: steps.append("ungrab lid")
+    lid.close = lambda: steps.append("close lid")
+    monkeypatch.setattr(daemon, "HEARTBEAT", str(tmp_path / "alive"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    GLib.idle.clear()
+    assert d._on_device(3, GLib.IO_HUP, lid) is False
+    assert GLib.idle == [d._quit]
+    d.cleanup()
+    assert steps == ["stop motor", "ungrab lid", "close lid"]
+
+
+@pytest.fixture
+def model_reader(monkeypatch):
+    reader = daemon.device_profile
+    reader.current.cache_clear()
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    yield reader
+    reader.current.cache_clear()
+
+
+def test_missing_profile_helper_logs_once_and_keeps_rg35xx_h_values(model_reader, monkeypatch, caplog):
+    monkeypatch.setitem(sys.modules, "handtop_profile", None)
+    monkeypatch.delenv("HANDTOP_INTERNAL_OUTPUT", raising=False)
+    model = model_reader.current()
+    assert model == model_reader.DeviceProfile(True, False, "DSI-1", "/sys/class/leds/red:status")
+    assert model_reader.current() is model
+    assert caplog.text.count("device profile helper unavailable") == 1
+
+
+def test_unusable_profile_keeps_defaults_and_skips_lid_and_led(model_reader, monkeypatch):
+    monkeypatch.setenv("HANDTOP_INTERNAL_OUTPUT", "HEADLESS-1")
+    fake = types.SimpleNamespace(load=lambda: None, display=object())
+    monkeypatch.setitem(sys.modules, "handtop_profile", fake)
+    assert model_reader.current() == model_reader.DeviceProfile(True, False, "HEADLESS-1", None)
+
+
+@pytest.mark.parametrize("has_sticks", [True, False])
+def test_model_defaults_with_the_shipped_system_config(model_reader, monkeypatch, tmp_path, has_sticks):
+    fake = types.SimpleNamespace(
+        load=lambda: {"input.lid": not has_sticks},
+        display=types.SimpleNamespace(has_sticks=lambda: has_sticks,
+                                      internal_output=lambda: "HEADLESS-1",
+                                      led_path=lambda function: "/test/status" if function == "status" else None),
+    )
+    monkeypatch.setitem(sys.modules, "handtop_profile", fake)
+    assert model_reader.current() == model_reader.DeviceProfile(has_sticks, not has_sticks, "HEADLESS-1",
+                                                               "/test/status")
+    system = Path(__file__).resolve().parents[3] / "overlay/etc/rg35xxh/input.conf"
+    layers = [("system", system)]
+    cfg = daemon.config.load_layers(layers, now=0)
+    core = daemon.Core(cfg.settings, cfg.bindings)
+    if has_sticks:
+        assert list(core.bind.items()) == list(daemon.Core().bind.items())
+        assert core.s == daemon.Core().s
+    else:
+        assert core.bind == dict(daemon.Core().bind, y="scroll_modifier", l3="none", r3="none")
+        assert daemon.config.minimal_problems(bindings={"right": "none"})
+        profile, boot = tmp_path / "default.conf", tmp_path / "boot.conf"
+        profile.write_text("[desktop]\ny = none\nl3 = copy\n")
+        boot.write_text("[desktop]\ny = paste\n")
+        layers += [("profile", profile), ("boot", boot)]
+        cfg = daemon.config.load_layers(layers, now=0)
+        assert {name: cfg.bindings[name] for name in ("y", "l3", "r3")} == {
+            "y": "paste", "l3": "copy", "r3": "none",
+        }
+
+
+def test_external_wake_uses_the_profile_output(monkeypatch, tmp_path):
+    d = bare_daemon()
+    d.model = d.model._replace(internal_output="HEADLESS-1")
+    d.ext, d.bt_watch = "usb", None
+    d.gamepad = None
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    dark = tmp_path / daemon.EXT_DARK
+    dark.touch()
+    commands = []
+    monkeypatch.setattr(daemon, "spawn", lambda *argv: commands.append(argv))
+    d._bt_close()
+    assert commands == [("wlopm", "--on", "HEADLESS-1")]
+    assert not dark.exists()
+
+
+def test_shutdown_blinks_only_the_resolved_status_led(monkeypatch, tmp_path, caplog):
+    d = bare_daemon()
+    d._haptic = lambda: None
+    monkeypatch.setattr(daemon, "spawn", lambda *argv: None)
+    d._shutdown()
+    assert "status LED" not in caplog.text
+    d.model = d.model._replace(status_led=str(tmp_path))
+    d._shutdown()
+    assert (tmp_path / "trigger").read_text() == "timer"
 
 
 # ---- 2026-11-06: an empty pointer layout (wlr-randr glitch) must not drop the speed to x1
@@ -445,6 +769,7 @@ def test_stick_feed_only_while_the_app_asks(monkeypatch, tmp_path):
     monkeypatch.setattr(daemon, "runtime_flag", lambda name: str(tmp_path / name))
     d = daemon.Daemon.__new__(daemon.Daemon)
     d.core = daemon.Core()
+    d.absinfo = {E.ABS_X: None}
     d.stick_feed = False
     d._stick_feed_check()
     assert not d.stick_feed
