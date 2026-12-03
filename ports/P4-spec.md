@@ -1,6 +1,6 @@
 # P4: the reporter app (spec)
 
-**Status (2026-12-03): draft; decisions 1–4 made, 5–7 open.** Once Jason has answered them this file becomes the contract the P4 tasks follow; a task that needs to break it stops and says so instead of inventing its own rule. Background: [PLAN.md](PLAN.md) ("Reporter app").
+**Status (2026-12-03): agreed with Jason.** Once Jason has answered them this file becomes the contract the P4 tasks follow; a task that needs to break it stops and says so instead of inventing its own rule. Background: [PLAN.md](PLAN.md) ("Reporter app").
 
 ## Goal
 
@@ -35,7 +35,7 @@ Jason's Cloudflare account, Workers Free plan. Limits that matter (Cloudflare do
 1. **Collector** (`src/report/handtop_report/collect.py`): identity (model, RAM type, panel variant, platform, Handtop version, image build date), failed units, and "recent events" from a fixed list of sources (decision 4). Every line goes through the redaction filter.
 2. **Redaction filter** (`redact.py`): removes what PLAN.md promises is never collected (network names, IP and MAC addresses, hostnames, user names and home paths, file names, typed text, clipboard). It drops a line it can't make safe instead of guessing. Unit tests with real log lines.
 3. **App** (`handtop-report`): Report a problem / Suggest a feature → area (Display, Controls, Sound, Wi-Fi, Bluetooth, Video, Sleep, Update, Apps, Other) → title (pre-filled; editable with the on-screen keyboard) → recent events, each line toggles to `[REDACTED]` and back, "redact all" → final screen with the exact issue text, the notice from PLAN.md and **Submit as public issue**. D-pad and A only; B goes back.
-4. **Queue and sender**: the report ID (random UUID) is made when the user presses Submit; the report is written to `~/.local/state/handtop-report/queue/<id>.json` first, then sent. Unsent reports are retried when a network comes up and when the app opens; sent ones keep their issue link in a "Sent reports" list.
+4. **Queue and sender**: the report ID (random UUID) is made when the user presses Submit; the report is written to `~/.local/state/handtop-report/queue/<id>.json` first, then sent. Unsent reports are retried by a user timer (every 15 minutes, only while the queue isn't empty, with the backoff below) and when the app opens; sent ones keep their issue link in a "Sent reports" list.
 5. **Before the desktop starts**: `REPORTING.txt` on the boot partition (how to read `logs/` from a PC, what to remove before posting, the issue link), plus GitHub issue templates so reports opened on the website ask for the same fields.
 
 ## Decisions (Jason, 2026-12-03)
@@ -44,20 +44,75 @@ Jason's Cloudflare account, Workers Free plan. Limits that matter (Cloudflare do
 2. **Relay address: `workers.dev`** (`handtop-report.<subdomain>.workers.dev`). The URL is in a config file in the package (`/usr/local/share/handtop-report/relay.conf`), so an update can move it.
 3. **When the relay can't be reached for good** (gone, or a 4xx that won't change): the app copies the **full report text to the clipboard** (`wl-copy`) and offers GitHub's "new issue" page pre-filled with title, area and device info, both as **Open in Chromium** on the device (paste the full text there) and as a **QR code** for a phone. It also says where the full text is saved on the device. Posting this way needs the user's own GitHub account.
 4. **Recent events: the proposed set.** This boot's journal and kernel messages at warning and above, Handtop's own service logs (input daemon, update, panel, display, External Controller, sleep and wake), session log tails (labwc, Waybar), failed units. Not included: network and Bluetooth logs beyond their state, Chromium, anything else from the user's home.
+5. **Limits:** body ≤ 32 KB, recent events ≤ 200 lines; 5 reports per hour per IP; 100 issues a day in total. Over a limit the report stays queued.
+6. **Area labels:** Display, Controls, Sound, Wi-Fi, Bluetooth, Video, Sleep, Update, Apps, Other as `area:*` labels, plus `device:<model>` for every model profile; created once by `tools/github-labels.sh` (Jason runs it with `gh`).
+7. **Who builds what:** parallel tasks write the relay and the device side, as in P3; Jason creates the GitHub App, the Cloudflare D1 database, the secrets and the test repository, and runs the deploys; staging posts to the test repository and is tested before production.
 
-## Still open
+## Tasks
 
-5. **Limits.** Proposed: body ≤ 32 KB, recent events ≤ 200 lines; 5 reports per hour per IP; 100 issues a day in total. Over a limit the report stays queued.
-6. **Area labels.** Display, Controls, Sound, Wi-Fi, Bluetooth, Video, Sleep, Update, Apps, Other as `area:*` labels, created once by `tools/github-labels.sh` (Jason runs it with `gh`).
-7. **Who builds what.** Proposed: GPT tasks write the relay and the device side like P3; Jason creates the GitHub App, the D1 database and the secrets and runs the deploys; Claude reviews and tests against staging.
+| Task | Area | Branch | Writes |
+|---|---|---|---|
+| T1 | Report format, collector, redaction, rendering | `p4/t1-collector` | `src/report/handtop_report/{__init__,format,collect,redact,render}.py`, `src/report/tests/` (its tests and the shared vectors) |
+| T2 | Relay | `p4/t2-relay` | `relay/`, `tools/github-labels.sh`, `.github/ISSUE_TEMPLATE/` |
+| T3 | App screens | `p4/t3-app` | `src/report/handtop_report/app.py` (and `ui_*.py`), `overlay/usr/local/bin/handtop-report`, its `.desktop` file and icon, `docs/apps/reporter.md`, the app's tests |
+| T4 | Queue, sender, fallback, packaging | `p4/t4-queue` | `src/report/handtop_report/{queue,send,config,fallback}.py`, `overlay/usr/local/bin/handtop-report-send`, the user timer and service, `overlay/usr/local/share/handtop-report/relay.conf`, `boot-files/REPORTING.txt`, `build/pkg/classes.txt`, `build/pkg/units.txt`, `build/packages/desktop.list` (`qrencode`), `docs/services/report-queue.md`, its tests |
 
-## Tasks (proposed, after the questions)
+- All four start from the same commit and run in parallel against the interfaces in the appendix; nobody writes another task's files. `CHANGELOG.md`, `AGENTS.md`, `tools/ci-checks.sh` and `.github/workflows/` are changed at integration (tasks give the exact lines).
+- Merge order: T1, T2, T4, T3.
+- Tests: unit tests for everything (Python's `unittest`; the relay with Node's built-in `node:test`, no npm packages beyond `wrangler` for deploying); the relay against staging; the app's screens in the virtual test on all four models and nine themes; a device test on the RG35XX H (offline queue, retry, the same ID gives the same issue, the fallback).
 
-| Task | Area | Branch |
+## Appendix: report format and interfaces
+
+### Report (JSON, `format` 1)
+
+```json
+{
+  "format": 1,
+  "report_id": "0b7c…-uuid4",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "problem",
+  "area": "wifi",
+  "title": "Wi-Fi drops after sleep",
+  "text": "optional words from the user",
+  "device": {"model": "rg35xx-h", "ram": "ddr4", "variant": "rev6", "platform": "h700",
+             "handtop": "0.6.0", "image": "20261201"},
+  "failed_units": ["example.service"],
+  "events": [{"source": "journal", "line": "…"}, {"source": "kernel", "line": "[REDACTED]"}]
+}
+```
+
+- `kind`: `problem` | `suggestion`. `area`: `display`, `controls`, `sound`, `wifi`, `bluetooth`, `video`, `sleep`, `update`, `apps`, `other`.
+- `title`: 1–120 characters; `text`: ≤ 4000; `events`: ≤ 200, `line` ≤ 300 characters, `source` one of `journal`, `kernel`, `handtop`, `session`; a suggestion has no `events` and no `failed_units`. Any `device` value may be `null` when unknown; `model` must match `^[a-z0-9-]{1,32}$`.
+- No control characters except newline in `text`; every string is UTF-8.
+
+### Issue text (made by the relay; the app's final screen shows the same text from `render.py`)
+
+- Title: the report's `title`, unchanged.
+- Body, in this order: the user's `text` (or `_No description._`); a two-column table `Model`, `RAM`, `Panel`, `Platform`, `Handtop`, `Image`, `Area` (unknown = `unknown`); for a problem, `Failed units` as a list (or `none`) and the events in a `<details><summary>Recent events (N lines)</summary>` block holding one fenced `text` block, `source: line` per line, the fence longer than any backtick run inside; last line `<sub>Sent from the Handtop reporter · report <report_id></sub>`.
+- Escaping in `title`, `text` and table cells: `&`, `<`, `>` as HTML entities; `@` followed by a letter, digit, `-` or `_` gets U+200B after the `@` (no mentions); `|` escaped in table cells; no other change.
+- Labels: `bug` (problem) or `enhancement` (suggestion); `area:<area>`; `device:<model>` if the model is in the relay's configured list; `needs-triage` if `area` is `other` or the model is unknown.
+- Shared test vectors: `src/report/tests/vectors/<name>.json` (report) with `<name>.title.txt`, `<name>.body.md` and `<name>.labels.txt`; the relay's tests read the same files (integration adds that check).
+
+### Relay API
+
+`POST /v1/reports`, `Content-Type: application/json`, the report as body.
+
+| Answer | Means | Device does |
 |---|---|---|
-| T1 | Report format, collector, redaction filter + tests (`src/report`) | `p4/t1-collector` |
-| T2 | Relay (`relay/`), its tests, labels script, issue templates | `p4/t2-relay` |
-| T3 | App screens (`src/report` UI, launcher, docs) | `p4/t3-app` |
-| T4 | Queue, sender, retry triggers, `REPORTING.txt`, packaging (`classes.txt`), CI | `p4/t4-queue` |
+| 200 `{"issue": n, "url": "…", "existing": bool}` | posted, or the ID was posted before | mark sent |
+| 400 `{"error": "…"}` | invalid report | permanent: fallback |
+| 413 | over 32 KB | permanent: fallback |
+| 429 + `Retry-After` | a limit | keep, retry after |
+| 410 | this API version retired | permanent: fallback |
+| 5xx, network error, timeout (20 s) | not posted | keep, retry with backoff (1, 5, 15, 60 min, then hourly) |
 
-T1 writes the report format first in this file's appendix so T2–T4 can run in parallel against it, as P3 did with the profile helper. Tests: unit tests for everything; the relay against staging; the virtual test gets the app's screens on all four models; a device test on the RG35XX H (offline queue, retry, same ID → same issue).
+### Python interfaces (package `handtop_report`, installed in `/usr/local/lib/handtop-report`)
+
+- `format.py` (T1): `AREAS`, `KINDS`, `LIMITS`, `validate(report) -> list[str]` (errors; empty = valid).
+- `collect.py` (T1): `device_info() -> dict`, `failed_units() -> list[str]`, `recent_events(limit=200) -> list[dict]` (already redacted), `draft(kind, area) -> dict` (a report without `report_id`, `created`; title pre-filled for a problem, empty for a suggestion).
+- `redact.py` (T1): `redact_line(line) -> str | None` (`None` = drop the line).
+- `render.py` (T1): `render(report) -> tuple[str, str, list[str]]` (title, body, labels; the same rules as the relay).
+- `config.py` (T4): `relay_url() -> str` (`HANDTOP_REPORT_RELAY`, else `relay.conf`).
+- `queue.py` (T4): `submit(report) -> str` (sets `report_id` and `created`, writes the queue file atomically, returns the ID), `pending() -> list[dict]`, `sent() -> list[dict]` (`report_id`, `title`, `issue`, `url`, `sent`), `failed() -> list[dict]` (permanent failures), state under `HANDTOP_REPORT_STATE` or `~/.local/state/handtop-report/`.
+- `send.py` (T4): `send_one(report_id, timeout=20) -> Result` (`status`: `sent` / `retry` / `failed`, `issue`, `url`, `message`), `send_pending() -> list[Result]` (respects backoff).
+- `fallback.py` (T4): `fallback(report_id) -> dict` (`url`: GitHub's pre-filled "new issue" page with title, area and device info, at most 2000 characters; `text`: the full issue body; `path`: where it is saved), `copy_to_clipboard(text) -> bool` (`wl-copy`), `qr_png(url, path) -> bool` (`qrencode`).
