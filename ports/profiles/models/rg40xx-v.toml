@@ -1,4 +1,4 @@
-schema = 1
+schema = 2
 id = "rg40xx-v"
 name = "Anbernic RG40XX V"
 platform = "h700"
@@ -36,6 +36,7 @@ volume_keys = true
 hdmi = true
 motor = true
 leds = ["power", "status", "kbd_backlight"]
+rgb_leds = true
 
 [radios]
 wifi = true
@@ -65,6 +66,7 @@ ram = "evidence/h700.md#ram-type"
 "outputs.hdmi" = "evidence/rg40xx-v.md#from-the-device-tree"
 "outputs.motor" = "evidence/rg40xx-v.md#from-the-device-tree"
 "outputs.leds" = "evidence/rg40xx-v.md#from-the-device-tree"
+"outputs.rgb_leds" = "evidence/rg40xx-v.md#from-the-device-tree"
 "radios.wifi" = "evidence/rg40xx-v.md#from-the-device-tree"
 "radios.bluetooth" = "evidence/rg40xx-v.md#from-the-device-tree"
 "usb.ports[0].name" = "evidence/h700.md#usb"

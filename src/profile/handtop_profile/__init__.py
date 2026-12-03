@@ -128,20 +128,24 @@ def _log_error(error):
         pass
 
 
+def _load_selected(model_id=None, root=None) -> Profile:
+    if model_id is None:
+        path = _identity_path(None)
+        identity = read_identity(path)
+        if identity is None:
+            raise ProfileError(f"cannot read {path}")
+        if not identity.get("model"):
+            raise ProfileError(f"{path} has no model= value")
+        model_id = identity["model"]
+    if not _is_id(model_id):
+        raise ProfileError(f"invalid model ID {model_id!r}")
+    return _load_files(_root(root) / "models" / f"{model_id}.toml")
+
+
 def load(model_id=None, root=None) -> Profile | None:
     """Load the selected profile. A failure is logged and returns None."""
     try:
-        if model_id is None:
-            path = _identity_path(None)
-            identity = read_identity(path)
-            if identity is None:
-                raise ProfileError(f"cannot read {path}")
-            if not identity.get("model"):
-                raise ProfileError(f"{path} has no model= value")
-            model_id = identity["model"]
-        if not _is_id(model_id):
-            raise ProfileError(f"invalid model ID {model_id!r}")
-        return _load_files(_root(root) / "models" / f"{model_id}.toml")
+        return _load_selected(model_id, root)
     except Exception as error:
         _log_error(error)
         return None

@@ -1,4 +1,4 @@
-schema = 1
+schema = 2
 id = "h700"
 name = "Allwinner H700"
 
@@ -22,6 +22,13 @@ options = ["joypad", "handtop"]
 [ram]
 types = ["DDR4", "DDR3"]
 
+[display]
+internal_output = "DSI-1"
+
+[leds]
+power = "power"
+status = "status"
+
 [sources]
 "kernel.modules_package" = "evidence/h700.md#the-same-on-every-model"
 "kernel.platform_package" = "evidence/h700.md#the-same-on-every-model"
@@ -31,3 +38,6 @@ types = ["DDR4", "DDR3"]
 "video.decoder" = "evidence/h700.md#the-same-on-every-model"
 "recovery.options" = "evidence/h700.md#the-same-on-every-model"
 "ram.types" = "evidence/h700.md#ram-type"
+"display.internal_output" = "evidence/rg35xx-h.md#from-the-device-tree"
+"leds.power" = "evidence/h700.md#the-same-on-every-model"
+"leds.status" = "evidence/h700.md#the-same-on-every-model"
