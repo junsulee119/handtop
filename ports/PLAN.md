@@ -1,6 +1,6 @@
 # Handtop on more handhelds: plan
 
-**Status (2026-12-03):** direction agreed with Jason (maintainer); P0 and P1 done; **P2 done** (2026-12-02/03: profiles, the profiles package, one image per model and RAM type; regression check against v0.5.1, root tests and a device test on the RG35XX H passed). Platforms (SoC) are their own layer. Next: **P3**, specified in [P3-spec.md](P3-spec.md). Work for this plan happens on the `device-support` branch.
+**Status (2026-12-03):** direction agreed with Jason (maintainer); P0, P1 and **P2** done; **P3 done** (2026-12-03, [P3-spec.md](P3-spec.md)): the code reads the profiles and the real screen size; the RG35XX H image differs from v0.5.1 only as its allow list explains, the root tests and a device test on the RG35XX H passed, and the virtual test covers all four models in all nine themes. Platforms (SoC) are their own layer. Next: **P4**, the reporter app. Work for this plan happens on the `device-support` branch.
 
 This file is the working plan for running Handtop on handhelds other than the Anbernic RG35XX H. Profiles, evidence and test status for each model live next to it in `ports/`, so anyone can see from the repository where things stand.
 
