@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "report_id": "79c95d90-7c59-4a1a-b3b4-32c8f2a00005",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "problem",
+  "area": "video",
+  "title": "Playback stutters",
+  "text": "The picture skips.",
+  "device": {"model": "test-handheld", "ram": "ddr4", "variant": null, "platform": "h700", "handtop": "0.6.0", "image": "20261201"},
+  "failed_units": [],
+  "events": []
+}
