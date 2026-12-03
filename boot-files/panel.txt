@@ -1,10 +1,11 @@
-# Screen panel: auto, regular or rev6
+# Screen panel (default: auto)
 #
-# RG35XX H units come with one of two screens. With "auto" the handheld checks
-# its board at every start and picks the matching screen driver by itself
-# (it restarts once if it had to switch, for example after moving this card
-# to another handheld).
+# RG35XX H: regular or rev6
+# RG40XX V and RG35XX SP: regular or v2
 #
-# Garbled or black screen even so? Write regular or rev6 below instead of auto,
-# eject the card and start again. What it did: logs\panel.txt
+# With "auto" the handheld checks its board at every start and picks the
+# matching screen driver. It restarts once if it had to switch.
+#
+# Garbled or black screen even so? Replace auto with a variant for your model,
+# eject the card and start again. See logs\panel.txt for the result.
 auto

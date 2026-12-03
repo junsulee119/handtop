@@ -1,41 +1,32 @@
 #!/usr/bin/python3
-"""Use the device tree that matches the handheld's screen panel (regular or rev6). Every boot.
+"""Use the device tree that matches the handheld's screen panel.
 
-RG35XX H boards come with one of two screen panels: same connector, different set-up sequence,
-so each needs its own device tree (ROCKNIX: sun50i-h700-anbernic-rg35xx-h.dtb or
-...-rev6-panel.dtb). With the wrong one the screen is garbled or black. The board tells which
-panel it has on pin PE6: Anbernic's stock U-Boot turns on PE6's pull-up and reads it,
-high = regular panel, low = rev6 (docs/services/panel.md).
+The profile names the GPIO check, its bias and the variants. A manual choice in
+panel.txt takes precedence over GPIO. Only device trees already on the boot
+partition can replace dtb.img, and only if dtb.img matches one of them.
 
-This script (rg35xxh-panel.service, before the desktop starts) reads PE6 the same way and
-compares the wanted device tree with dtb.img on the boot partition (the one U-Boot loads next
-time). If they differ it copies the right one over dtb.img, logs it to logs/panel.txt and
-reboots once, so a card also fixes itself when it is moved to a handheld with the other panel.
-
-  panel.txt on the boot partition: auto (default) | regular | rev6
-  dtb.img that is neither dtb-regular.img nor dtb-rev6.img (changed by hand, e.g. without the
-  video engine, docs/video-decode.md) is left alone.
-
-Safety: PE6 is not used by anything in ROCKNIX's device tree; it is read as an input and its
-bias is put back to "disabled" afterwards. No program holding hardware runs yet (the session
-starts after this). dtb.img is replaced by an fsync'ed copy plus rename, so a power cut leaves
-the old or the new file. An automatic switch is tried once: if dtb.img still doesn't match on
-the next boot (detection flips), it gives up and logs it until the two match again.
+An automatic switch is tried once until dtb.img matches the requested variant.
+The old RG35XX H settings still work on cards without usable profiles.
 Test hooks: RG35XXH_PANEL_BOOT, RG35XXH_PANEL_STATE, RG35XXH_PANEL_TEST_PE6 (0/1),
-RG35XXH_PANEL_MODEL_FILE, RG35XXH_PANEL_DRYRUN=1 (no reboot).
+HANDTOP_MODEL_FILE (also RG35XXH_PANEL_MODEL_FILE), RG35XXH_PANEL_DRYRUN=1 (no reboot).
 """
 import fcntl
 import glob
 import os
+import signal
 import struct
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 BOOT = os.environ.get("RG35XXH_PANEL_BOOT", "/boot/firmware")
 STATE = os.environ.get("RG35XXH_PANEL_STATE", "/var/lib/rg35xxh/panel-switched")
-MODEL_FILE = os.environ.get("RG35XXH_PANEL_MODEL_FILE", "/etc/handtop/model")
-FILES = {"regular": "dtb-regular.img", "rev6": "dtb-rev6.img"}
+MODEL_FILE = os.environ.get("HANDTOP_MODEL_FILE",
+                            os.environ.get("RG35XXH_PANEL_MODEL_FILE", "/etc/handtop/model"))
+LEGACY_CHECK = {"pull": "up", "high": "regular", "low": "rev6"}
+LEGACY_VARIANTS = ("regular", "rev6")
+SKIP_CHECK = "model file does not identify an RG35XX H, skipping panel check"
 GPIO_LABEL = "300b000.pinctrl"
 PE6 = 4 * 32 + 6                  # port E (4), pin 6 -> line 134 of the main pin controller
 LOG_LINES = 40
@@ -85,8 +76,8 @@ def _request(chip_fd, flags):
     return struct.unpack_from("<i", req, 588)[0]
 
 
-def read_pe6():
-    """PE6 with pull-up: 1 = high (regular panel), 0 = low (rev6). None if it can't be read."""
+def read_pe6(pull):
+    """Read H700's PE6 as an input. None means the reading was unavailable or unstable."""
     test = os.environ.get("RG35XXH_PANEL_TEST_PE6")
     if test is not None:
         return int(test) if test in ("0", "1") else None
@@ -109,10 +100,16 @@ def read_pe6():
     if chip_fd is None:
         say("no GPIO chip %s" % GPIO_LABEL)
         return None
+    pull_up = pull == "up"
+    flags = FLAG_INPUT | FLAG_PULL_UP if pull_up else FLAG_INPUT
+    # Defer shutdown until the short GPIO read and any bias cleanup have finished.
+    stop_signals = {signal.SIGHUP, signal.SIGINT, signal.SIGTERM}
+    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, stop_signals)
     try:
-        line = _request(chip_fd, FLAG_INPUT | FLAG_PULL_UP)
+        line = _request(chip_fd, flags)
         try:
-            time.sleep(0.005)               # let the pull-up settle
+            if pull_up:
+                time.sleep(0.005)           # let the pull-up settle
             reads = []
             for _ in range(5):
                 v = bytearray(struct.pack("<QQ", 0, 1))
@@ -121,16 +118,17 @@ def read_pe6():
                 time.sleep(0.001)
         finally:
             os.close(line)
+            if pull_up:                     # put the bias back as ROCKNIX leaves it
+                try:
+                    os.close(_request(chip_fd, FLAG_INPUT | FLAG_BIAS_DISABLED))
+                except OSError as e:
+                    say("could not reset PE6's bias: %s" % e)
     except OSError as e:
         say("could not read PE6: %s" % e)
-        os.close(chip_fd)
         return None
-    try:                                    # put the pin back as ROCKNIX leaves it: input, no bias
-        os.close(_request(chip_fd, FLAG_INPUT | FLAG_BIAS_DISABLED))
-    except OSError as e:                    # the reading is still good
-        say("could not reset PE6's bias: %s" % e)
     finally:
         os.close(chip_fd)
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
     if len(set(reads)) != 1:
         say("PE6 reads were not stable: %s" % reads)
         return None
@@ -139,7 +137,7 @@ def read_pe6():
 
 # --- boot partition -----------------------------------------------------------------------------
 def configured():
-    """First word of panel.txt that isn't a comment: auto / regular / rev6."""
+    """Return the setting in panel.txt, ignoring comments and blank lines."""
     try:
         with open(os.path.join(BOOT, "panel.txt"), encoding="utf-8-sig", errors="replace") as f:
             for raw in f:
@@ -159,18 +157,18 @@ def read_bytes(name):
         return None
 
 
-def current(dtb):
-    for panel, name in FILES.items():
+def current(dtb, files):
+    for panel, name in files.items():
         if dtb is not None and dtb == read_bytes(name):
             return panel
     return None
 
 
-def replace_dtb(panel):
-    """Copy dtb-<panel>.img over dtb.img: temporary file, fsync, check, rename, fsync."""
-    data = read_bytes(FILES[panel])
+def replace_dtb(name, boot_fd):
+    """Copy a variant over dtb.img: temporary file, fsync, check, rename, fsync."""
+    data = read_bytes(name)
     if not data:
-        raise OSError("%s is missing or empty" % FILES[panel])
+        raise OSError("%s is missing or empty" % name)
     tmp, dst = os.path.join(BOOT, "dtb.img.new"), os.path.join(BOOT, "dtb.img")
     try:
         with open(tmp, "wb") as f:
@@ -178,7 +176,7 @@ def replace_dtb(panel):
             f.flush()
             os.fsync(f.fileno())
         if read_bytes("dtb.img.new") != data:
-            raise OSError("copy of %s did not read back the same" % FILES[panel])
+            raise OSError("copy of %s did not read back the same" % name)
     except OSError:
         try:
             os.unlink(tmp)
@@ -189,11 +187,7 @@ def replace_dtb(panel):
     # (fs/fat/namei_vfat.c); the window before the directory sync below is milliseconds, and the
     # old data is not erased, so a power cut there still leaves a bootable dtb.img in practice.
     os.replace(tmp, dst)
-    dir_fd = os.open(BOOT, os.O_RDONLY)
-    try:
-        os.fsync(dir_fd)
-    finally:
-        os.close(dir_fd)
+    os.fsync(boot_fd)
     os.sync()
 
 
@@ -242,28 +236,60 @@ def is_rg35xx_h():
     return models == ["model=rg35xx-h"]
 
 
-def main():
-    if not is_rg35xx_h():
-        say("model file does not identify an RG35XX H, skipping panel check")
-        return 0
-    if any(read_bytes(n) is None for n in FILES.values()):
-        say("%s missing on the boot partition, nothing to do" % " / ".join(FILES.values()))
+def panel_profile():
+    # Use the same installed library or checkout as the profile command.
+    script = Path(__file__).resolve()
+    library = "/usr/local/lib/handtop-profile"
+    if len(script.parents) > 4 and script.parents[3].name == "overlay":
+        library = str(script.parents[4] / "src/profile")
+    sys.path.insert(0, library)
+    if "RG35XXH_PANEL_MODEL_FILE" in os.environ:
+        os.environ.setdefault("HANDTOP_MODEL_FILE", MODEL_FILE)
+
+    try:
+        from handtop_profile import load
+    except ImportError:
+        say("profile reader unavailable, using the legacy panel guard")
+        profile = None
+    else:
+        profile = load()                    # logs once if the profile cannot be used
+    if profile is None:
+        if is_rg35xx_h():
+            return LEGACY_CHECK, LEGACY_VARIANTS
+        return None
+
+    check = profile.get("boot.check")
+    if check is None:
+        say(SKIP_CHECK)
+        return None
+    if profile.platform_id != "h700" or check["pin"] != "PE6":
+        say("unsupported panel check pin %r on %s, skipping panel check"
+            % (check["pin"], profile.platform_id))
+        return None
+    return check, profile.get("boot.variants")
+
+
+def check_panel(check, variants, boot_fd):
+    files = {variant: "dtb-%s.img" % variant for variant in variants}
+    if any(read_bytes(n) is None for n in files.values()):
+        say("%s missing on the boot partition, nothing to do" % " / ".join(files.values()))
         return 0
     mode = configured()
-    if mode in FILES:
+    if mode in files:
         want, why = mode, "panel.txt says %s" % mode
     else:
         if mode != "auto":
             say("panel.txt: unknown value %r, using auto" % mode)
-        pe6 = read_pe6()
+            mode = "auto"
+        pe6 = read_pe6(check["pull"])
         if pe6 is None:
             return 0
-        want = "regular" if pe6 else "rev6"
+        want = check["high"] if pe6 else check["low"]
         why = "board pin PE6 = %d (%s panel)" % (pe6, want)
-    have = current(read_bytes("dtb.img"))
+    have = current(read_bytes("dtb.img"), files)
     if have is None:
         say("dtb.img is neither %s; changed by hand, left alone (%s)"
-            % (" nor ".join(FILES.values()), why))
+            % (" nor ".join(files.values()), why))
         return 0
     if have == want:
         say("dtb.img matches the screen panel (%s; %s)" % (want, why))
@@ -276,13 +302,13 @@ def main():
         say(msg)
         boot_log(msg)
         return 0
-    msg = "%s, but dtb.img is for the %s panel: switching to %s and restarting" % (why, have, FILES[want])
+    msg = "%s, but dtb.img is for the %s panel: switching to %s and restarting" % (why, have, files[want])
     say(msg)
     try:
-        replace_dtb(want)
+        replace_dtb(files[want], boot_fd)
     except OSError as e:
         say("switch failed, dtb.img unchanged: %s" % e)
-        boot_log("switch to %s failed, dtb.img unchanged: %s" % (FILES[want], e))
+        boot_log("switch to %s failed, dtb.img unchanged: %s" % (files[want], e))
         return 1
     boot_log(msg)
     set_switched(want if mode == "auto" else "")
@@ -300,10 +326,32 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
+def main():
+    boot_fd = None
+    locked = False
     try:
-        sys.exit(main())
-    except Exception as e:      # never leave a traceback as the only trace on a boot that matters
+        selection = panel_profile()
+        if selection is None:
+            return 0
+        check, variants = selection
+        try:
+            # Serialize direct invocations with the boot service without writing to FAT.
+            boot_fd = os.open(BOOT, os.O_RDONLY | os.O_DIRECTORY)
+            fcntl.flock(boot_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as e:
+            say("could not open or lock the boot partition: %s" % e)
+            return 0
+        locked = True
+        return check_panel(check, variants, boot_fd)
+    except Exception as e:
         say("unexpected error, nothing more done: %r" % e)
-        boot_log("unexpected error: %r" % e)
-        sys.exit(1)
+        if locked:
+            boot_log("unexpected error: %r" % e)
+        return 1
+    finally:
+        if boot_fd is not None:
+            os.close(boot_fd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

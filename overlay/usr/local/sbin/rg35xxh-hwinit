@@ -1,14 +1,16 @@
 #!/bin/sh
-# RG35XX H hardware setup at boot (ported from ROCKNIX H700 quirks, see docs/rocknix-quirks.md).
+# H700 hardware setup at boot (ported from ROCKNIX H700 quirks, see docs/rocknix-quirks.md).
+
+SYSFS=${RG35XXH_HWINIT_SYSFS:-/sys}
 
 # CPU: one policy for all four cores.
-for p in /sys/devices/system/cpu/cpufreq/policy*; do
+for p in "$SYSFS"/devices/system/cpu/cpufreq/policy*; do
   [ -w "$p/scaling_governor" ] && echo schedutil > "$p/scaling_governor"
 done
 
 # GPU (Mali-G31 via Panfrost): dynamic clock (stock max 600 MHz is the default; writing max_freq
 # on this kernel triggered a PLL lock warning, so it is left alone).
-GPU=/sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu
+GPU=$SYSFS/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu
 if [ -d "$GPU" ]; then
   echo simple_ondemand > "$GPU/governor" 2>/dev/null
 fi
@@ -19,13 +21,41 @@ rfkill unblock bluetooth 2>/dev/null
 
 # Vibration motor on (used for the shutdown haptic).
 # shellcheck disable=SC2044  # sysfs paths never contain spaces
-for f in $(find /sys/devices/platform -name rumble_enable 2>/dev/null); do
+for f in $(find "$SYSFS/devices/platform" -name rumble_enable 2>/dev/null); do
   echo 1 > "$f"
 done
 
-# LEDs: green power LED on, red status LED off.
-[ -e /sys/class/leds/green:power/brightness ] && echo 1 > /sys/class/leds/green:power/brightness
-[ -e /sys/class/leds/red:status/brightness ] && echo 0 > /sys/class/leds/red:status/brightness
+# A missing key and an unusable profile both exit 3. Probe the required ID first.
+profile_get() {
+  timeout 5s handtop-profile get "$1" 2>/dev/null
+}
+
+write_led() {
+  [ -e "$1" ] && echo "$2" > "$1"
+}
+
+set_led_function() {
+  for brightness in "$SYSFS"/class/leds/*:"$1"/brightness; do
+    write_led "$brightness" "$2"
+  done
+}
+
+if profile_get id >/dev/null; then
+  if power=$(profile_get platform.leds.power); then
+    set_led_function "$power" 1
+  fi
+  if status=$(profile_get platform.leds.status); then
+    set_led_function "$status" 0
+  fi
+  if rgb=$(profile_get outputs.rgb_leds) && [ "$rgb" = true ]; then
+    set_led_function kbd_backlight 0
+  fi
+else
+  echo "rg35xxh-hwinit: profile unavailable, using RG35XX H LED defaults" >&2
+  write_led "$SYSFS/class/leds/green:power/brightness" 1
+  write_led "$SYSFS/class/leds/red:status/brightness" 0
+fi
+
 # Audio codec: DAC + Line Out at 100% (user volume is handled by PipeWire).
 # Audio codec: DAC on, ALSA master at 100% (user volume is handled by PipeWire).
 amixer -c0 -q sset DAC on 2>/dev/null
