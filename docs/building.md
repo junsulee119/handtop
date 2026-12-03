@@ -57,8 +57,8 @@ sudo env MODELS=rg40xx-v RAM_TYPES=DDR4 bash build/10-image.sh
 The shared rootfs is prepared for first boot, with an empty machine ID, fresh home and no SSH host
 keys. Each ext4 copy gets its own `/etc/handtop/model`. The boot partition contains
 `dtb-<variant>.img` for each panel in the model profile and starts with its default as `dtb.img`.
-Models with a `boot.check` carry `panel.txt`. Automatic and manual selection through this file run on
-the RG35XX H in P2. See [Screen panel check](services/panel.md) for the other models’ boot DTBs.
+Models with a `boot.check` carry `panel.txt`; `rg35xxh-panel` picks the variant from the profile's check, and
+`panel.txt` overrides it. See [Screen panel check](services/panel.md).
 
 Tagged releases use `handtop-<date>-v<version>-<model>.img.xz`. Development builds use
 `<date>-<short-git-hash>` in place of `<date>-v<version>`. DDR3 adds `-DDR3` just before

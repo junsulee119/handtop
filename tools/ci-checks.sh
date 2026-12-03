@@ -66,6 +66,7 @@ python3 -m pytest -q -p no:cacheprovider src/media/tests || bad "pytest (src/med
 python3 -m pytest -q -p no:cacheprovider src/update/tests || bad "pytest (src/update)"
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_release_data.py || bad "pytest (release data)"
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_image_diff.py || bad "pytest (image diff)"
+python3 -m pytest -q -p no:cacheprovider src/bootsplash/tests || bad "pytest (src/bootsplash)"
 # handtop-migrate carries handtop-keyring's source, pin and key for cards that don't have the package yet
 python3 - <<'MIG' || bad "tools/apt/handtop-migrate: source, pin or key differs from the overlay"
 import re, sys
@@ -92,6 +93,11 @@ n_pytest="$(cd src/inputd && python3 -m pytest -q --collect-only tests/test_core
 # ---- device profiles: reader fixtures and repository evidence
 step "device profile tests and validation"
 python3 -m pytest -q -p no:cacheprovider src/profile/tests || bad "pytest (src/profile)"
+bash tools/test-panel.sh >/dev/null || bad "tools/test-panel.sh"
+bash tools/test-hwinit.sh >/dev/null || bad "tools/test-hwinit.sh"
+for model in rg35xx-h rg35xx-sp rg40xx-v rgcubexx; do
+  bash tools/virtual-test.sh --model "$model" --all-themes --list >/dev/null 2>&1 || bad "virtual-test plan ($model)"
+done
 python3 tools/profiles/check.py || bad "profile validation"
 
 # ---- FFmpeg version history and package-path fixtures
