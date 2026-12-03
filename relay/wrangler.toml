@@ -28,7 +28,7 @@ API_RETIRED = "false"
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "handtop-reports-production"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "a7a7f8c5-786b-4250-b348-09eb381d533f"
 
 [env.staging]
 name = "handtop-report-staging"
@@ -42,4 +42,4 @@ API_RETIRED = "false"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "handtop-reports-staging"
-database_id = "11111111-1111-1111-1111-111111111111"
+database_id = "a289d2c0-afd5-466b-b3ad-ec48a0b05a18"
