@@ -10,7 +10,7 @@ link info and how to stop. Reads JSON lines from the running service's status so
 when that socket closes (the mode ended). Takes no input: every button goes to the other device.
 
 --saver (Battery saver, chosen in the External Controller app): redraws only when the picture
-changes, at most 15 per second, and switches the handheld's display off (wlopm, DSI-1) 30 s
+changes, at most 15 per second, and switches the handheld's display off (wlopm, internal output) 30 s
 after the other device connected. Vol+ / Vol- (also F + Vol) and Power wake it for 10 s: the
 input daemon writes $XDG_RUNTIME_DIR/rg35xxh-extpad-wake on those presses (the only ones not sent
 to the other device), which this watches. It also comes back by itself when the connection
@@ -40,11 +40,24 @@ DARK_AFTER_S, WAKE_S = 30, 10          # Battery saver: display off after connec
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
 WAKE_FILE = os.path.join(RUNTIME, "rg35xxh-extpad-wake")   # written by the input daemon
 DARK_FLAG = os.path.join(RUNTIME, "rg35xxh-extpad-dark")   # exists while the display is off
-OUTPUT = "DSI-1"                       # the handheld's own display (an HDMI monitor stays on)
+sys.path.insert(0, "/usr/local/lib/handtop-profile")
+try:
+    from handtop_profile.display import internal_output, internal_size
+except ImportError:
+    print("rg35xxh-controller-screen: display profile helper unavailable, using panel defaults", file=sys.stderr)
+
+    def internal_output():
+        return os.environ.get("HANDTOP_INTERNAL_OUTPUT") or "DSI-1"
+
+    def internal_size(outputs=None):
+        return 640, 480
+
+
+OUTPUT = internal_output()
 # The handheld drawing, its geometry and colours: shared with the Controls app.
 sys.path.insert(0, "/usr/local/lib/rg35xxh-controls")
-from handtop_controls.art import (BG, BIT, DARK, H, LABEL_COL, PH, PW, SCR, SELECT,  # noqa: E402,F401
-                                  START, W, Painter, src)
+from handtop_controls.art import (BG, BIT, DARK, LABEL_COL, PH, PW, SCR, SELECT,  # noqa: E402,F401
+                                  START, Painter, src)
 
 TEXT, DIM, OK, WARN = (0.91, 0.92, 0.93), (0.58, 0.62, 0.69), (0.55, 0.85, 0.62), (1.0, 0.80, 0.40)
 # Text drawn on the handheld's own (always dark) screen and body keeps these colours in both themes.
@@ -96,28 +109,12 @@ SWITCH_BT_TEXT = {      # Switch over Bluetooth (rg35xxh-switchbt): pairing happ
 }
 
 
-def handheld_monitor():
-    """The handheld's own screen (DSI-1, 640x480) when an external display is connected too, so the
-    status screen does not open on the monitor (a layer surface without an output goes to the one
-    with the pointer). None: only one screen, or the handheld screen is off (Monitor only)."""
-    import json
-    import subprocess
-    try:
-        outs = json.loads(subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True,
-                                         timeout=5).stdout)
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
-    if not any(o.get("enabled") and o["name"] != "DSI-1" for o in outs):
-        return None
-    if not any(o.get("enabled") and o["name"] == "DSI-1" for o in outs):
-        return None
-    ext_models = {o.get("model") or "" for o in outs if o["name"] != "DSI-1"}
-    disp = Gdk.Display.get_default()
-    for i in range(disp.get_n_monitors()):
-        mon = disp.get_monitor(i)
-        g = mon.get_geometry()
-        if (g.width, g.height) == (W, H) and (mon.get_model() or "") not in ext_models - {""}:
-            return mon
+def handheld_monitor(display):
+    """Select the handheld by its connector when it is on."""
+    screen = display.get_default_screen()
+    for i in range(display.get_n_monitors()):
+        if screen.get_monitor_plug_name(i) == OUTPUT:
+            return display.get_monitor(i)
     return None
 
 
@@ -133,7 +130,9 @@ class Screen(Painter, Gtk.Window):
             GtkLayerShell.set_anchor(self, edge, True)
         GtkLayerShell.set_exclusive_zone(self, -1)
         GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
-        handheld = handheld_monitor()
+        handheld = handheld_monitor(self.get_display())
+        # Monitor only keeps the handheld-sized status content when the panel is disabled.
+        self.fallback_size = internal_size([]) if handheld is None else None
         if handheld is not None:                # with an HDMI display: on the handheld, not the monitor
             GtkLayerShell.set_monitor(self, handheld)
         self.area = Gtk.DrawingArea()
@@ -288,19 +287,24 @@ class Screen(Painter, Gtk.Window):
 
     # ------------------------------------------------------------ drawing
     def on_draw(self, widget, cr):
+        width, height = self.fallback_size or (widget.get_allocated_width(), widget.get_allocated_height())
         src(cr, BG)
         cr.paint()
         art = cairo.ImageSurface(cairo.FORMAT_ARGB32, PW, PH)
         self.draw_handheld(cairo.Context(art))
+        cr.save()
+        cr.translate((width - 2 * PW) // 2, (height - 2 * PH) // 2)
         cr.save()
         cr.scale(2, 2)
         cr.set_source_surface(art, 0, 0)
         cr.get_source().set_filter(cairo.FILTER_NEAREST)
         cr.paint()
         cr.restore()
-        self.draw_header(cr)
         self.draw_screen_text(cr)
-        self.draw_footer(cr)
+        self.draw_button_labels(cr)
+        cr.restore()
+        self.draw_header(cr, width, height)
+        self.text(cr, "Select + Start + L1 + R1 to stop", width / 2, height - 32, 15, DIM, align="center")
 
     def report(self):
         r = self.st.get("report") or [0, 0, 8, 128, 128, 128, 128, 0, 0]
@@ -359,7 +363,7 @@ class Screen(Painter, Gtk.Window):
         src(cr, color)
         cr.show_text(s)
 
-    def draw_header(self, cr):
+    def draw_header(self, cr, width, height):
         transport = self.st.get("transport", "bt")
         path = f"{ICONS}/inputmode-{'bt' if transport in ('bt', 'switch-bt') else 'wired'}.png"
         if (self.icon is None or self.icon_path != path) and os.path.exists(path):
@@ -392,21 +396,21 @@ class Screen(Painter, Gtk.Window):
         if cap is not None:
             col = WARN if cap <= 20 and not charging else TEXT
             label = f"{cap}%"
-            self.text(cr, label, W - 20, 46, 22, col, bold=True, align="right")
+            self.text(cr, label, width - 20, 46, 22, col, bold=True, align="right")
             cr.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
             cr.set_font_size(22)
             tw = cr.text_extents(label).x_advance
             img = self.battery_icon(cap, charging)
             if img:
                 cr.save()
-                cr.translate(round(W - 20 - tw - 10 - 2 * img.get_width()), 27)
+                cr.translate(round(width - 20 - tw - 10 - 2 * img.get_width()), 27)
                 cr.scale(2, 2)
                 cr.set_source_surface(img, 0, 0)
                 cr.get_source().set_filter(cairo.FILTER_NEAREST)
                 cr.paint()
                 cr.restore()
         if hint:
-            self.text(cr, hint, W / 2, 400, 15, TEXT, align="center")
+            self.text(cr, hint, width / 2, height - 80, 15, TEXT, align="center")
 
     def draw_screen_text(self, cr):
         # link info on the drawn handheld's own screen (canvas screen at 110,70 100x76 -> x2)
@@ -423,7 +427,7 @@ class Screen(Painter, Gtk.Window):
             self.text(cr, f"signal {q}", x, y + 140, 15, SCREEN_OK if q != "weak" else SCREEN_WARN, align="center")
             self.text(cr, f"{rssi} dBm", x, y + 158, 12, SCREEN_DIM, align="center")
 
-    def draw_footer(self, cr):
+    def draw_button_labels(self, cr):
         # face-button labels on top of the pixel art (crisp text)
         P = self.pal
         for label, (x, y, lit) in getattr(self, "face", {}).items():
@@ -432,7 +436,6 @@ class Screen(Painter, Gtk.Window):
                           P["LABEL_LIT"] if lit else (P["LABEL"] or LABEL_COL[label]), bold=True)
         for label, (x, y) in (("SELECT", SELECT), ("START", START)):
             self.text(cr, label, x * 2, y * 2 - 13, 9, P["LABEL"] or SCREEN_DIM, align="center")
-        self.text(cr, "Select + Start + L1 + R1 to stop", W / 2, 448, 15, DIM, align="center")
 
 
 def wlopm(arg):

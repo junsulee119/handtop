@@ -24,6 +24,19 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, "/usr/local/lib/handtop-profile")
+try:
+    from handtop_profile.display import internal_output, internal_size
+except ImportError:
+    print("rg35xxh-external-controller: display profile helper unavailable, using panel defaults", file=sys.stderr)
+
+    def internal_output():
+        return os.environ.get("HANDTOP_INTERNAL_OUTPUT") or "DSI-1"
+
+    def internal_size(outputs=None):
+        return 640, 480
+
+
 SERVICES = {"bt": "rg35xxh-btpad.service", "usb": "rg35xxh-usbpad.service",
             "switch": "rg35xxh-switchpad.service", "switch-bt": "rg35xxh-switchbt.service",
             "bt-classic": "rg35xxh-btclassic.service"}
@@ -148,6 +161,17 @@ def connected_bt_devices():
     return names
 
 
+def window_size(display):
+    output = internal_output()
+    screen = display.get_default_screen()
+    for i in range(display.get_n_monitors()):
+        if screen.get_monitor_plug_name(i) == output:
+            geometry = display.get_monitor(i).get_geometry()
+            return geometry.width, geometry.height - 40
+    width, height = internal_size([])
+    return width, height - 40
+
+
 def choose():
     import cairo
     import gi
@@ -178,7 +202,7 @@ def choose():
 
     picked = {}
     win = Gtk.Window(title="External Controller")
-    win.set_default_size(640, 440)
+    win.set_default_size(*window_size(win.get_display()))
     win.connect("destroy", Gtk.main_quit)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=14)
     win.add(box)
