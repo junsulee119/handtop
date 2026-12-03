@@ -73,7 +73,11 @@ def generate():
         a(f"| `{S.slot_file(slot)}` | {w}×{h} | {miss}{sysok} |")
     a(f"| `{S.WALLPAPER_FILE}` | up to {S.MAX_WALLPAPER_SIZE[0]}×{S.MAX_WALLPAPER_SIZE[1]}, "
       f"{S.MAX_WALLPAPER_BYTES >> 20} MB | no image (colour only) |")
+    a(f"| `images/wallpaper-<width>x<height>.png` | dimensions in the filename, same limits as `{S.WALLPAPER_FILE}` | usual wallpaper image or colour |")
     a(f"| `{S.PREVIEW_FILE}` | {S.PREVIEW_SIZE[0]}×{S.PREVIEW_SIZE[1]} | drawn by the Theme app |\n")
+    a("Handtop chooses a wallpaper variant whose dimensions match the internal output. The "
+      "same `wallpaper.mode` applies to each image. Leave the variants out to use one wallpaper "
+      "at every size. A `wallpaper.image` of `null` gives a solid colour at sizes without a variant.\n")
     a("Input-mode icons shake on a mode change: `…-shake-2`, `-shake-1`, `-shake1`, `-shake2` are "
       "the frames (the drawing moved that many pixels). Handtop moves only the drawing inside its "
       "glass frame; without your own frames the whole icon moves.\n")
@@ -94,7 +98,7 @@ def generate():
     a("## CSS (optional)\n")
     a("GTK CSS added after Handtop's own rules for a part, so yours wins. Plain UTF-8 text, at most "
       f"{S.MAX_CSS_BYTES >> 10} KB; `@import`, `url()` and backslash escapes are refused. Keep the "
-      "taskbar 32 px high and the power menu's three columns within 640 px. GTK reads "
+      "taskbar 32 px high and keep the power menu's three columns within the screen width. GTK reads "
       "`css/apps.css` in every GTK 3 program, the taskbar, app drawer and power menu included, "
       "and it wins over their own rules: test those too.\n")
     a("| File | Added to |\n|---|---|")

@@ -17,6 +17,8 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from wallpapers import save_variants
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_glass import V, VSharp, centred, centred_in  # noqa: E402  (drawing helpers only)
 
@@ -530,6 +532,7 @@ def main(out):
     for shape in S.CURSOR_SHAPES:
         save(pointer(shape), f"cursors/{shape}.png")
     save(wallpaper(), "images/wallpaper.png")
+    save_variants(out, wallpaper)
     for part, css in CSS.items():
         p = os.path.join(out, "css", f"{part}.css")
         os.makedirs(os.path.dirname(p), exist_ok=True)

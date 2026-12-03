@@ -2,7 +2,7 @@
 turned grey (luma, Rec. 601: 0.299 R + 0.587 G + 0.114 B; transparency kept), so contrast and
 shapes stay as in Handtop dark.
 
-Writes src/theme/themes/handtop-grayscale/ (theme.json, icons/, images/wallpaper.png) from
+Writes src/theme/themes/handtop-grayscale/ (theme.json, icons/ and all wallpaper sizes) from
 handtop-dark as the image build assembles it (src/theme/handtop_theme/builtin.py). Run from the
 repo root after changing Handtop dark's colours or any of its images:
 
@@ -57,6 +57,8 @@ def main():
             n += 1
         os.makedirs(os.path.join(OUT, "images"), exist_ok=True)
         grey_png(dark.wallpaper["image"], os.path.join(OUT, S.WALLPAPER_FILE))
+        for size, src in dark.wallpaper_variants.items():
+            grey_png(src, os.path.join(OUT, S.wallpaper_file(size)))
     data["id"], data["name"] = "handtop-grayscale", "Grayscale"
     data["description"] = "Handtop dark in shades of grey, colours and icons alike."
     data["palette"] = OrderedDict((k, grey(v)) for k, v in data["palette"].items())

@@ -367,7 +367,10 @@ PNG only, exact pixel size, at the path shown (relative to the theme folder). Pi
 | `icons/controller/usbtarget-pc.png` | 23×23 | base theme's |
 | `icons/controller/usbtarget-console.png` | 23×23 | base theme's |
 | `images/wallpaper.png` | up to 3840×2160, 4 MB | no image (colour only) |
+| `images/wallpaper-<width>x<height>.png` | dimensions in the filename, same limits as `images/wallpaper.png` | usual wallpaper image or colour |
 | `preview.png` | 256×192 | drawn by the Theme app |
+
+Handtop chooses a wallpaper variant whose dimensions match the internal output. The same `wallpaper.mode` applies to each image. Leave the variants out to use one wallpaper at every size. A `wallpaper.image` of `null` gives a solid colour at sizes without a variant.
 
 Input-mode icons shake on a mode change: `…-shake-2`, `-shake-1`, `-shake1`, `-shake2` are the frames (the drawing moved that many pixels). Handtop moves only the drawing inside its glass frame; without your own frames the whole icon moves.
 
@@ -389,7 +392,7 @@ Draw any of these at 48×48 (twice the 24 px size; pixel art drawn at 2× stays 
 
 ## CSS (optional)
 
-GTK CSS added after Handtop's own rules for a part, so yours wins. Plain UTF-8 text, at most 64 KB; `@import`, `url()` and backslash escapes are refused. Keep the taskbar 32 px high and the power menu's three columns within 640 px. GTK reads `css/apps.css` in every GTK 3 program, the taskbar, app drawer and power menu included, and it wins over their own rules: test those too.
+GTK CSS added after Handtop's own rules for a part, so yours wins. Plain UTF-8 text, at most 64 KB; `@import`, `url()` and backslash escapes are refused. Keep the taskbar 32 px high and keep the power menu's three columns within the screen width. GTK reads `css/apps.css` in every GTK 3 program, the taskbar, app drawer and power menu included, and it wins over their own rules: test those too.
 
 | File | Added to |
 |---|---|

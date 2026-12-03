@@ -6,6 +6,7 @@ import os
 import cairo
 
 from . import schema as S
+from .display import DEFAULT_SIZE
 
 
 def _rgb(c):
@@ -46,51 +47,60 @@ def _paste(cr, img, x, y, h):
     return img.get_width() * z
 
 
-def _wallpaper(cr, img, mode):
-    """The wallpaper image on a 640 x 480 screen as swaybg places it (its -m modes)."""
+def _wallpaper(cr, img, mode, screen):
+    """Place the wallpaper with the theme's swaybg mode."""
+    w, h = screen
     iw, ih = img.get_width(), img.get_height()
     if mode == "tile":
         cr.set_source_surface(img, 0, 0)
         cr.get_source().set_extend(cairo.EXTEND_REPEAT)
     elif mode in ("stretch", "fill", "fit"):
         if mode == "stretch":
-            kx, ky = 640 / iw, 480 / ih
+            kx, ky = w / iw, h / ih
         else:
-            kx = ky = (max if mode == "fill" else min)(640 / iw, 480 / ih)
-        cr.translate((640 - iw * kx) / 2, (480 - ih * ky) / 2)
+            kx = ky = (max if mode == "fill" else min)(w / iw, h / ih)
+        cr.translate((w - iw * kx) / 2, (h - ih * ky) / 2)
         cr.scale(kx, ky)
         cr.set_source_surface(img, 0, 0)
-    else:                                         # center (the taskbar's 32 px kept clear)
-        cr.set_source_surface(img, (640 - iw) / 2, (448 - ih) / 2)
+    else:
+        # Keep the existing taskbar offset in the 640x480 preview.
+        center_h = h - 32 if screen == DEFAULT_SIZE else h
+        cr.set_source_surface(img, (w - iw) / 2, (center_h - ih) / 2)
     cr.get_source().set_filter(cairo.FILTER_GOOD if mode in ("stretch", "fill", "fit") else cairo.FILTER_NEAREST)
     cr.paint()
 
 
-def draw(t, W, H, font="Noto Sans", own_picture=True):
-    """An ARGB32 surface W x H showing theme t (a resolved theme.Theme). own_picture: use the
-    theme's preview.png when it has one (not for the Duplicate screen's live preview)."""
+def draw(t, W, H, font="Noto Sans", own_picture=True, screen=DEFAULT_SIZE):
+    """A W x H preview surface showing the theme on the given screen size."""
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
     cr = cairo.Context(surf)
     own = os.path.join(t.path, S.PREVIEW_FILE)
     if own_picture and os.path.exists(own):
         try:
             img = cairo.ImageSurface.create_from_png(own)
-            cr.scale(W / img.get_width(), H / img.get_height())
+            iw, ih = img.get_width(), img.get_height()
+            sx, sy = W / iw, H / ih
+            if screen != DEFAULT_SIZE:
+                sx = sy = min(sx, sy)
+                cr.translate((W - sx * iw) / 2, (H - sy * ih) / 2)
+            cr.scale(sx, sy)
             cr.set_source_surface(img, 0, 0)
             cr.paint()
             return surf
         except (OSError, cairo.Error):
             pass
-    s, cache = W / 640, {}
+    w, h = screen
+    s, cache = W / w, {}
     col = t.colors
     cr.set_source_rgba(*_rgb(t.wallpaper["color"]))
     cr.paint()
-    if t.wallpaper["image"]:
+    wallpaper = t.wallpaper_for(screen)
+    if wallpaper:
         try:
-            img = cairo.ImageSurface.create_from_png(t.wallpaper["image"])
+            img = cairo.ImageSurface.create_from_png(wallpaper)
             cr.save()
-            cr.scale(W / 640, H / 480)
-            _wallpaper(cr, img, t.wallpaper["mode"])
+            cr.scale(W / w, H / h)
+            _wallpaper(cr, img, t.wallpaper["mode"], screen)
             cr.restore()
         except (OSError, cairo.Error):
             pass
@@ -113,7 +123,7 @@ def draw(t, W, H, font="Noto Sans", own_picture=True):
         cr.rectangle(x0 + (12 + i * 40) * s, y0 + 44 * s, 32 * s, 8 * s)
         cr.fill()
     # a notification
-    nx, ny, nw, nh = 396 * s, 56 * s, 228 * s, 62 * s
+    nx, ny, nw, nh = (w - 244) * s, 56 * s, 228 * s, 62 * s
     cr.set_source_rgba(*_rgb(col["notify.bg"]))
     cr.rectangle(nx, ny, nw, nh)
     cr.fill_preserve()

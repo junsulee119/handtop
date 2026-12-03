@@ -15,6 +15,8 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
+from wallpapers import LEGACY_SIZE, save_variants
+
 A, B, C, D = (155, 188, 15), (139, 172, 15), (48, 98, 48), (15, 56, 15)
 SH = {"a": A, "b": B, "c": C, "d": D}
 H = {k: "#%02x%02x%02x" % v for k, v in SH.items()}
@@ -589,7 +591,7 @@ def pointer(shape):
     return p, [hx + a[0] - b[0], hy + a[1] - b[1]]
 
 
-# ---- wallpaper: a dithered landscape, 320x240 doubled ---------------------------------------------------
+# ---- wallpaper: a dot-matrix home screen -----------------------------------------------------------
 def wallpaper(w=640, h=480):
     """The handheld's home screen: a dot-matrix LCD (a faint grid every 3 px), the POCKET
     wordmark in big pixels, and 'press START' (the taskbar's START button)."""
@@ -608,8 +610,12 @@ def wallpaper(w=640, h=480):
         "T": ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
     }
 
+    legacy = (w, h) == LEGACY_SIZE
+
     def word(s, cx, cy, z, col, shadow=None):
         wpx = len(s) * 6 * z - z
+        if shadow and not legacy:
+            wpx += z // 2
         x = cx - wpx // 2
         for ch in s:
             for j, r in enumerate(letters[ch]):
@@ -620,10 +626,17 @@ def wallpaper(w=640, h=480):
                                          x + i * z + z - 1 + z // 2, cy + j * z + z - 1 + z // 2), fill=shadow)
                         d.rectangle((x + i * z, cy + j * z, x + i * z + z - 1, cy + j * z + z - 1), fill=col)
             x += 6 * z
-    word("POCKET", w // 2, 150, 12, C, shadow=B)
-    small = ImageFont.truetype(FONT, 24) if os.path.exists(FONT) else None
+    if legacy:
+        word_y, prompt_y, scale = 150, 300, 12
+    else:
+        scale = max(4, 4 * (min(w, h) // 160))
+        middle = (h - 32) // 2
+        word_y, prompt_y = middle - 4 * scale - 30, middle + 3 * scale + 30
+        d.fontmode = "1"
+    word("POCKET", w // 2, word_y, scale, C, shadow=B)
+    small = ImageFont.truetype(FONT, 2 * scale) if os.path.exists(FONT) else None
     if small:
-        d.text((w // 2, 300), "press START", font=small, fill=C, anchor="mm")
+        d.text((w // 2, prompt_y), "press START", font=small, fill=C, anchor="mm")
     return im
 
 
@@ -789,6 +802,7 @@ def main(out):
     for shape in S.CURSOR_SHAPES:
         save(big(pointer(shape)[0], 2), f"cursors/{shape}.png")
     save(wallpaper(), "images/wallpaper.png")
+    save_variants(out, wallpaper)
     for part, css in CSS.items():
         p = os.path.join(out, "css", f"{part}.css")
         os.makedirs(os.path.dirname(p), exist_ok=True)

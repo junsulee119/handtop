@@ -15,7 +15,7 @@ import zipfile
 
 from . import fsutil, guide
 from . import schema as S
-from .theme import BUILTIN_DIR, Problem, ThemeError, load
+from .theme import BUILTIN_DIR, Problem, ThemeError, load, wallpaper_files
 
 USER_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
                         "rg35xxh", "themes")
@@ -85,7 +85,7 @@ def _entries(zf, problems):
         if len(tops) == 1 and all("/" in n for _i, n in names):
             top = tops.pop() + "/"
             names = [(i, n[len(top):]) for i, n in names]
-    allowed = S.allowed_files()
+    allowed = S.allowed_files(n for _i, n in names)
     out, seen = [], set()
     for i, n in names:
         if n == S.GUIDE_FILE:
@@ -107,7 +107,7 @@ def _entries(zf, problems):
 
 
 def _unpack(zf, entries, dest, problems):
-    allowed = S.allowed_files()
+    allowed = S.allowed_files(rel for _info, rel in entries)
     total = 0
     for info, rel in entries:
         limit = allowed[rel][0]
@@ -175,7 +175,7 @@ def import_theme(zip_path, user_dir=USER_DIR, builtin_dir=BUILTIN_DIR, replace=F
 
 # ---- export / duplicate / delete --------------------------------------------------------------------
 def _theme_files(path):
-    allowed = S.allowed_files()
+    allowed = S.allowed_files(wallpaper_files(path))
     out = []
     for rel in allowed:
         f = os.path.join(path, *rel.split("/"))
