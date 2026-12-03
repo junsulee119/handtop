@@ -39,3 +39,31 @@
 /var/log/apt/*	Build logs.
 /var/log/bootstrap.log	Build logs.
 /var/log/dpkg.log	Build logs.
+
+# ---- changed by P3: the code reads the profile (checked 2026-12-03 against v0.5.1)
+/usr/local/bin/rg35xxh-bootsplash	Boot screen with a layout for each panel size.
+/usr/local/bin/rg35xxh-controller-screen	Status screen sized from the internal output.
+/usr/local/bin/rg35xxh-display	Display app: output name and native mode from the profile.
+/usr/local/bin/rg35xxh-drawer	Launcher columns from the screen width (4 at 640 px, as before).
+/usr/local/bin/rg35xxh-external-controller	Window sized from the internal output.
+/usr/local/bin/rg35xxh-recenter-sticks	Says so on a model without sticks.
+/usr/local/sbin/rg35xxh-bootlogo	Writes its 640x480 still only on 640-pixel framebuffer rows.
+/usr/local/sbin/rg35xxh-hwinit	LEDs by function from the profile; the same writes on the RG35XX H.
+/usr/local/lib/rg35xxh-controls/**	Controls: no-stick and lid rows on other models, real screen size.
+/usr/local/lib/rg35xxh-inputd/**	Input daemon: no-stick bindings, lid, output and LED from the profile.
+/usr/local/lib/rg35xxh-media/**	Music and Videos: window size from the screen.
+/usr/local/lib/rg35xxh-theme/**	Theme: wallpapers and preview per screen size.
+/usr/local/lib/rg35xxh-update/**	Update app: window size from the screen.
+/usr/share/rg35xxh/themes/*/images	Folders for the new per-size wallpapers.
+/usr/share/rg35xxh/themes/*/images/**	Wallpapers for 720x720 and 720x480.
+/boot/firmware/panel.txt	Lists each model's panel choices; the RG35XX H's values are unchanged.
+/var/lib/dpkg/info/handtop-core.list	Files of the changed handtop-core package.
+/var/lib/dpkg/info/handtop-desktop.list	Files of the changed handtop-desktop package.
+
+# ---- not from Handtop's changes
+/usr/bin/tailscale	Tailscale comes from its own repository, which ships newer releases than v0.5.1 had.
+/usr/sbin/tailscaled	Same.
+/etc/default/tailscaled	Same (newer releases ship it 0644, not 0444).
+/usr/lib/systemd/system/tailscale*	Same.
+/var/lib/dpkg/info/tailscale.md5sums	Same.
+/tmp/apt-sim.txt	Scratch output of the package check in build step 04, left in the image (also in v0.5.1).
