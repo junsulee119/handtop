@@ -1,0 +1,18 @@
+Reporting a problem before the Handtop desktop starts
+=====================================================
+
+1. Turn the handheld off. Put its boot card in a PC and open the boot
+   partition. Open the logs folder and find the newest boot-NNNN.txt.
+   If there is no log for this boot, describe where the startup stopped.
+
+2. Make a copy of the log on the PC. Remove the network section. Read
+   the rest of the copy, including the session, journal and kernel
+   sections. Remove network names, IP and MAC addresses, hostnames,
+   user names, home paths, file names, passwords and other private
+   details wherever they appear. If a line is unclear, leave it out.
+
+3. Use https://github.com/junsulee119/handtop/issues/new to open an
+   issue. Include the Handtop version and device model if you know
+   them, what you saw before the desktop failed, and the relevant
+   lines from the edited copy. The issue is public. Eject the card
+   safely before taking it out of the PC.

@@ -23,6 +23,7 @@ xdg-utils
 shared-mime-info
 desktop-file-utils
 wl-clipboard
+qrencode
 wlrctl
 grim
 slurp
