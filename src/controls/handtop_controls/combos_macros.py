@@ -92,9 +92,11 @@ class ComboMacroMixin:
         self.combo_first = Gtk.ComboBoxText()
         self.combo_second = Gtk.ComboBoxText()
         for b in A.COMBO_FIRST:
-            self.combo_first.append(b, A.FIRST_NAMES[b])
+            if A.available(b, self.sticks):
+                self.combo_first.append(b, A.FIRST_NAMES[b])
         for b in A.COMBO_SECOND:
-            self.combo_second.append(b, A.FIRST_NAMES[b])
+            if A.available(b, self.sticks):
+                self.combo_second.append(b, A.FIRST_NAMES[b])
         self.combo_first.set_active_id("select")
         self.combo_second.set_active_id("a")
         add.pack_start(self.combo_first, False, False, 0)
@@ -110,7 +112,7 @@ class ComboMacroMixin:
             return
         for r in self.combo_box.get_children():
             self.combo_box.remove(r)
-        combos = store.combos(self.values)
+        combos = {key: act for key, act in store.combos(self.values).items() if A.available(key, self.sticks)}
         if not combos:
             self.combo_box.add(_lab("No combinations yet.", dim=True, margin=6))
         for key, act in sorted(combos.items()):

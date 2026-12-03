@@ -2,6 +2,8 @@
 
 **Apps → Re-center sticks** (`rg35xxh-recenter-sticks`): fixes stick drift. Keep your hands off the sticks while it counts down.
 
+On models without analog sticks, the launcher shows a notification and exits before asking the input daemon to re-center.
+
 ## Stick drift (2026-10-16)
 
 - **Cause:** the stick driver (`rocknix-singleadc-joypad`, from ROCKNIX) measures each axis' centre **once**, from a **single ADC reading**, when the device is first opened (`joypad_open()` → `adc->cal = adc->value`), and reports every later reading minus that value. If that one reading is off (bad first conversion right after the analog multiplexer switches, or the stick touched at that moment), the axis stays offset until the device is reopened. Seen once after flashing 20261001: left X centre ~1290/1800 off → cursor drifted left; a hands-off restart fixed it. The driver is unchanged between ROCKNIX 20260901 and 20261001 (one-line build fix only).

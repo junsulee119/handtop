@@ -1,4 +1,4 @@
-"""The Update app's window (rg35xxh-update). 640x480, everything reachable with the D-pad / pointer
+"""The Update app's window (rg35xxh-update). Everything is reachable with the D-pad / pointer
 and A; Escape (B) goes back to the main page.
 
   Main       the installed release and channel, the last result (failed / stopped / kept settings
@@ -110,7 +110,6 @@ class App:
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.Window(title="Update")
         self.win.set_icon_name("rg35xxh-update")
-        self.win.set_default_size(640, 440)
         self.win.connect("destroy", lambda *a: self.loop.quit())
         # While the worker is busy (scheduling, then the restart request) the window stays: closing it
         # would end the thread that asks for the restart (review 2026-11-26 #53).

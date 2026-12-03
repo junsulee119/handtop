@@ -75,7 +75,6 @@ class Music:
         self.player = Player(self._changed)
         self.cover_for = None                # the song whose cover is shown
         self.win = Gtk.Window(title="Music")
-        self.win.set_default_size(640, 440)
         self.win.connect("destroy", self._quit)
         self.win.connect("key-press-event", self._key)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

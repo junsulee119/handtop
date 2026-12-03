@@ -1,6 +1,6 @@
 """GTK pieces both media apps use: one window per app, the theme's look, and the folder browser.
 Colours come from the GTK theme the current Handtop theme renders (gtk.css), like the Controls
-app; sizes are for 640x480 and the D-pad pointer (rows at least 48 px tall, A = click)."""
+app. Rows stay at least 48 px tall for the D-pad pointer (A = click)."""
 import fcntl
 import os
 import subprocess

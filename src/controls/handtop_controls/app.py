@@ -1,11 +1,11 @@
-"""The Controls app's window (rg35xxh-controls). 640x480, everything reachable with the pointer (stick /
+"""The Controls app's window (rg35xxh-controls). Everything is reachable with the pointer (stick /
 D-pad) and A; Escape (L1) goes back from a sub-page.
 
-  Buttons          the handheld drawn as on the External Controller status screen (art.py) at 2x;
+  Buttons          the handheld drawn with the status screen's pixel art (art.py) at 2x;
                    the button under the pointer lights up as pressed when it can be changed;
                    click it to pick what it does (a list; a key; a key combination; an app)
   Pointer & more   pointer speed, acceleration, scroll speed, natural scrolling, gamepad layout,
-                   vibration (buzzes as you set it), Re-center sticks
+                   vibration (buzzes as you set it), Re-center sticks and the lid choice where present
 
 Every change is written to the active profile (store.py) and the input daemon applies it within
 0.1 s. Changes to buttons or to how the pointer moves first run as a trial: "Keep these controls?"
@@ -23,6 +23,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from . import actions as A  # noqa: E402
 from . import art  # noqa: E402
+from . import device  # noqa: E402
 from . import scrolltest  # noqa: E402
 from .advanced import AdvancedMixin  # noqa: E402
 from . import store  # noqa: E402
@@ -60,8 +61,9 @@ LIT_NAME = {"a": "xb", "b": "xa", "x": "xy", "y": "xx", "l1": "l1", "r1": "r1", 
 class Handheld(art.Painter):
     """The drawing, with the button under the pointer drawn as pressed (the status screen's own
     "pressed" look in the theme's colours): that is how the app shows what can be clicked."""
-    def __init__(self, pal):
+    def __init__(self, pal, show_sticks):
         self.pal = pal
+        self.show_sticks = show_sticks
         self.hover = None
 
     def report(self):
@@ -72,22 +74,6 @@ class Handheld(art.Painter):
         return self.hover is not None and LIT_NAME.get(self.hover) == name
 
 
-def hit_areas(face):
-    """Button -> (x0, y0, x1, y1) on the half-resolution canvas, for clicks and the focus ring."""
-    a = {}
-    for label, (x, y, _lit) in face.items():
-        a[label.lower()] = (x - 9, y - 9, x + 10, y + 10)
-    for name, (x, y) in (("l3", art.LSTICK), ("r3", art.RSTICK)):
-        a[name] = (x - 20, y - 20, x + 20, y + 20)
-    for name, (x, y) in (("select", art.SELECT), ("start", art.START)):
-        a[name] = (x - 9, y - 7, x + 9, y + 7)
-    a["l2"] = (art.L2_X[0], art.BY - art.L2_UP - 6, art.L2_X[1], art.BY + 2)
-    a["r2"] = (art.R2_X[0], art.BY - art.L2_UP - 6, art.R2_X[1], art.BY + 2)
-    a["l1"] = (art.BX - 2, art.BY - art.L1_UP - 6, art.L2_X[0] - 1, art.BY + 10)
-    a["r1"] = (art.R2_X[1] + 1, art.BY - art.L1_UP - 6, art.BX + art.BW + 2, art.BY + 10)
-    return a
-
-
 class App(AdvancedMixin):
     def __init__(self):
         self.loop = GLib.MainLoop()
@@ -95,7 +81,8 @@ class App(AdvancedMixin):
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.hh = Handheld(art.status_palette() or art.DARK)
+        self.sticks, self.lid = device.capabilities()
+        self.hh = Handheld(art.status_palette() or art.DARK, self.sticks)
         self.sel = "a"
         self.app_names = dict(A.apps())
         self.busy = False                  # a trial dialog is open
@@ -104,7 +91,6 @@ class App(AdvancedMixin):
         self.pending, self.last_run = {}, {}       # _throttle
         self._filling_settings = False
         self.win = Gtk.Window(title="Controls")
-        self.win.set_default_size(640, 440)
         self.win.connect("destroy", lambda *a: self.loop.quit())
         self.win.connect("key-press-event", self._key)
         self.lock_widgets = {}             # greyed by the boot file: widget -> (section, key)
@@ -353,7 +339,7 @@ class App(AdvancedMixin):
     # ---- main page -------------------------------------------------------------------------------
     def _main_page(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=6)
-        # The profile picker sits at the end of the tab row: 640x480 has no room for its own row.
+        # Sharing the tab row saves vertical space on the smallest screens.
         head = Gtk.Box(spacing=6, margin_end=4)
         head.pack_start(_label("Profile"), False, False, 0)
         self.profile_combo = Gtk.ComboBoxText()
@@ -424,10 +410,11 @@ class App(AdvancedMixin):
         return box
 
     def _draw(self, w, cr):
-        alloc = w.get_allocation()
-        ox = max(0, (alloc.width - CW * K) // 2)
+        width = w.get_allocated_width()
+        extra = self.hh.extra_width = art.extra_width(width)
+        ox = max(0, (width - (CW + extra) * K) // 2)
         self.origin = ox
-        canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, art.PW, art.PH)
+        canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, art.PW + extra, art.PH)
         self.hh.draw_handheld(cairo.Context(canvas))
         cr.save()
         cr.translate(ox, 0)
@@ -436,7 +423,7 @@ class App(AdvancedMixin):
         cr.get_source().set_filter(cairo.FILTER_NEAREST)
         cr.paint()
         cr.restore()
-        self.areas = hit_areas(self.hh.face)
+        self.areas = self.hh.hit_areas()
         P = self.hh.pal
         fg = w.get_style_context().get_color(Gtk.StateFlags.NORMAL)
 
@@ -462,7 +449,8 @@ class App(AdvancedMixin):
                 "l1": (art.BX + 4, art.BY - art.L1_UP - 5), "r1": (art.BX + art.BW - 4, art.BY - art.L1_UP - 5),
                 "select": (art.SELECT[0], art.SELECT[1] + 8), "start": (art.START[0], art.START[1] + 8)}
         for name, (x, y) in tags.items():                             # names of the small buttons
-            text(name.upper() if len(name) == 2 else name.capitalize(), *at(x, y), 9, fg, bold=False)
+            text(name.upper() if len(name) == 2 else name.capitalize(),
+                 *at(self.hh.expanded_x(x), y), 9, fg, bold=False)
         return False
 
     def _at_pointer(self, ev):
@@ -529,12 +517,13 @@ class App(AdvancedMixin):
 
     def _fill_actions(self, button):
         """The list for this button: its own extras first (the D-pad's pointer, volume and
-        brightness for Vol / F / Power), then what every button can do."""
+        brightness for Vol / F / Power), then the actions that suit the device."""
         for row in self.action_list.get_children():
             self.action_list.remove(row)
-        for value, text in A.extras(button) + A.SIMPLE + [("@key", "A key…"), ("@combo", "Key combination…"),
-                                                          ("@app", "Open an app…"), ("@macro", "Run a macro…"),
-                                                          ("macro_record", "Record macro (start / pause)")]:
+        for value, text in A.button_actions(button, self.sticks) + [
+            ("@key", "A key…"), ("@combo", "Key combination…"), ("@app", "Open an app…"),
+            ("@macro", "Run a macro…"), ("macro_record", "Record macro (start / pause)"),
+        ]:
             row = Gtk.ListBoxRow()
             row.value = value
             row.add(_label(text, margin=6))
@@ -643,14 +632,19 @@ class App(AdvancedMixin):
         sw.add(g)
         self.ctl = {}
         self.ctl_names = {}             # (sec, key) -> its label, for the "locked" banner
-        rows = [
-            ("settings", "pointer_max_speed", "Pointer speed", self._scale(50, 1500, 10, 0, "px/s")),
-            ("settings", "pointer_curve", "Acceleration", self._choice([c for c, _ in ACCEL], [n for _, n in ACCEL])),
+        rows = [("settings", "pointer_max_speed", "Pointer speed", self._scale(50, 1500, 10, 0, "px/s"))]
+        if self.sticks:
+            rows.append(("settings", "pointer_curve", "Acceleration",
+                         self._choice([c for c, _ in ACCEL], [n for _, n in ACCEL])))
+        rows += [
             ("settings", "scroll_speed", "Scroll speed", self._scale(1, 30, 0.1, 1)),
             ("settings", "natural_scroll", "Natural scrolling", self._switch()),
             ("settings", "pad_layout", "Gamepad buttons", self._choice(["position", "label"], ["By position", "By label"])),
             ("settings", "haptic_strength", "Vibration", self._scale(0, 100, 10, 0, "%", 100)),
         ]
+        if self.lid:
+            rows.append(("settings", "lid_action", "Closing the lid",
+                         self._choice(["sleep", "screen_off"], ["Sleep", "Screen off"], exclusive=True)))
         for i, (sec, key, text, (widget, get, put)) in enumerate(rows):
             self.ctl_names[(sec, key)] = text
             g.attach(_label(text), 0, i, 1, 1)
@@ -661,12 +655,16 @@ class App(AdvancedMixin):
                 try_btn = Gtk.Button(label="Try…")
                 try_btn.connect("clicked", lambda *_: self.open_scroll_test("main"))
                 g.attach(try_btn, 2, i, 1, 1)
-        rc = Gtk.Button(label="Re-center sticks")
-        rc.connect("clicked", lambda *_: subprocess.Popen(["rg35xxh-recenter-sticks"]))
-        g.attach(rc, 0, len(rows), 1, 1)
-        g.attach(_label("Hands off the sticks while it counts down.", dim=True), 1, len(rows), 1, 1)
-        g.attach(_label("Vibration buzzes as you set it. Pointer speed and acceleration ask "
-                        "\"Keep these controls?\" before they stay.", dim=True), 0, len(rows) + 1, 3, 1)
+        foot_row = len(rows)
+        if self.sticks:
+            rc = Gtk.Button(label="Re-center sticks")
+            rc.connect("clicked", lambda *_: subprocess.Popen(["rg35xxh-recenter-sticks"]))
+            g.attach(rc, 0, foot_row, 1, 1)
+            g.attach(_label("Hands off the sticks while it counts down.", dim=True), 1, foot_row, 1, 1)
+            foot_row += 1
+        trial_note = ('Pointer speed and acceleration ask "Keep these controls?" before they stay.'
+                      if self.sticks else 'Pointer speed asks "Keep these controls?" before it stays.')
+        g.attach(_label("Vibration buzzes as you set it. " + trial_note, dim=True), 0, foot_row, 3, 1)
         return sw
 
     def _register(self, widget, sec, key, get, put):
@@ -683,10 +681,12 @@ class App(AdvancedMixin):
 
     def _scroll_test_page(self):
         """Scroll speed and natural scrolling, with something to try them on (scrolltest.py): an article
-        that scrolls up / down on the left, a plan that scrolls every way on the right. The right
-        stick scrolls whichever is under the pointer; a change applies while the slider is dragged."""
+        that scrolls up / down on the left, a plan that scrolls every way on the right. The pointer
+        picks which side scrolls; a change applies while the slider is dragged."""
         box, sw = self._page("scroll_title")
-        self.scroll_title.set_markup("<b>Try scrolling</b>: right stick over either side")
+        hint = ("right stick over either side" if self.sticks
+                else "hold the scroll button and use the D-pad over either side")
+        self.scroll_title.set_markup(f"<b>Try scrolling</b>: {hint}")
         g = Gtk.Grid(column_spacing=12, row_spacing=6)
         for i, (key, text, made) in enumerate((("scroll_speed", "Scroll speed", self._scale(1, 30, 0.1, 1)),
                                                ("natural_scroll", "Natural scrolling", self._switch()))):
@@ -730,12 +730,16 @@ class App(AdvancedMixin):
         return (s, (lambda: round(round(s.get_value() / step) * step / factor, 4)),
                 (lambda v: s.set_value(v * factor)))
 
-    def _choice(self, values, names):
+    def _choice(self, values, names, exclusive=False):
         box = Gtk.Box(spacing=0)
         box.get_style_context().add_class("linked")
         btns = []
         for v, n in zip(values, names):
-            b = Gtk.ToggleButton(label=n)
+            if exclusive:
+                b = Gtk.RadioButton.new_with_label_from_widget(btns[0] if btns else None, n)
+                b.set_mode(False)
+            else:
+                b = Gtk.ToggleButton(label=n)
             b.value = v
             btns.append(b)
             box.pack_start(b, False, False, 0)
