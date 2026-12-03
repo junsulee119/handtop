@@ -190,6 +190,7 @@ def maintainer_scripts(pkg, paths, unit_policy):
         out["preinst"] = script(divert_script(pkg, divs, "install|upgrade", DIVERT_PRE))
         out["postrm"] = script(divert_script(pkg, divs, "purge|abort-install|disappear", DIVERT_POST))
     mine = [u for u, pol in unit_policy.items() if pol == "enable" and "/etc/systemd/system/" + u in paths]
+    user = [u for u, pol in unit_policy.items() if pol == "enable-user" and "/etc/systemd/user/" + u in paths]
     sudoers = [p for p in paths if p.startswith("/etc/sudoers.d/")]
     body = 'if [ "$1" = configure ]; then\n'
     for s in sudoers:
@@ -204,6 +205,14 @@ def maintainer_scripts(pkg, paths, unit_policy):
         # Remembered only when enabling worked, so a failure is retried by the next version.
         body += '        if systemctl enable "$u" >/dev/null 2>&1; then echo "$u" >> "$seen"; '
         body += 'else echo "handtop: could not enable $u (tried again by the next update)" >&2; fi\n    done\n'
+    if user:
+        # The same once-only rule for user units, enabled for every user (systemctl --global);
+        # recorded as user:<unit> so a system unit of the same name stays separate.
+        body += "    mkdir -p /var/lib/handtop\n    seen=/var/lib/handtop/units-enabled\n    touch \"$seen\"\n"
+        body += "    for u in %s; do\n" % " ".join(user)
+        body += '        grep -qx "user:$u" "$seen" && continue\n'
+        body += '        if systemctl --global enable "$u" >/dev/null 2>&1; then echo "user:$u" >> "$seen"; '
+        body += 'else echo "handtop: could not enable user unit $u (tried again by the next update)" >&2; fi\n    done\n'
     if any(p.startswith("/etc/systemd/") for p in paths):
         body += "    [ -d /run/systemd/system ] && systemctl daemon-reload || true\n"
     if any(p.startswith("/etc/udev/") for p in paths):

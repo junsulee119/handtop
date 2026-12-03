@@ -27,7 +27,7 @@ stored report, with redirects disabled.
 The app shows queued reports, sent issue links and permanent failures. On a permanent
 failure it offers a GitHub issue form and saves the full Markdown body in
 `~/Documents/handtop-report-<id>.md`. The form URL contains the title, area,
-device summary and labels. A field that would make it longer than 2,000 characters is
+device summary; no labels, since GitHub drops them for people without triage access. A field that would make it longer than 2,000 characters is
 omitted from the URL. To post manually, sign in to GitHub and paste the full body
 from the clipboard or the saved file. If GitHub rejects the labeled link, open a
 new issue from the repository and use the saved body there. `REPORTING.txt` on the

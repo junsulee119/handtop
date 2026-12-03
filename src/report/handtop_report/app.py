@@ -2,8 +2,10 @@
 import sys
 import tempfile
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import gi
 
@@ -12,7 +14,8 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import collect, fallback, queue, send  # noqa: E402
+from . import collect, fallback, queue, render, send  # noqa: E402
+from .format import validate  # noqa: E402
 from .ui_widgets import Editor, Page, button, label, text_error  # noqa: E402
 
 AREAS = (
@@ -21,6 +24,9 @@ AREAS = (
     ("apps", "Apps"), ("other", "Other"),
 )
 REDACTED = "[REDACTED]"
+# ports/PLAN.md, "Reporter app": shown word for word above the preview.
+NOTICE = ("Thank you for taking the time to help Handtop. When you submit, everything below is "
+          "posted as a public GitHub issue that anyone can read.")
 
 
 def initial_size():
@@ -307,11 +313,71 @@ class App:
         page.show_all()
 
     def preview(self, back):
-        # Queuing the draft would make it eligible for background retry before the user
-        # sees the report ID that belongs in the public preview.
-        page = self._show("preview", "Public preview unavailable", back)
-        page.put(label("The report ID cannot be shown before the draft is queued. "
-                       "Your draft stays in this window.")).show()
+        # The ID and time are fixed here, not on Submit, so the footer in the preview is the one
+        # GitHub shows. Nothing is saved or queued until the user presses Submit.
+        if not self.draft.get("report_id"):
+            self.draft["report_id"] = str(uuid4())
+            self.draft["created"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        page = self._show("preview", "Public preview", back)
+        problems = validate(self.draft)
+        if problems:
+            page.put(label("This report can't be sent: " + "; ".join(problems))).show()
+            return
+        title, body, _labels = render.render(self.draft)
+        page.put(label(NOTICE))
+        page.put(label(title, heading=True))
+        text = page.put(label(body))
+        text.get_style_context().add_class("monospace")
+        page.advance("Submit as public issue", lambda: self._submit(page))
+        page.show_all()
+
+    def _submit(self, _preview):
+        report = dict(self.draft)
+        # Back goes home, not to the preview: once saved, the report is sent even if the user leaves.
+        page = self._show("sending", "Sending report", self.home)
+        page.wait("Saving and sending…")
+        page.show_all()
+
+        def work():
+            try:
+                report_id = queue.submit(report)
+            except (OSError, ValueError) as error:
+                return "error", str(error), None
+            try:
+                return "result", report_id, send.send_one(report_id)
+            except Exception:
+                # The report is saved; the timer and the next start of the app send it.
+                return "result", report_id, None
+
+        def done(outcome):
+            if self.page is not page:
+                return
+            self.draft = None
+            self.event_lines = ()
+            if outcome is None or outcome[0] == "error":
+                result = self._show("result", "Report not saved", self.home)
+                result.put(label("Nothing was posted."))
+                result.put(label(outcome[1] if outcome is not None else "Could not save the report."))
+                result.show_all()
+                return
+            _, report_id, sent = outcome
+            if sent is not None and sent.status == "failed":
+                self._show_fallback(report_id, back=self.home)
+                return
+            result = self._show("result", "Report saved", self.home)
+            if sent is not None and sent.status == "sent":
+                result.put(label(f"Posted as issue #{sent.issue}.", heading=True))
+                result.put(label(sent.url))
+                error = result.put(label(""))
+                result.advance("Open in Chromium", lambda: open_github(sent.url, error))
+            else:
+                result.put(label("Saved. It will be sent when you're online.", heading=True))
+                result.put(label("You can close the Reporter; Sent reports shows when it's posted."))
+                if sent is not None and sent.message:
+                    result.put(label(sent.message))
+            result.show_all()
+
+        self._run(work, done)
 
     def history(self):
         page = self._show("history", "Sent reports", self.home)
@@ -354,8 +420,8 @@ class App:
                 else:
                     page.put(label(str(title)))
 
-    def _show_fallback(self, report_id):
-        page = self._show("fallback", "Post on GitHub", self.history)
+    def _show_fallback(self, report_id, back=None):
+        page = self._show("fallback", "Post on GitHub", back or self.history)
         page.wait("Preparing your report…")
         page.show_all()
 

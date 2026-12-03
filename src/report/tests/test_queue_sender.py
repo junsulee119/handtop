@@ -17,7 +17,7 @@ from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 ISSUE = {"issue": 42, "url": "https://github.com/example/test-repo/issues/42", "existing": False}
 
@@ -136,6 +136,15 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual({k: saved[k] for k in self.report}, self.report)
         self.assertNotIn("report_id", self.report)
         self.assertNotEqual(queue.submit(self.report), report_id)
+
+    def test_submit_keeps_the_preview_id_once(self):
+        previewed = {**self.report, "report_id": str(uuid4()), "created": "2026-12-03T10:00:00Z"}
+        self.assertEqual(queue.submit(previewed), previewed["report_id"])
+        saved, = queue.pending()
+        self.assertEqual(saved["created"], "2026-12-03T10:00:00Z")
+        with self.assertRaisesRegex(ValueError, "already saved"):
+            queue.submit(previewed)
+        self.assertEqual(len(queue.pending()), 1)
 
     def test_default_state_path_and_private_modes(self):
         del os.environ["HANDTOP_REPORT_STATE"]
@@ -377,7 +386,7 @@ class ReporterTest(unittest.TestCase):
                          ("https", "github.com", "/example/test-repo/issues/new"))
         query = parse_qs(parsed.query)
         self.assertEqual(query["title"], [self.report["title"]])
-        self.assertEqual(query["labels"], ["bug,area:wifi,device:rg35xx-h"])
+        self.assertNotIn("labels", query)
         summary, = query["body"]
         for row in ("Area | wifi", "Model | rg35xx-h", "RAM | ddr4", "Panel | rev6",
                     "Platform | h700", "Handtop | 0.6.0", "Image | unknown"):

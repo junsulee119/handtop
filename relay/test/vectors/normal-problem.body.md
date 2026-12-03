@@ -12,7 +12,7 @@ Wi-Fi disconnects after waking.
 
 ### Failed units
 
-- example.service
+- `example.service`
 
 <details><summary>Recent events (2 lines)</summary>
 

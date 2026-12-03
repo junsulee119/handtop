@@ -17,12 +17,13 @@ def _cell(value):
     return re.sub(r"@(?=[\w-])", "@\u200b", escaped)
 
 
-def _issue_url(report, title, labels):
+def _issue_url(report, title):
     base = "https://github.com/" + config._repository() + "/issues/new?"
     rows = ["| Field | Value |", "| --- | --- |", f"| Area | {_cell(report['area'])} |"]
 
     def url(table):
-        return base + urlencode({"title": title, "body": "\n".join(table), "labels": ",".join(labels)})
+        # No labels: GitHub drops them for people without triage access to the repository.
+        return base + urlencode({"title": title, "body": "\n".join(table)})
 
     for key, label in _DEVICE_FIELDS:
         row = f"| {label} | {_cell(report['device'].get(key))} |"
@@ -41,8 +42,8 @@ def fallback(report_id) -> dict:
         raise ValueError("Could not find the failed report.")
 
     report = record["report"]
-    title, text, labels = render.render(report)
-    url = _issue_url(report, title, labels)
+    title, text, _labels = render.render(report)
+    url = _issue_url(report, title)
     documents = Path.home() / "Documents"
     destination = documents / f"handtop-report-{report_id}.md"
     try:

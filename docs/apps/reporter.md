@@ -13,8 +13,21 @@ For a problem, select an event to replace its text with `[REDACTED]`. Select it 
 restore the text the collector showed you. **Redact all** and **Restore all** apply to the
 whole list. The draft stays in the window until you go back to the start or close it.
 
-Public submission needs a preview of the exact issue, including its report ID. The app
-stops at preview while the queue cannot supply that ID before submission.
+**Continue** shows the public preview: the exact title and text of the GitHub issue,
+including the report ID at the bottom, under the notice that everything shown is posted
+as a public issue anyone can read. Nothing is saved or sent before you select **Submit as
+public issue**. Typed text elsewhere, the clipboard, file names, network names and
+addresses are never collected; the collector removes them from event lines before you
+see them.
+
+After Submit the report is saved first, then sent:
+
+- **Posted as issue #N** with its link and **Open in Chromium**.
+- **Saved. It will be sent when you're online.** The report stays in the queue and goes
+  out with the same report ID, from the app or the background timer
+  ([report queue](../services/report-queue.md)), so a retry never makes a second issue.
+- If the report can't be posted this way (the relay refuses it for good), the app goes
+  straight to posting it by hand, below.
 
 ## Reports already in the queue
 

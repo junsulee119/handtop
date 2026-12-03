@@ -27,19 +27,19 @@ API_RETIRED = "false"
 
 [[env.production.d1_databases]]
 binding = "DB"
-database_name = "REPLACE_PRODUCTION_D1_NAME"
+database_name = "handtop-reports-production"
 database_id = "00000000-0000-0000-0000-000000000000"
 
 [env.staging]
 name = "handtop-report-staging"
 
 [env.staging.vars]
-GITHUB_REPO = "REPLACE_OWNER/REPLACE_STAGING_REPO"
-GITHUB_APP_BOT = "handtop-reporter-staging[bot]"
+GITHUB_REPO = "junsulee119/handtop-report-test"
+GITHUB_APP_BOT = "handtop-reporter[bot]"
 MODELS = "rg35xx-h,rg35xx-sp,rg40xx-v,rgcubexx"
 API_RETIRED = "false"
 
 [[env.staging.d1_databases]]
 binding = "DB"
-database_name = "REPLACE_STAGING_D1_NAME"
+database_name = "handtop-reports-staging"
 database_id = "11111111-1111-1111-1111-111111111111"

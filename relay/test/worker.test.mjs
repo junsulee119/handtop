@@ -160,7 +160,7 @@ test("posts a formatted issue once, dropping labels absent from the configured r
   assert.deepEqual(await repeated.json(), { ...first, existing: true });
   assert.equal(h.state.creates.length, 1);
   assert.deepEqual(h.state.creates[0].labels, ["bug", "area:display"]);
-  assert.match(h.state.creates[0].title, /^A&amp;B &lt;Panel&gt; @\u200bteam$/);
+  assert.equal(h.state.creates[0].title, "A&B <Panel> @team");
   assert.equal(h.state.creates[0].body, readFileSync(new URL("./vectors/escaping-problem.body.md", import.meta.url),
     "utf8").trimEnd());
   assert.equal(h.state.labels.length, 2);
