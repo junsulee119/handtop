@@ -91,6 +91,7 @@ class App(AdvancedMixin):
         self.pending, self.last_run = {}, {}       # _throttle
         self._filling_settings = False
         self.win = Gtk.Window(title="Controls")
+        self.win.set_default_size(*device.initial_size())
         self.win.connect("destroy", lambda *a: self.loop.quit())
         self.win.connect("key-press-event", self._key)
         self.lock_widgets = {}             # greyed by the boot file: widget -> (section, key)

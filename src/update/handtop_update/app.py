@@ -101,6 +101,27 @@ def _scrolled(child):
     return sw
 
 
+
+def initial_size():
+    """(width, height) for a new main window: the internal screen less the taskbar. labwc maximizes
+    normal windows only after they map, so without this the window shows at its small natural size
+    first. 640x440 on the RG35XX H, the size these apps always opened at."""
+    try:
+        from gi.repository import Gdk
+        if "/usr/local/lib/handtop-profile" not in sys.path:
+            sys.path.append("/usr/local/lib/handtop-profile")
+        from handtop_profile.display import internal_output
+        name = internal_output()
+        display = Gdk.Display.get_default()
+        screen = display.get_default_screen()
+        for i in range(display.get_n_monitors()):
+            if screen.get_monitor_plug_name(i) == name:
+                geometry = display.get_monitor(i).get_geometry()
+                return geometry.width, max(1, geometry.height - 40)
+    except Exception:  # noqa: BLE001 - a window size is never worth failing to open the app
+        pass
+    return 640, 440
+
 class App:
     def __init__(self, start_page=None):
         self.loop = GLib.MainLoop()
@@ -109,6 +130,7 @@ class App:
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.Window(title="Update")
+        self.win.set_default_size(*initial_size())
         self.win.set_icon_name("rg35xxh-update")
         self.win.connect("destroy", lambda *a: self.loop.quit())
         # While the worker is busy (scheduling, then the restart request) the window stays: closing it
