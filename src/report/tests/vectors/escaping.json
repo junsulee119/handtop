@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "report_id": "79c95d90-7c59-4a1a-b3b4-32c8f2a00006",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "suggestion",
+  "area": "display",
+  "title": "A&B <C> @user @2 |_ @_user @-team @!",
+  "text": "AT&T <mode> > @user\n@-team @_team @2 @É @١ @! *unchanged* |",
+  "device": {"model": "rg40xx-v", "ram": "ddr4", "variant": "left|right", "platform": "h700", "handtop": "0.6.0", "image": "A & B <X> @test"}
+}

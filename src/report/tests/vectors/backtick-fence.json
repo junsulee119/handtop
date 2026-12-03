@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "report_id": "79c95d90-7c59-4a1a-b3b4-32c8f2a00007",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "problem",
+  "area": "apps",
+  "title": "App opens and closes",
+  "text": "The log shows markup.",
+  "device": {"model": "rg35xx-h", "ram": "ddr4", "variant": "rev6", "platform": "h700", "handtop": "0.6.0", "image": "20261201"},
+  "failed_units": [],
+  "events": [
+    {"source": "session", "line": "renderer saw ````text @issue <tag> & value"},
+    {"source": "handtop", "line": "[REDACTED]"}
+  ]
+}

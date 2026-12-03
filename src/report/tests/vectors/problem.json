@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "report_id": "79c95d90-7c59-4a1a-b3b4-32c8f2a00001",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "problem",
+  "area": "wifi",
+  "title": "Wi-Fi drops after sleep",
+  "text": "It happens twice.\nWi-Fi recovers after reconnecting.",
+  "device": {"model": "rg35xx-h", "ram": "ddr4", "variant": "rev6", "platform": "h700", "handtop": "0.6.0", "image": "20261201"},
+  "failed_units": ["NetworkManager.service", "systemd-suspend.service"],
+  "events": [
+    {"source": "journal", "line": "wlan0: address <ip> expired"},
+    {"source": "kernel", "line": "PM: suspend exit"},
+    {"source": "handtop", "line": "System returned from sleep operation 'suspend'."},
+    {"source": "session", "line": "[REDACTED]"}
+  ]
+}

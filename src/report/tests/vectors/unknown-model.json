@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "report_id": "79c95d90-7c59-4a1a-b3b4-32c8f2a00003",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "problem",
+  "area": "sound",
+  "title": "No sound",
+  "text": "",
+  "device": {"model": null, "ram": null, "variant": null, "platform": null, "handtop": null, "image": null},
+  "failed_units": [],
+  "events": []
+}
