@@ -20,5 +20,39 @@ reason in `[unconfirmed]`. For example, `"usb.ports[0].host_mode" = "Host mode n
 If a model has multiple variants and leaves out `[boot.check]`, give the reason
 under `"boot.check"` in `[unconfirmed]`.
 
+## Schema 2
+
+Schema 1 profiles still load. Set `schema = 2` to add the fields below to a
+profile. Each field needs a `[sources]` entry.
+
+| Profile | Key | Value |
+|---|---|---|
+| Platform | `display.internal_output` | Internal Wayland connector name (`"DSI-1"` on H700) |
+| Platform | `leds.power`, `leds.status` | LED function suffixes such as `"power"` and `"status"` |
+| Model | `outputs.rgb_leds` | Boolean indicating the presence of RGB stick LEDs |
+
 Run `tools/profiles/check.py` from the repository root. Pass `--root DIR` to
-check another profile tree against the same repository evidence.
+check another profile tree against the same repository evidence and defaults.
+For schema 2 platform profiles, the check compares `display.internal_output`
+with labwc's `MoveToOutput` targets and kanshi's internal output directives.
+Both the `handheld` and `docked` kanshi profiles must name that output.
+
+## Runtime helper
+
+On a device, `handtop_profile.display` reads the same model and profile files
+as `handtop-profile`. In a test, set `HANDTOP_MODEL_FILE` and
+`HANDTOP_PROFILE_ROOT` to select the model and profile tree.
+
+- `internal_output()` uses `HANDTOP_INTERNAL_OUTPUT` (for example `HEADLESS-1`),
+  then the platform's connector name, then `DSI-1`.
+- `internal_size(outputs=None)` uses the internal connector's current pixel
+  mode from `wlr-randr --json` even when the connector is disabled and still
+  reports a current mode. It falls back to the model's dimensions, then
+  640×480. Pass the decoded list to skip the command in tests.
+- `has_sticks()` reads the model's stick count and defaults to true when the
+  profile is unavailable.
+- `led_path(function)` looks up a function declared by the platform, matching
+  a literal `:<function>` suffix under `/sys/class/leds`. It returns `None`
+  when there is no match. `HANDTOP_SYSFS_ROOT` replaces `/sys` in tests.
+
+The helper logs the first fallback in each process.

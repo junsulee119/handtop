@@ -9,7 +9,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
-SCHEMA = 1
+SCHEMA = 2
 FACTS_NAME = "h700-20261001-facts.json"
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _GPIO_PINS = {"h700": {"PE6"}}
@@ -44,7 +44,7 @@ _BOOL = ("expected a boolean", lambda v: type(v) is bool)
 _POSITIVE_INT = ("expected a positive integer", _positive_int)
 _ID_FIELD = ("expected a lower-case ID with letters, digits and hyphens", _is_id)
 _HEADER = {
-    "schema": (f"expected schema {SCHEMA} (integer)", lambda v: type(v) is int and v == SCHEMA),
+    "schema": (f"expected schema 1 or {SCHEMA} (integer)", lambda v: type(v) is int and v in (1, SCHEMA)),
     "id": _ID_FIELD,
     "name": _STRING,
     "sources": None,
@@ -58,6 +58,15 @@ _PLATFORM_FIELDS = {
     "video": {"decoder": _STRING},
     "recovery": {"options": _STRINGS},
     "ram": {"types": _RAM},
+}
+_LED_FUNCTION = (
+    "expected a nonempty LED function without colons or path separators",
+    lambda v: _text(v) and not any(char in v for char in (":", "/", "\\", "\0")),
+)
+_PLATFORM_FIELDS_V2 = {
+    **_PLATFORM_FIELDS,
+    "display": {"internal_output": _STRING},
+    "leds": {"power": _LED_FUNCTION, "status": _LED_FUNCTION},
 }
 _MODEL_FIELDS = {
     **_HEADER,
@@ -90,6 +99,10 @@ _MODEL_FIELDS = {
     "outputs": {"hdmi": _BOOL, "motor": _BOOL, "leds": _STRINGS},
     "radios": {"wifi": _BOOL, "bluetooth": _BOOL},
     "usb": {"ports": None},
+}
+_MODEL_FIELDS_V2 = {
+    **_MODEL_FIELDS,
+    "outputs": {**_MODEL_FIELDS["outputs"], "rgb_leds": _BOOL},
 }
 _VARIANT_FIELDS = {"dtb": ("expected a .dtb filename", _dtb_name)}
 _USB_PORT_FIELDS = {
@@ -185,7 +198,8 @@ class _Checks:
 
 def _check_platform(path, data, evidence, errors):
     checks = _Checks(path, errors)
-    checks.fields(data, _PLATFORM_FIELDS)
+    schema = data.get("schema")
+    checks.fields(data, _PLATFORM_FIELDS_V2 if type(schema) is int and schema == 2 else _PLATFORM_FIELDS)
     checks.filename(data)
     checks.provenance(data, evidence)
 
@@ -238,7 +252,8 @@ def _check_usb(checks, usb):
 
 def _check_model(path, data, platform, evidence, dtbs, errors):
     checks = _Checks(path, errors)
-    checks.fields(data, _MODEL_FIELDS)
+    schema = data.get("schema")
+    checks.fields(data, _MODEL_FIELDS_V2 if type(schema) is int and schema == 2 else _MODEL_FIELDS)
     checks.filename(data)
     platform_id = data.get("platform")
     if _is_id(platform_id):

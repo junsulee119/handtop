@@ -16,6 +16,15 @@ COMMAND = REPO / "overlay/usr/local/bin/handtop-profile"
 CHECK = REPO / "tools/profiles/check.py"
 MODEL = "models/rg35xx-h.toml"
 PLATFORM = "platforms/h700.toml"
+LABWC = Path("overlay/etc/xdg/labwc/rc.xml")
+KANSHI = Path("overlay/etc/xdg/kanshi/config")
+
+SCHEMA2_FIELDS = [
+    (PLATFORM, "display.internal_output", 'internal_output = "DSI-1"', "nonempty string"),
+    (PLATFORM, "leds.power", 'power = "power"', "nonempty LED function"),
+    (PLATFORM, "leds.status", 'status = "status"', "nonempty LED function"),
+    (MODEL, "outputs.rgb_leds", "rgb_leds = false", "expected a boolean"),
+]
 
 
 @pytest.fixture
@@ -33,6 +42,18 @@ def replace(path, old, new):
     content = path.read_text(encoding="utf-8")
     assert content.count(old) == 1, old
     path.write_text(content.replace(old, new), encoding="utf-8")
+
+
+@pytest.fixture
+def schema2(root):
+    for profile in (PLATFORM, MODEL):
+        replace(root / profile, "schema = 1", "schema = 2")
+    replace(root / PLATFORM, "[sources]", '[display]\ninternal_output = "DSI-1"\n\n'
+            '[leds]\npower = "power"\nstatus = "status"\n\n[sources]')
+    replace(root / MODEL, "\n[radios]", "rgb_leds = false\n\n[radios]")
+    for profile, field, _, _ in SCHEMA2_FIELDS:
+        replace(root / profile, "[sources]", f'[sources]\n"{field}" = "evidence/h700.md"')
+    return root
 
 
 def problems(root):
@@ -97,6 +118,82 @@ def test_profile_and_identity(root, tmp_path, monkeypatch):
     assert load_files(root / MODEL, root / PLATFORM).platform == profile.platform
 
 
+def test_schema2_profile(schema2):
+    assert problems(schema2) == []
+    profile = load()
+    assert profile.platform["schema"] == profile.model["schema"] == 2
+    assert profile.get("platform.display.internal_output") == "DSI-1"
+    assert profile.get("platform.leds") == {"power": "power", "status": "status"}
+    assert profile.get("outputs.rgb_leds") is False
+
+
+@pytest.mark.parametrize("legacy_layer", (PLATFORM, MODEL))
+def test_mixed_profile_schemas(schema2, legacy_layer):
+    fixture = Path(__file__).with_name("fixtures") / "ports/profiles" / legacy_layer
+    shutil.copyfile(fixture, schema2 / legacy_layer)
+    assert problems(schema2) == []
+    profile = load()
+    expected = (1, 2) if legacy_layer == PLATFORM else (2, 1)
+    assert (profile.platform["schema"], profile.model["schema"]) == expected
+
+
+@pytest.mark.parametrize("profile, field, declaration, type_message", SCHEMA2_FIELDS)
+@pytest.mark.parametrize("mutation", ("missing", "type", "source", "duplicate source", "missing evidence"))
+def test_schema2_key_rules(schema2, capsys, profile, field, declaration, type_message, mutation):
+    path = schema2 / profile
+    source = f'"{field}" = "evidence/h700.md"\n'
+    if mutation == "missing":
+        replace(path, declaration + "\n", "")
+        rejected(schema2, capsys, field, "missing required key")
+    elif mutation == "type":
+        replace(path, declaration, f"{declaration.split()[0]} = 123")
+        rejected(schema2, capsys, field, type_message)
+    elif mutation == "source":
+        replace(path, source, "")
+        rejected(schema2, capsys, field, "missing from [sources]")
+    elif mutation == "duplicate source":
+        content = path.read_text(encoding="utf-8")
+        if "[unconfirmed]" not in content:
+            content += "\n[unconfirmed]\n"
+        path.write_text(content, encoding="utf-8")
+        replace(path, "[unconfirmed]", f'[unconfirmed]\n"{field}" = "Needs confirmation."')
+        rejected(schema2, capsys, field, "listed in both")
+    else:
+        replace(path, source, source.replace("evidence/h700.md", "evidence/missing.md"))
+        rejected(schema2, capsys, f"sources.{field}", "does not exist")
+
+
+@pytest.mark.parametrize(("profile", "field"), [
+    (PLATFORM, "display"), (PLATFORM, "leds"), (MODEL, "outputs.rgb_leds"),
+])
+def test_schema1_rejects_new_keys(schema2, capsys, profile, field):
+    replace(schema2 / profile, "schema = 2", "schema = 1")
+    rejected(schema2, capsys, field, "unknown key")
+
+
+@pytest.mark.parametrize(("declaration", "value", "field", "message"), [
+    ('internal_output = "DSI-1"', '""', "display.internal_output", "nonempty string"),
+    ('power = "power"', '"green:power"', "leds.power", "LED function"),
+    ('status = "status"', '"leds/status"', "leds.status", "LED function"),
+])
+def test_schema2_rejects_empty_output_and_non_function_led_names(
+    schema2, capsys, declaration, value, field, message,
+):
+    replace(schema2 / PLATFORM, declaration, f"{declaration.split()[0]} = {value}")
+    rejected(schema2, capsys, field, message)
+
+
+@pytest.mark.parametrize(("model", "rgb_leds"), [
+    ("rg35xx-h", False), ("rg35xx-sp", False), ("rg40xx-v", True), ("rgcubexx", True),
+])
+def test_shipped_schema2_profiles(model, rgb_leds):
+    profile = load(model, REPO / "ports/profiles")
+    assert profile.platform["schema"] == profile.model["schema"] == 2
+    assert profile.get("platform.display.internal_output") == "DSI-1"
+    assert profile.get("platform.leds") == {"power": "power", "status": "status"}
+    assert profile.get("outputs.rgb_leds") is rgb_leds
+
+
 def test_read_only_retries(root):
     original = load().model
     replace(root / MODEL, 'pull = "up"', 'pull = "none"')
@@ -112,8 +209,9 @@ def test_unconfirmed_prefix():
 
 
 @pytest.mark.parametrize(("origin", "old", "new", "key", "message"), [
-    (PLATFORM, "schema = 1", "schema = 2", "schema", "expected schema 1"),
-    (MODEL, "schema = 1", "schema = true", "schema", "expected schema 1"),
+    (PLATFORM, "schema = 1", "schema = 3", "schema", "expected schema 1 or 2"),
+    (PLATFORM, "schema = 1", "schema = 2.0", "schema", "expected schema 1 or 2"),
+    (MODEL, "schema = 1", "schema = true", "schema", "expected schema 1 or 2"),
     (MODEL, 'id = "rg35xx-h"', 'id = "RG35XX-H"', "id", "lower-case ID"),
     (MODEL, 'id = "rg35xx-h"', 'id = "rg35xx-pro"', "id", "filename must be"),
     (PLATFORM, 'id = "h700"', 'id = "other"', "id", "filename must be"),
@@ -457,3 +555,57 @@ def test_validator_command(root, tmp_path):
     invalid = run(CHECK, tmp_path, "--root", str(root))
     assert invalid.returncode == 1
     assert "rg35xx-h.toml: boot.variants.regular.dtb: 'absent.dtb' is absent" in invalid.stderr
+
+
+@pytest.fixture
+def validator_repo(schema2, tmp_path):
+    repo = tmp_path / "validator"
+    for relative in (LABWC, KANSHI, CHECK.relative_to(REPO)):
+        dest = repo / relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / relative, dest)
+    shutil.copytree(REPO / "src/profile/handtop_profile", repo / "src/profile/handtop_profile",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(schema2.parent, repo / "ports")
+    return repo
+
+
+def test_config_check_uses_the_profile_name(validator_repo, monkeypatch):
+    monkeypatch.setenv("HANDTOP_INTERNAL_OUTPUT", "HEADLESS-1")
+    repo = validator_repo
+    platform = repo / "ports/profiles" / PLATFORM
+    replace(platform, 'internal_output = "DSI-1"', 'internal_output = "eDP-2"')
+    labwc = repo / LABWC
+    labwc.write_text(labwc.read_text(encoding="utf-8").replace('output="DSI-1"', 'output="eDP-2"'),
+                     encoding="utf-8")
+    kanshi = repo / KANSHI
+    kanshi.write_text(kanshi.read_text(encoding="utf-8").replace("output DSI-1", 'output "eDP-2"'),
+                      encoding="utf-8")
+    result = run(repo / CHECK.relative_to(REPO), repo)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "Profiles valid.\n", "")
+
+
+@pytest.mark.parametrize(("config", "old", "new", "diagnostic"), [
+    (LABWC, 'output="DSI-1" /></windowRule>\n    <!-- Small',
+     'output="DP-2" /></windowRule>\n    <!-- Small', "MoveToOutput"),
+    (KANSHI, "output DSI-1 enable scale 1 position 0,0",
+     'output "LVDS-1" enable scale 1 position 0,0', "handheld"),
+    (KANSHI, "output DSI-1 enable scale 1 position 1920,0",
+     "output HDMI-A-2 enable scale 1 position 1920,0", "docked"),
+    (KANSHI, "output * enable scale 1", "output DSI-8 enable scale 1", "fallback"),
+])
+def test_config_check_rejects_a_single_wrong_directive(validator_repo, config, old, new, diagnostic):
+    repo = validator_repo
+    replace(repo / config, old, new)
+    result = run(repo / CHECK.relative_to(REPO), repo)
+    assert result.returncode == 1
+    assert str(config) in result.stderr
+    assert diagnostic in result.stderr and "expected 'DSI-1'" in result.stderr
+
+
+@pytest.mark.parametrize("config", (LABWC, KANSHI))
+def test_config_check_reports_unreadable_config(validator_repo, config):
+    repo = validator_repo
+    (repo / config).unlink()
+    result = run(repo / CHECK.relative_to(REPO), repo)
+    assert result.returncode == 1 and str(config) in result.stderr

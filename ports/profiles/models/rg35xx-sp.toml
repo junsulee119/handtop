@@ -1,4 +1,4 @@
-schema = 1
+schema = 2
 id = "rg35xx-sp"
 name = "Anbernic RG35XX SP"
 platform = "h700"
@@ -38,6 +38,7 @@ volume_keys = true
 hdmi = true
 motor = true
 leds = ["power", "status"]
+rgb_leds = false
 
 [radios]
 wifi = true
@@ -68,6 +69,7 @@ ram = "evidence/h700.md#ram-type"
 "outputs.hdmi" = "evidence/rg35xx-sp.md#from-the-device-tree"
 "outputs.motor" = "evidence/rg35xx-sp.md#from-the-device-tree"
 "outputs.leds" = "evidence/rg35xx-sp.md#from-the-device-tree"
+"outputs.rgb_leds" = "evidence/rg35xx-sp.md#from-the-device-tree"
 "radios.wifi" = "evidence/rg35xx-sp.md#from-the-device-tree"
 "radios.bluetooth" = "evidence/rg35xx-sp.md#from-the-device-tree"
 "usb.ports[0].name" = "evidence/h700.md#usb"
