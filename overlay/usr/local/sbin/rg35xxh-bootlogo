@@ -19,7 +19,9 @@ case "$1" in
   show)
     [ -e /dev/fb0 ] && [ -r "$IMG" ] || exit 0
     fbcon 0
-    zcat "$IMG" > /dev/fb0
+    # The still is raw 640x480 XRGB rows (2560 bytes each): on a panel with other rows it would land
+    # sheared, so there only the animated boot screen draws (it picks the layout for the panel's size).
+    [ "$(cat /sys/class/graphics/fb0/stride 2>/dev/null)" = 2560 ] && zcat "$IMG" > /dev/fb0
     [ -x /usr/local/bin/rg35xxh-bootsplash ] && exec /usr/local/bin/rg35xxh-bootsplash
     ;;
   done)
