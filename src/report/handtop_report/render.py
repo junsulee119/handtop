@@ -53,7 +53,8 @@ def render(report) -> tuple[str, str, list[str]]:
     problem = report["kind"] == "problem"
     area = report["area"]
     device = report["device"]
-    title = _escape(report["title"])
+    # GitHub shows titles as plain text: entities or zero-width spaces would appear literally.
+    title = report["title"]
     parts = [
         _escape(report.get("text", "")) or "_No description._",
         "\n".join([

@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def draft(kind, area):
     return {
         "format": 1, "kind": kind, "area": area, "title": "Display problem" if kind == "problem" else "",
-        "text": "", "device": {"model": "rg35xx-h"}, "failed_units": [], "events": [
+        "text": "", "device": dict.fromkeys(("model", "ram", "variant", "platform", "handtop", "image")),
+        "failed_units": [], "events": [
             {"source": "journal", "line": "Display started"},
             {"source": "handtop", "line": "Output changed"},
         ] if kind == "problem" else [],
@@ -52,8 +53,12 @@ class ReporterTest(unittest.TestCase):
         package.__path__ = [str(Path(__file__).resolve().parents[1] / "handtop_report")]
         for name, module in modules.items():
             setattr(package, name, module)
-        with patch.dict(sys.modules, {"handtop_report": package, "handtop_report.app": None}):
-            del sys.modules["handtop_report.app"]
+        # The real renderer and format checks run; no installed profiles means no device label.
+        package._profile_tools = lambda: None
+        with patch.dict(sys.modules, {"handtop_report": package, "handtop_report.app": None,
+                                      "handtop_report.render": None, "handtop_report.format": None}):
+            for name in ("app", "render", "format"):
+                del sys.modules["handtop_report." + name]
             from handtop_report import app
             self.app = app
         self.start()
@@ -106,7 +111,11 @@ class ReporterTest(unittest.TestCase):
         self.click("Redact all")
         self.assertEqual([event["line"] for event in self.window.draft["events"]], ["[REDACTED]"] * 2)
         self.click("Continue")
-        self.assertIn("Public preview unavailable", self.labels())
+        self.assertEqual(self.window.view, "preview")
+        self.assertIn(self.app.NOTICE, self.labels())
+        body = next(text for text in self.labels() if text.startswith("_No description._"))
+        self.assertIn("journal: [REDACTED]\nhandtop: [REDACTED]", body)
+        self.assertIn(self.window.draft["report_id"], body)
         self.key_back()
         self.assertEqual(self.labels().count("[REDACTED]"), 2)
         self.click("Restore all")
@@ -141,6 +150,55 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(self.window.view, "preview")
         self.assertEqual(self.window.draft["events"], [])
         self.queue.submit.assert_not_called()
+
+    def submit_problem(self):
+        self.problem()
+        self.click("Continue")
+        report_id = self.window.draft["report_id"]
+        self.queue.submit.side_effect = lambda report: report["report_id"]
+        self.click("Submit as public issue")
+        self.wait(lambda: self.window.view != "sending")
+        submitted, = self.queue.submit.call_args.args
+        self.assertEqual(submitted["report_id"], report_id)
+        return report_id
+
+    def test_submit_keeps_the_previewed_id_and_shows_the_issue(self):
+        self.sender.send_one.return_value = types.SimpleNamespace(
+            status="sent", issue=7, url="https://github.com/o/r/issues/7", message="")
+        report_id = self.submit_problem()
+        self.sender.send_one.assert_called_once_with(report_id)
+        self.assertEqual(self.window.view, "result")
+        self.assertIn("Posted as issue #7.", self.labels())
+        self.key_back()
+        self.assertEqual(self.window.view, "home")
+
+    def test_submit_offline_stays_queued(self):
+        self.sender.send_one.return_value = types.SimpleNamespace(status="retry", issue=None, url=None,
+                                                                   message="No network.")
+        self.submit_problem()
+        self.assertIn("Saved. It will be sent when you're online.", self.labels())
+        self.assertIsNone(self.window.draft)
+
+    def test_submit_permanent_failure_opens_the_fallback(self):
+        self.sender.send_one.return_value = types.SimpleNamespace(status="failed", issue=None, url=None, message="")
+        self.fallback.fallback.return_value = {"url": "https://github.com/o/r/issues/new?title=x",
+                                               "text": "body", "path": "/home/u/Documents/r.md"}
+        self.fallback.copy_to_clipboard.return_value = True
+        self.fallback.qr_png.return_value = False
+        report_id = self.submit_problem()
+        self.wait(lambda: any("Full text saved" in text for text in self.labels()))
+        self.fallback.fallback.assert_called_once_with(report_id)
+        self.key_back()
+        self.assertEqual(self.window.view, "home")
+
+    def test_submit_save_error_posts_nothing(self):
+        self.problem()
+        self.click("Continue")
+        self.queue.submit.side_effect = OSError("Could not save the report.")
+        self.click("Submit as public issue")
+        self.wait(lambda: self.window.view == "result")
+        self.assertIn("Nothing was posted.", self.labels())
+        self.sender.send_one.assert_not_called()
 
     def test_back_from_collection_discards_its_result(self):
         started, release = threading.Event(), threading.Event()

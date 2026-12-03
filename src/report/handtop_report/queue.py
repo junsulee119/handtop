@@ -195,14 +195,28 @@ def _send_lock():
 
 
 def submit(report):
-    """Assign an ID and time to the approved draft and save it before any send."""
-    report = {**report, "report_id": str(uuid4()), "created": _utc_now()}
+    """Save the approved report before any send.
+
+    The app gives the draft its ID and time when it builds the public preview, so the issue's footer
+    is the one the user saw; a draft without them gets new ones here.
+    """
+    report = dict(report)
+    if not _valid_id(report.get("report_id")):
+        report["report_id"] = str(uuid4())
+        report["created"] = _utc_now()
+    elif not isinstance(report.get("created"), str):
+        report["created"] = _utc_now()
     if report_format.validate(report):
         raise ValueError("Invalid report.")
     record = {"report": report, "status": "queue", "attempts": 0, "retry_started": 0, "retry_at": 0}
     try:
         state = _prepare_state()
+        # A second Submit of the same preview must not make a second report with the same ID.
+        if any((state / name / (report["report_id"] + ".json")).exists() for name in _STATES):
+            raise FileExistsError
         _write_record(state / "queue" / (report["report_id"] + ".json"), record)
+    except FileExistsError:
+        raise ValueError("Report already saved.") from None
     except OSError:
         raise OSError("Could not save the report.") from None
     return report["report_id"]

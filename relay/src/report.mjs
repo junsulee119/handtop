@@ -100,6 +100,15 @@ function escapeText(value) {
     .replace(/@(?=[\p{L}\p{Nd}_-])/gu, "@\u200b");
 }
 
+// A unit name as an inline code span, its fence longer than any backtick run inside it.
+function unitItem(unit) {
+  let length = 1;
+  for (const run of unit.matchAll(/\x60+/g)) length = Math.max(length, run[0].length + 1);
+  const fence = "\x60".repeat(length);
+  const padded = /^[\x60 ]|[\x60 ]$/.test(unit) ? " " + unit + " " : unit;
+  return "- " + fence + padded + fence;
+}
+
 export function reportFooter(id) {
   return "<sub>Sent from the Handtop reporter · report " + id + "</sub>";
 }
@@ -121,7 +130,7 @@ export function render(report, modelList) {
   const sections = [escapeText(report.text || "") || "_No description._", table.join("\n")];
 
   if (problem) {
-    const units = failedUnits.length ? failedUnits.map((unit) => "- " + escapeText(unit)).join("\n") : "none";
+    const units = failedUnits.length ? failedUnits.map(unitItem).join("\n") : "none";
     sections.push("### Failed units\n\n" + units);
 
     const lines = events.map(({ source, line }) => source + ": " + line).join("\n");
@@ -134,5 +143,6 @@ export function render(report, modelList) {
       + fence + "text\n" + (lines ? lines + "\n" : "") + fence + "\n\n</details>");
   }
   sections.push(reportFooter(report.report_id));
-  return { title: escapeText(report.title), body: sections.join("\n\n"), labels };
+  // GitHub shows titles as plain text: entities or zero-width spaces would appear literally.
+  return { title: report.title, body: sections.join("\n\n"), labels };
 }

@@ -1,1 +1,1 @@
-A&amp;B &lt;C&gt; @​user @​2 |_ @​_user @​-team @!
+A&B <C> @user @2 |_ @_user @-team @!

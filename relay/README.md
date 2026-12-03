@@ -69,6 +69,9 @@ Run Wrangler from `relay/`. Install it with Node and sign in to Cloudflare with
    **Issues** set to **Read and write**. Install each App on just its target
    repository. Use a test repository for staging. Set `GITHUB_REPO` and
    `GITHUB_APP_BOT` (the App slug with `[bot]` appended) in `wrangler.toml`.
+   Handtop's own relay uses one App, `handtop-reporter`, installed on both the
+   production and the test repository; both environments then take the same App
+   ID, installation ID and key, and only `GITHUB_REPO` tells them apart.
    Keep `MODELS` aligned with the model profiles. Set `API_RETIRED` to `"true"`
    and redeploy an environment when retiring its v1 endpoint.
 2. Run the label script from the repository root for each target. It can show the

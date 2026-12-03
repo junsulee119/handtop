@@ -13,7 +13,7 @@ A &amp; B &lt;tag&gt;
 
 ### Failed units
 
-- screen@​local.service
+- `screen@local.service`
 
 <details><summary>Recent events (1 lines)</summary>
 

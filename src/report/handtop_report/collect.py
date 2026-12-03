@@ -124,6 +124,10 @@ def device_info() -> dict:
                 device["model"] = model
             if isinstance(ram, str) and re.fullmatch(r"ddr[0-9]{1,2}", ram, re.IGNORECASE):
                 device["ram"] = ram.lower()
+            # Written by the image build since the reporter exists; older cards stay unknown.
+            image = identity.get("image")
+            if isinstance(image, str) and re.fullmatch(r"20[0-9]{6}", image):
+                device["image"] = image
 
     platform = device["platform"] = _probe(_platform)
     model = device["model"]
@@ -137,7 +141,6 @@ def device_info() -> dict:
         if profile is not None:
             device["variant"] = _probe(lambda: _panel(profile))
     device["handtop"] = _probe(_version)
-    # The build date appears in the image filename, which is unavailable on a flashed card.
     return device
 
 

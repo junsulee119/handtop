@@ -186,6 +186,7 @@ VIEWS = {
     "videos": (("videos", "rg35xxh-videos"),),
     "music": (("music", "rg35xxh-music"),),
     "files": (("files", "thunar"),),
+    "reporter": (("reporter", "handtop-report"),),
 }
 MESSAGE = re.compile(r"-> ((\w+)[@#]\d+)\.(\w+)\((.*)\)$")
 TRACE = re.compile(r"^\[\s*\d+\.\d+\]")

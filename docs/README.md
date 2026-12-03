@@ -33,6 +33,7 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | [apps/theme.md](apps/theme.md) | Theme app and theme system: how themes are checked, rendered and applied |
 | [apps/power-menu.md](apps/power-menu.md) | Power button, power menu, sleep and auto-sleep, shutdown |
 | [apps/recenter-sticks.md](apps/recenter-sticks.md) | Re-center sticks: stick drift and the fix |
+| [apps/reporter.md](apps/reporter.md) | Reporter: problem reports and feature suggestions as public GitHub issues, with a preview and redaction |
 | [apps/enable-ssh.md](apps/enable-ssh.md) | Enable SSH |
 | [apps/tailscale-login.md](apps/tailscale-login.md) | Tailscale VPN and login |
 
@@ -47,6 +48,8 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | [services/panel.md](services/panel.md) | Screen panel check: picks the regular or rev6 device tree at boot |
 | [services/boot-services.md](services/boot-services.md) | Boot and system services (hardware setup, first boot, Wi-Fi import, boot logs, ...) |
 | [services/update.md](services/update.md) | Updates: the worker, the maintenance boot and recovery.txt |
+| [services/report-queue.md](services/report-queue.md) | Reporter queue: saved reports, retries, the user timer and posting by hand |
+| [../relay/README.md](../relay/README.md) | **Report relay, for maintainers**: the Cloudflare Worker that posts reports as issues, its setup and limits |
 | [services/update-internals.md](services/update-internals.md) | **Updates, for maintainers**: state files, invariants, power cuts, going back, migration, archive, tests, decisions, recurring bug patterns |
 | [migrate.md](migrate.md) | Moving a v0.4.0 / v0.4.1 card onto updates (one command, no reflash) |
 

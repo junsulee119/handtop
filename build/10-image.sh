@@ -145,7 +145,8 @@ LABEL rg35xxh
   FDT /dtb.img
   APPEND root=PARTUUID=$PARTUUID_ROOT rootwait rootfstype=ext4 ro rdinit=/nonexistent console=ttyS0,115200 console=tty0 loglevel=4 cma=$CMA_SIZE
 X
-  cp "$TOP/boot-files/wifi.txt" "$TOP/boot-files/recovery.txt" "$TOP/boot-files/README.txt" "$bootdir/"
+  cp "$TOP/boot-files/wifi.txt" "$TOP/boot-files/recovery.txt" "$TOP/boot-files/README.txt" \
+    "$TOP/boot-files/REPORTING.txt" "$bootdir/"
   # Controls rescue file: the defaults, all commented out (nothing locked in the Controls app).
   python3 "$TOP/tools/boot-input-conf.py" "$TOP/overlay/etc/rg35xxh/input.conf" | sed 's/$/\r/' > "$bootdir/rg35xxh-input.conf"
   grep -q '^\[rescue\]' "$bootdir/rg35xxh-input.conf" || die "rg35xxh-input.conf: template failed"
@@ -164,7 +165,8 @@ assemble_image() {
   echo "Assembling $name ($model, $ram)..."
 
   cp --reflink=auto --sparse=always "$P/root.ext4" "$root"
-  printf 'model=%s\nram=%s\n' "$model" "$ram" > "$P/model"
+  # image= is the build date the reporter shows (docs/apps/reporter.md).
+  printf 'model=%s\nram=%s\nimage=%s\n' "$model" "$ram" "${dated_version%%-*}" > "$P/model"
   chmod 0644 "$P/model"
   chown 0:0 "$P/model"
   (cd "$P" && debugfs -w -R 'write model /etc/handtop/model' "$root") >/dev/null

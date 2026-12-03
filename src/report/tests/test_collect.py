@@ -108,10 +108,11 @@ class CollectorTests(unittest.TestCase):
             "model": "rg35xx-h", "ram": "ddr4", "variant": "rev6", "platform": "h700",
             "handtop": "0.6.0+20261201", "image": None,
         })
-        self.model.write_bytes(b"model=rg35xx-h\nram=DDR3\n")
+        self.model.write_bytes(b"model=rg35xx-h\nram=DDR3\nimage=20261203\n")
         (self.firmware / "dtb.img").write_bytes(b"edited")
         info = collect.device_info()
         self.assertEqual(info["ram"], "ddr3")
+        self.assertEqual(info["image"], "20261203")
         self.assertIsNone(info["variant"])
 
     def test_missing_corrupt_or_failing_sources(self):

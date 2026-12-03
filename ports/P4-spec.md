@@ -1,6 +1,6 @@
 # P4: the reporter app (spec)
 
-**Status (2026-12-03): agreed with Jason.** Once Jason has answered them this file becomes the contract the P4 tasks follow; a task that needs to break it stops and says so instead of inventing its own rule. Background: [PLAN.md](PLAN.md) ("Reporter app").
+**Status (2026-12-03): agreed with Jason; tasks merged, integration clarified the points marked below.** This file is the contract the P4 work follows; a task that needs to break it stops and says so instead of inventing its own rule. Background: [PLAN.md](PLAN.md) ("Reporter app").
 
 ## Goal
 
@@ -84,14 +84,15 @@ Jason's Cloudflare account, Workers Free plan. Limits that matter (Cloudflare do
 - `kind`: `problem` | `suggestion`. `area`: `display`, `controls`, `sound`, `wifi`, `bluetooth`, `video`, `sleep`, `update`, `apps`, `other`.
 - `title`: 1–120 characters; `text`: ≤ 4000; `events`: ≤ 200, `line` ≤ 300 characters, `source` one of `journal`, `kernel`, `handtop`, `session`; a suggestion has no `events` and no `failed_units`. Any `device` value may be `null` when unknown; `model` must match `^[a-z0-9-]{1,32}$`.
 - No control characters except newline in `text`; every string is UTF-8.
+- `device.image` is the image's build date: `image=YYYYMMDD` in `/etc/handtop/model`, written by the image build; cards from older images report `null`.
 
 ### Issue text (made by the relay; the app's final screen shows the same text from `render.py`)
 
-- Title: the report's `title`, unchanged.
-- Body, in this order: the user's `text` (or `_No description._`); a two-column table `Model`, `RAM`, `Panel`, `Platform`, `Handtop`, `Image`, `Area` (unknown = `unknown`); for a problem, `Failed units` as a list (or `none`) and the events in a `<details><summary>Recent events (N lines)</summary>` block holding one fenced `text` block, `source: line` per line, the fence longer than any backtick run inside; last line `<sub>Sent from the Handtop reporter · report <report_id></sub>`.
-- Escaping in `title`, `text` and table cells: `&`, `<`, `>` as HTML entities; `@` followed by a letter, digit, `-` or `_` gets U+200B after the `@` (no mentions); `|` escaped in table cells; no other change.
+- Title: the report's `title`, unchanged: GitHub shows titles as plain text, so entities or zero-width spaces would appear literally (clarified at integration).
+- Body, in this order: the user's `text` (or `_No description._`); a two-column table (`| Field | Value |`) `Model`, `RAM`, `Panel`, `Platform`, `Handtop`, `Image`, `Area` (unknown = `unknown`); for a problem, `### Failed units` as a list of code spans (or `none`) and the events in a `<details><summary>Recent events (N lines)</summary>` block holding one fenced `text` block, `source: line` per line, the fence longer than any backtick run inside; last line `<sub>Sent from the Handtop reporter · report <report_id></sub>`.
+- Escaping in `text` and table cells: `&`, `<`, `>` as HTML entities; `@` followed by a letter, digit, `-` or `_` gets U+200B after the `@` (no mentions); `|` escaped in table cells; no other change.
 - Labels: `bug` (problem) or `enhancement` (suggestion); `area:<area>`; `device:<model>` if the model is in the relay's configured list; `needs-triage` if `area` is `other` or the model is unknown.
-- Shared test vectors: `src/report/tests/vectors/<name>.json` (report) with `<name>.title.txt`, `<name>.body.md` and `<name>.labels.txt`; the relay's tests read the same files (integration adds that check).
+- Shared test vectors: `src/report/tests/vectors/<name>.json` (report) with `<name>.title.txt`, `<name>.body.md` and `<name>.labels.txt`; the relay's tests read the same files.
 
 ### Relay API
 
@@ -109,10 +110,10 @@ Jason's Cloudflare account, Workers Free plan. Limits that matter (Cloudflare do
 ### Python interfaces (package `handtop_report`, installed in `/usr/local/lib/handtop-report`)
 
 - `format.py` (T1): `AREAS`, `KINDS`, `LIMITS`, `validate(report) -> list[str]` (errors; empty = valid).
-- `collect.py` (T1): `device_info() -> dict`, `failed_units() -> list[str]`, `recent_events(limit=200) -> list[dict]` (already redacted), `draft(kind, area) -> dict` (a report without `report_id`, `created`; title pre-filled for a problem, empty for a suggestion).
+- `collect.py` (T1): `device_info() -> dict`, `failed_units() -> list[str]`, `recent_events(limit=200) -> list[dict]` (already redacted), `draft(kind, area) -> dict` (a report without `report_id`, `created`, which the app sets when it builds the preview; title pre-filled for a problem, empty for a suggestion).
 - `redact.py` (T1): `redact_line(line) -> str | None` (`None` = drop the line).
 - `render.py` (T1): `render(report) -> tuple[str, str, list[str]]` (title, body, labels; the same rules as the relay).
 - `config.py` (T4): `relay_url() -> str` (`HANDTOP_REPORT_RELAY`, else `relay.conf`).
-- `queue.py` (T4): `submit(report) -> str` (sets `report_id` and `created`, writes the queue file atomically, returns the ID), `pending() -> list[dict]`, `sent() -> list[dict]` (`report_id`, `title`, `issue`, `url`, `sent`), `failed() -> list[dict]` (permanent failures), state under `HANDTOP_REPORT_STATE` or `~/.local/state/handtop-report/`.
+- `queue.py` (T4): `submit(report) -> str` (keeps the `report_id` and `created` the app set when it built the preview, so the posted footer is the one the user saw, or sets new ones; refuses an ID already saved; writes the queue file atomically, returns the ID), `pending() -> list[dict]`, `sent() -> list[dict]` (`report_id`, `title`, `issue`, `url`, `sent`), `failed() -> list[dict]` (permanent failures), state under `HANDTOP_REPORT_STATE` or `~/.local/state/handtop-report/`.
 - `send.py` (T4): `send_one(report_id, timeout=20) -> Result` (`status`: `sent` / `retry` / `failed`, `issue`, `url`, `message`), `send_pending() -> list[Result]` (respects backoff).
-- `fallback.py` (T4): `fallback(report_id) -> dict` (`url`: GitHub's pre-filled "new issue" page with title, area and device info, at most 2000 characters; `text`: the full issue body; `path`: where it is saved), `copy_to_clipboard(text) -> bool` (`wl-copy`), `qr_png(url, path) -> bool` (`qrencode`).
+- `fallback.py` (T4): `fallback(report_id) -> dict` (`url`: GitHub's pre-filled "new issue" page with title, area and device info, no labels (GitHub drops them for people without triage access), at most 2000 characters; `text`: the full issue body; `path`: where it is saved), `copy_to_clipboard(text) -> bool` (`wl-copy`), `qr_png(url, path) -> bool` (`qrencode`).

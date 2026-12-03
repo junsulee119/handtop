@@ -2,7 +2,8 @@
 # Checks that need no hardware, no root and no image build. Run by CI on every push
 # and pull request (.github/workflows/ci.yml); run it locally before a PR the same way:
 #   tools/ci-checks.sh
-# Needs: bash, dash, shellcheck, python3 with pytest, git, dpkg, flock. What each check is for:
+# Needs: bash, dash, shellcheck, python3 with pytest, git, dpkg, flock; for the reporter also
+# node 20+, xvfb-run and GTK 3. What each check is for:
 # docs/ci.md.
 set -uo pipefail
 source "$(dirname "$(realpath "$0")")/../build/config.sh"   # TOP, WORK, safe_rm
@@ -67,6 +68,24 @@ python3 -m pytest -q -p no:cacheprovider src/update/tests || bad "pytest (src/up
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_release_data.py || bad "pytest (release data)"
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_image_diff.py || bad "pytest (image diff)"
 python3 -m pytest -q -p no:cacheprovider src/bootsplash/tests || bad "pytest (src/bootsplash)"
+
+# ---- reporter (src/report): collector, redaction, rendering, queue and sender. The relay (relay/)
+# renders the same issue text from the same test vectors, with Node's built-in test runner.
+step "reporter tests"
+PYTHONPATH=src/report:src/profile python3 -m pytest -q -p no:cacheprovider src/report/tests \
+  --ignore=src/report/tests/test_reporter_app.py || bad "pytest (src/report)"
+if command -v node >/dev/null; then
+  node --test --test-reporter=dot relay/test/*.test.mjs || bad "node:test (relay)"
+else
+  echo "node missing: relay tests skipped"
+fi
+# The app's GTK flow test needs a display: the system Python with GTK, under Xvfb (CI installs both).
+if command -v xvfb-run >/dev/null && /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk' 2>/dev/null; then
+  xvfb-run -a /usr/bin/python3 -m unittest discover -s src/report/tests -p test_reporter_app.py \
+    || bad "unittest (reporter app)"
+else
+  echo "xvfb-run or GTK missing for /usr/bin/python3: reporter app test skipped"
+fi
 # handtop-migrate carries handtop-keyring's source, pin and key for cards that don't have the package yet
 python3 - <<'MIG' || bad "tools/apt/handtop-migrate: source, pin or key differs from the overlay"
 import re, sys
