@@ -8,6 +8,7 @@ Placement: always on the handheld screen. With an HDMI monitor in "monitor only"
 handheld screen is off; showing the keyboard turns it on (rg35xxh-display osk on) and the
 keyboard fills it as a full-screen keyboard panel; hiding it turns the screen off again.
 """
+import logging
 import os
 import subprocess
 import sys
@@ -19,7 +20,20 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, GLib, Gtk, GtkLayerShell  # noqa: E402
 
-INTERNAL_MAX_MM = 100      # the handheld panel is 70x53 mm; any monitor is larger
+INTERNAL_MAX_MM = 100      # legacy fallback for unnamed outputs
+WIDE_PANEL_MIN_WIDTH = 720  # use the regular panel font for Backspace at this width
+
+PROFILE_LIB = "/usr/local/lib/handtop-profile"
+if PROFILE_LIB not in sys.path:
+    sys.path.insert(0, PROFILE_LIB)
+try:
+    from handtop_profile.display import internal_output
+except ImportError:
+    logging.getLogger(__name__).warning(
+        "handtop_profile.display unavailable; using the default internal output")
+
+    def internal_output():
+        return os.environ.get("HANDTOP_INTERNAL_OUTPUT") or "DSI-1"
 
 # (label, shifted label, key name, width in quarter keys). Every row is 15 keys = 60 quarters wide.
 # Staggered like a real keyboard (each row starts a little further right), Enter and ⌫ where a real
@@ -79,7 +93,7 @@ CSS = """
 #rg-osk.panel button {{ border-radius: 8px; margin: 2px; min-width: 0; padding: 0; }}
 #rg-osk.panel button label {{ font: 600 30px "Noto Sans"; }}
 #rg-osk.panel button.word label {{ font: 600 12px "Noto Sans"; }}
-#rg-osk.panel button.wide label {{ font: 600 22px "Noto Sans"; }}
+#rg-osk.panel.compact button label.wide {{ font: 600 22px "Noto Sans"; }}
 #rg-osk.panel button label.badge {{ font: 600 12px "Noto Sans"; margin: 1px 4px; }}
 """
 SPECIAL = {"KEY_ESC", "KEY_ENTER", "KEY_TAB", "KEY_BACKSPACE", "KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT",
@@ -148,11 +162,14 @@ class OnScreenKeyboard:
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.Window()
         self.win.set_name("rg-osk")
+        self.win.get_style_context().add_class("compact")
+        self.win.connect("size-allocate", self._on_size_allocate)
         GtkLayerShell.init_for_window(self.win)
         GtkLayerShell.set_namespace(self.win, "rg35xxh-osk")
         # Overlay layer (as the panel mode): the app launcher (nwg-drawer -ovl) is an overlay
         # surface too, and on the top layer the keyboard stayed hidden under it.
         GtkLayerShell.set_layer(self.win, GtkLayerShell.Layer.OVERLAY)
+        # Opposite anchors give the grid the full width configured by the compositor.
         for edge in (GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
             GtkLayerShell.set_anchor(self.win, edge, True)
         GtkLayerShell.auto_exclusive_zone_enable(self.win)   # windows shrink above it
@@ -179,7 +196,7 @@ class OnScreenKeyboard:
                 if spec[2] in SPECIAL:
                     ctx.add_class("special")
                 if spec[2] == "KEY_BACKSPACE":
-                    ctx.add_class("wide")       # ⌫ is a wide glyph: smaller on the panel to fit 640 px
+                    label.get_style_context().add_class("wide")
                 b.connect("clicked", self._on_click, spec)
                 grid.attach(b, col, r, spec[3], 1)
                 line.append((b, spec, col))
@@ -189,6 +206,11 @@ class OnScreenKeyboard:
         self.win.add(grid)
         grid.show_all()
         self._highlight()
+
+    def _on_size_allocate(self, window, allocation):
+        ctx = window.get_style_context()
+        compact = allocation.width < WIDE_PANEL_MIN_WIDTH
+        (ctx.add_class if compact else ctx.remove_class)("compact")
 
     def _apply_theme(self):
         pal = _palette()
@@ -213,10 +235,11 @@ class OnScreenKeyboard:
         self.panel = _display_status() == "monitor docked"
         if self.panel:
             subprocess.run(["rg35xxh-display", "osk", "on"], check=False, timeout=5)
+        output = internal_output()
         tries = [0]
 
         def place():
-            mon = _internal_monitor()
+            mon = _internal_monitor(output)
             if mon is None and self.panel and tries[0] < 30:   # panel output still coming up
                 tries[0] += 1
                 return True
@@ -226,7 +249,8 @@ class OnScreenKeyboard:
             self.win.hide()   # layer-shell properties apply on (re)map
             ctx = self.win.get_style_context()
             (ctx.add_class if self.panel else ctx.remove_class)("panel")
-            GtkLayerShell.set_monitor(self.win, mon)
+            if mon is not None:  # Otherwise the compositor can place the surface.
+                GtkLayerShell.set_monitor(self.win, mon)
             GtkLayerShell.set_layer(self.win, GtkLayerShell.Layer.OVERLAY)
             GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.TOP, self.panel)
             if self.panel:
@@ -371,13 +395,21 @@ class OnScreenKeyboard:
                 (ctx.add_class if spec[2] in self.latched else ctx.remove_class)("latched")
 
 
-def _internal_monitor():
+def _internal_monitor(output):
     disp = Gdk.Display.get_default()
+    if disp is None:
+        return None
+    screen = disp.get_default_screen()
+    unnamed = []
     for i in range(disp.get_n_monitors()):
-        m = disp.get_monitor(i)
-        if 0 < m.get_width_mm() < INTERNAL_MAX_MM:
-            return m
-    return None
+        mon = disp.get_monitor(i)
+        connector = screen.get_monitor_plug_name(i)  # Gdk.Monitor only exposes the model in GTK 3.
+        if connector == output:
+            return mon
+        if not connector:
+            unnamed.append(mon)
+    by_model = next((mon for mon in unnamed if mon.get_model() == output), None)
+    return by_model or next((mon for mon in unnamed if 0 < mon.get_width_mm() < INTERNAL_MAX_MM), None)
 
 
 def _display_status():
