@@ -12,6 +12,8 @@ import sys
 
 from PIL import Image
 
+from wallpapers import save_variants
+
 # ---- the 16 colours ---------------------------------------------------------------------------------
 PAL = {
     "K": (0, 0, 0), "W": (255, 255, 255), "S": (192, 192, 192), "G": (128, 128, 128),
@@ -936,6 +938,15 @@ def wallpaper_tile():
     return im.resize((32, 32), Image.NEAREST)
 
 
+def wallpaper(w, h):
+    tile = wallpaper_tile()
+    im = Image.new("RGB", (w, h))
+    for y in range(0, h, tile.height):
+        for x in range(0, w, tile.width):
+            im.paste(tile, (x, y))
+    return im
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     data = dict(THEME)
@@ -950,6 +961,7 @@ def main(out):
 
     os.makedirs(os.path.join(out, "images"), exist_ok=True)
     wallpaper_tile().save(os.path.join(out, "images", "wallpaper.png"))
+    save_variants(out, wallpaper)
     save(panel_apps(), "icons/taskbar/apps.png")
     save(panel_power(), "icons/taskbar/power.png")
     for m in ("desktop", "gamepad", "bt", "wired"):

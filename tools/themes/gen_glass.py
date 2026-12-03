@@ -17,6 +17,8 @@ import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from wallpapers import save_variants
+
 SS = 8          # supersampling
 
 INK = (28, 34, 51)              # line icons on the light glass
@@ -762,6 +764,7 @@ def main(out):
     for shape in S.CURSOR_SHAPES:
         save(pointer(shape), out, f"cursors/{shape}.png")
     save(wallpaper(), out, "images/wallpaper.png")
+    save_variants(out, wallpaper)
     for part, css in CSS.items():
         p = os.path.join(out, "css", f"{part}.css")
         os.makedirs(os.path.dirname(p), exist_ok=True)

@@ -11,6 +11,7 @@ import os
 import shutil
 
 from . import schema as S
+from .theme import wallpaper_files
 
 MAPPED = ("handtop-dark", "handtop-light")
 IDS = MAPPED + ("handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal",
@@ -75,20 +76,14 @@ def assemble(repo, dest):
         if os.path.exists(out):
             shutil.rmtree(out)
         src = os.path.join(repo, "src", "theme", "themes", tid)
-        if tid not in MAPPED:
-            allowed = set(S.allowed_files())
-            for root, _dirs, files in os.walk(src):
-                for n in files:
-                    rel = os.path.relpath(os.path.join(root, n), src).replace(os.sep, "/")
-                    if rel in allowed:
-                        os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
-                        shutil.copyfile(os.path.join(root, n), os.path.join(out, rel))
-            continue
-        os.makedirs(out)
-        shutil.copyfile(os.path.join(repo, "src", "theme", "themes", tid, S.THEME_FILE),
-                        os.path.join(out, S.THEME_FILE))
-        for slot, src in sources(repo, tid.endswith("light")).items():
-            rel = slot if slot == S.WALLPAPER_FILE else S.slot_file(slot)
-            os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
-            shutil.copyfile(src, os.path.join(out, rel))
+        for rel in S.allowed_files(wallpaper_files(src)):
+            f = os.path.join(src, rel)
+            if os.path.isfile(f):
+                os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
+                shutil.copyfile(f, os.path.join(out, rel))
+        if tid in MAPPED:
+            for slot, f in sources(repo, tid.endswith("light")).items():
+                rel = slot if slot == S.WALLPAPER_FILE else S.slot_file(slot)
+                os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
+                shutil.copyfile(f, os.path.join(out, rel))
     return [os.path.join(dest, t) for t in IDS]

@@ -174,6 +174,14 @@ def test_r04_missing_output_is_rendered_again(cli):
     assert os.path.exists(css)
 
 
+def test_stamp_follows_display_size(cli, monkeypatch):
+    path = cli.audit_themes["audit-a"]
+    monkeypatch.setattr(render, "screen_size", lambda: (640, 480))
+    before = cli._stamp(path)
+    monkeypatch.setattr(render, "screen_size", lambda: (720, 720))
+    assert cli._stamp(path) != before
+
+
 def test_r04_stamp_follows_removed_files(cli):
     path = cli.audit_themes["audit-a"]
     f = os.path.join(path, "icons", "taskbar", "battery-3.png")

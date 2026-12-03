@@ -1,4 +1,4 @@
-# Generators for the Retro, Glass, Pocket and Signal themes
+# Generators for the built-in themes
 
 Built-in themes (in the image since v0.4.0). Each lives as a complete theme folder in
 `src/theme/themes/handtop-<id>/`, which `build/07d-theme.sh` copies into the image as it is.
@@ -9,3 +9,9 @@ Built-in themes (in the image since v0.4.0). Each lives as a complete theme fold
 - `gen_signal.py [folder]` writes the Signal theme (`src/theme/themes/handtop-signal/`): geometric icons in black with one red element (anti-aliased with gen_glass.py's `V` / `VSharp`; pixel-exact `grid()` for the images External Controller enlarges), an abstract poster wallpaper (rings and one red disc), colours and CSS. `fonts/` (Space Grotesk, Space Mono, `LICENSE.txt`) is kept as it is.
 
 What a theme may contain: `GUIDE.md` inside any exported theme, or `docs/apps/theme.md`.
+
+Each generator draws additional wallpapers at the dimensions in `ports/profiles/models/`.
+The generators also include 720×480 for wide displays. They use `images/wallpaper-<width>x<height>.png`
+for those sizes. The existing wallpaper image, tile or solid colour serves the 640×480 desktop.
+Run `python3 tools/themes/gen_solid_wallpapers.py` for Debian and High contrast. The
+[logo and Grayscale generators](../icons/README.md) draw the other three themes' wallpapers.

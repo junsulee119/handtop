@@ -133,6 +133,7 @@ def preview_theme(src, bases, accent=None, background=None, icons=None, pointer=
             t.palette.update(BACKGROUNDS[background])
             t.wallpaper = {"color": C.mix(background, BACKGROUNDS[background]["surface"], 0.35),
                            "image": None, "mode": src.wallpaper["mode"]}
+            t.wallpaper_variants = {}
         if accent is not None:
             t.palette["accent"] = accent
         t.palette["accent_fg"] = accent_fg(t.palette["accent"], t.palette["bg"])
