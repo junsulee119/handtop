@@ -13,7 +13,7 @@ This file is the working plan for running Handtop on handhelds other than the An
 5. **Targets** (Jason, 2026-11-18): first the RG40XX V, RG CubeXX and RG35XX SP; then every other H700 model ROCKNIX supports, most of them profile-only after those three ([evidence/README.md](evidence/README.md#targets-decided-2026-11-18-jason)).
 6. **"Test required" images.** New models are released once their image builds and passes the build checks, before anyone has run it on that hardware. Community testing moves each model on (see "Status and test reports").
 7. **Every component follows the real screen size**: no 640×480 area centred on a bigger screen. Checked first on a virtual test platform made from the model's profile, then on hardware.
-8. **On-device reporter app** (problem reports and feature suggestions to GitHub Issues, through ChatGPT Sites) ships before the first "Test required" release.
+8. **On-device reporter app** (problem reports and feature suggestions to GitHub Issues, through a small relay on Cloudflare Workers whose source is in this repository; changed from ChatGPT Sites by Jason, 2026-12-03) ships before the first "Test required" release.
 9. **Updates without reflashing come before P2** (Jason, 2026-11-18), so the first "Test required" testers get fixes as updates instead of reflashing. See "Order with the update system".
 10. **A card moved to a different model is not supported** (it carries the wrong device tree). Later: a Handtop transfer app that moves a user's data from one device to another.
 11. **Everything about this work is in `ports/`, in English.** An earlier Korean draft of this plan is kept locally and ignored by git.
@@ -107,7 +107,7 @@ Decided 2026-11-18 (Jason): **P1 → "Updates without reflashing" → P2 onward.
 | P1 | Choose targets (done 2026-11-18: [evidence/README.md](evidence/README.md)) | One evidence page per candidate in `ports/evidence/`: screen, controls, radios, RAM and panel variants, how its device tree differs from the H's, sources, open questions; plus community-use findings. Jason picks 2–3 | None |
 | P2 | Profiles and build (after the update system; [P2-spec.md](P2-spec.md)) | Profile format and validation, the H700 platform profile, the profiles package and the virtual `handtop-platform`, the RG35XX H profile, profiles for the chosen models, the build loop for one image per model and variant (one root filesystem per platform), the regression check passes for the H | None |
 | P3 | Code reads the profile ([P3-spec.md](P3-spec.md)) | Input devices and mapping, outputs, LEDs and variant checks come from the profile (PE6 only on the H); every component follows the real screen size; the virtual test platform passes for every target in all nine themes; full on-device regression test on an RG35XX H (DDR4 and DDR3 where it matters) | RG35XX H |
-| P4 | Reporter app | Report / suggest choice, auto-filled diagnostics, hiding log lines before sending, preview, offline queue with the same report ID on retry, labels and duplicate handling on the Sites side | RG35XX H |
+| P4 | Reporter app | Report / suggest choice, auto-filled diagnostics, hiding log lines before sending, preview, offline queue with the same report ID on retry, labels and duplicate handling in the relay ([P4-spec.md](P4-spec.md)) | RG35XX H |
 | P5 | First "Test required" release | Images for the chosen models as a pre-release, `ports/README.md` status table, a short test checklist for testers | Community |
 | P6 | Feedback and more models | Status updated from reports, profiles fixed from new data, more H700 models; then decide whether to start on RK3566 | Community |
 
@@ -167,7 +167,7 @@ Sources: [ROCKNIX 20261001 release](https://github.com/ROCKNIX/distribution/rele
 - Suggestion: one line for the idea, optional details; model and build added.
 - The final screen shows exactly what will be posted, with: "Thank you for taking the time to help Handtop. When you submit, everything below is posted as a public GitHub issue that anyone can read." and a **Submit as public issue** button.
 - Online: shows the issue number and link. Offline: saved on the device and sent with the same report ID when online. Problems before the desktop starts: instructions on the boot partition.
-- Sites side: size and rate limits, `bug` / `enhancement` labels, device and area labels from the report, `needs-triage` when unsure, the same report ID always gives the same issue, the GitHub credential kept as a Sites secret with the repository fixed in its config.
+- Relay side (Cloudflare Worker, `relay/`): size and rate limits, `bug` / `enhancement` labels, device and area labels from the report, `needs-triage` when unsure, the same report ID always gives the same issue, the GitHub credential kept as a Worker secret with the repository fixed in its config.
 
 ## Safety
 
