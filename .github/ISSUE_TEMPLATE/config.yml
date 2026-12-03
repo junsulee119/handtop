@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Private security report
+    url: https://github.com/junsulee119/handtop/security/advisories/new
+    about: Send a private vulnerability report as described in SECURITY.md.

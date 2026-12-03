@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "report_id": "0b7cafe0-7253-45eb-97d6-191fb1756e42",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "suggestion",
+  "area": "other",
+  "title": "Add another setting",
+  "text": "",
+  "device": {
+    "model": null,
+    "ram": null,
+    "variant": null,
+    "platform": null,
+    "handtop": null,
+    "image": null
+  },
+  "failed_units": [],
+  "events": []
+}

@@ -1,0 +1,59 @@
+name: Problem report
+description: Report something that went wrong on Handtop.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This issue is public. Remove personal and network details from any text you paste.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Display
+        - Controls
+        - Sound
+        - Wi-Fi
+        - Bluetooth
+        - Video
+        - Sleep
+        - Update
+        - Apps
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model
+      options:
+        - RG35XX H (rg35xx-h)
+        - RG35XX SP (rg35xx-sp)
+        - RG40XX V (rg40xx-v)
+        - RG CubeXX (rgcubexx)
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: ram
+    attributes:
+      label: RAM type
+      options:
+        - DDR3
+        - DDR4
+        - Unknown
+    validations:
+      required: true
+  - type: input
+    id: handtop
+    attributes:
+      label: Handtop version
+      description: Use the version shown on your device, if known.
+      placeholder: "0.6.0"
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include what you expected and the steps that led to the problem.
+    validations:
+      required: true
