@@ -1,12 +1,15 @@
 #!/bin/bash
-# Boot the built image's root filesystem in QEMU (arm64 "virt" machine, 640x480 virtio GPU)
+# Boot the built image's root filesystem in QEMU (arm64 "virt" machine, profile-sized virtio GPU)
 # to test the whole boot: systemd, first-boot services (resize, SSH keys, Wi-Fi import,
 # boot logs on the FAT partition), auto-login and the labwc desktop.
 # The ROCKNIX kernel has no virtio support, so a Debian kernel (+ its modules, added to a
 # test copy of the root filesystem only) is used. Hardware-specific parts are not tested here.
 set -euo pipefail
 source "$(dirname "$(realpath "$0")")/../build/config.sh"
+source "$TOP/tools/virtual-test.sh"
+focused_test_model "$@"
 assert_rootfs
+lock_work
 WAIT="${WAIT:-330}"                       # seconds to run before screenshots/shutdown
 Q="$WORK/qemu"; X="$Q/x"
 MD="$X/usr/lib/modules"; [ -d "$MD" ] || MD="$X/lib/modules"
@@ -14,13 +17,15 @@ KV="$(ls "$MD")"
 depmod -b "$(dirname "$(dirname "$MD")")" "$KV"   # modules.dep for resolving initramfs modules
 IMG="$(ls -t "$WORK"/out/*.img | head -1)"
 T="$Q/run"; [ -e "$T" ] && safe_rm -r "$T"; mkdir -p "$T"
-echo "image: $IMG  kernel: $KV"
+echo "image: $IMG  kernel: $KV  model: $TEST_MODEL"
 
 # --- test root filesystem = rootfs + Debian kernel modules
 TR="$Q/rootfs-test"; [ -e "$TR" ] && safe_rm -r "$TR"
 assert_no_mounts "$ROOTFS" "$TR"
 cp -a --one-file-system "$ROOTFS" "$TR"
-mkdir -p "$TR/usr/lib/modules"; cp -a "$MD/$KV" "$TR/usr/lib/modules/"
+mkdir -p "$TR/usr/lib/modules" "$TR/etc/handtop"
+cp -a "$MD/$KV" "$TR/usr/lib/modules/"
+printf 'model=%s\nram=%s\n' "$TEST_MODEL" "$TEST_RAM" > "$TR/etc/handtop/model"
 depmod -b "$TR" "$KV"
 ROOT_START_MIB=$(( BOOT_START_MIB + BOOT_SIZE_MIB ))
 ROOT_SIZE_MIB=$(( $(sfdisk -d "$IMG" | awk -F'size=' '/img2/ {split($2,a,","); print a[1]}') / 2048 ))
@@ -62,7 +67,7 @@ qemu-system-aarch64 -M virt -cpu cortex-a53 -smp 4 -m 1024 \
   -kernel "$X/boot/vmlinuz-$KV" -initrd "$T/initrd.gz" \
   -append "console=ttyAMA0 loglevel=4" \
   -drive file="$T/test.img",format=raw,if=virtio \
-  -device virtio-gpu-pci,xres=640,yres=480 \
+  -device virtio-gpu-pci,xres="$TEST_WIDTH",yres="$TEST_HEIGHT" \
   -netdev user,id=n0 -device virtio-net-pci,netdev=n0,romfile= \
   -display none -serial file:"$T/serial.log" \
   -monitor unix:"$T/mon.sock",server,nowait &
@@ -78,6 +83,7 @@ mon "screendump $T/screen.ppm" || true
 mon "quit" || true   # (Power key is ignored by logind by design, so no ACPI shutdown)
 for _ in $(seq 1 30); do kill -0 $QPID 2>/dev/null || break; sleep 1; done
 kill $QPID 2>/dev/null || true
+mkdir -p "$WORK/screens"
 python3 - "$T/screen.ppm" "$WORK/screens/7-qemu-desktop.png" <<'P' || true
 import sys, zlib, struct
 d = open(sys.argv[1], 'rb').read()

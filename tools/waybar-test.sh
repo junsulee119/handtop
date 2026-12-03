@@ -1,23 +1,21 @@
 #!/bin/bash
-# Focused test: run only waybar in headless labwc (640x480) for 90 s; log + screenshot to work/screens/.
+# Focused Waybar test at the selected model's resolution; log and screenshot in work/screens/.
 set -euo pipefail
 source "$(dirname "$(realpath "$0")")/../build/config.sh"
-source "$(dirname "$(realpath "$0")")/../build/lib/chroot.sh"
-trap chroot_umount EXIT
-chroot_mount
-UID_T=$(chroot "$ROOTFS" id -u "$USER_NAME")
-mkdir -p "$ROOTFS/run/user/$UID_T" && chroot "$ROOTFS" chown "$USER_NAME:" "/run/user/$UID_T" && chmod 700 "$ROOTFS/run/user/$UID_T"
-T="$ROOTFS/tmp/wbtest"; [ -e "$T" ] && safe_rm -r "$T"; mkdir -p "$T"; chmod 777 "$T"
-cat > "$T/run.sh" <<'S'
-wlr-randr --output HEADLESS-1 --custom-mode 640x480
-waybar -l debug > /tmp/wbtest/waybar.log 2>&1 &
-sleep 90; grim /tmp/wbtest/bar.png; pgrep -a waybar > /tmp/wbtest/ps.txt || true; labwc --exit
+source "$TOP/tools/virtual-test.sh"
+focused_test_model "$@"
+prepare_headless
+cat > "$HEADLESS_STAGE/run" <<'S'
+#!/bin/bash
+set -euo pipefail
+out="$HANDTOP_TEST_OUT"
+waybar -l debug > "$out/waybar.log" 2>&1 &
+sleep 90
+grim -o "$HANDTOP_INTERNAL_OUTPUT" "$out/5-bar.png"
+pgrep -a waybar > "$out/ps.txt"
 S
-chmod +x "$T/run.sh"
-timeout 200 chroot "$ROOTFS" runuser -u "$USER_NAME" -- env HOME="/home/$USER_NAME" XDG_RUNTIME_DIR="/run/user/$UID_T" \
-  WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session labwc -C /tmp/wbtest -s /tmp/wbtest/run.sh > "$WORK/waybar-test-labwc.log" 2>&1 || true
-mkdir -p "$WORK/screens"; cp "$T/bar.png" "$WORK/screens/5-bar.png" 2>/dev/null || true
-cp "$T/waybar.log" "$T/ps.txt" "$WORK/screens/" 2>/dev/null || true
-safe_rm -r "$T"
-echo "waybar processes:"; cat "$WORK/screens/ps.txt" 2>/dev/null || true
+chmod 755 "$HEADLESS_STAGE/run"
+run_headless focused "" 200 "$WORK/waybar-test-labwc.log"
+mkdir -p "$WORK/screens"
+cp "$HEADLESS_OUT/5-bar.png" "$HEADLESS_OUT/waybar.log" "$HEADLESS_OUT/ps.txt" "$WORK/screens/"
+echo "waybar processes:"; cat "$WORK/screens/ps.txt"

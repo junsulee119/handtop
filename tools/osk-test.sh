@@ -1,19 +1,15 @@
 #!/bin/bash
-# Visual test of the on-screen keyboard in headless labwc (640x480), without the input daemon.
-# (The daemon itself is NOT run here: inside the chroot it would see and grab the build
-#  server's own input devices.)
+# Visual test of the stand-alone keyboard window at the selected model's resolution.
 set -euo pipefail
 source "$(dirname "$(realpath "$0")")/../build/config.sh"
-source "$(dirname "$(realpath "$0")")/../build/lib/chroot.sh"
-trap chroot_umount EXIT
-chroot_mount
-UID_T=$(chroot "$ROOTFS" id -u "$USER_NAME")
-mkdir -p "$ROOTFS/run/user/$UID_T" && chroot "$ROOTFS" chown "$USER_NAME:" "/run/user/$UID_T" && chmod 700 "$ROOTFS/run/user/$UID_T"
-T="$ROOTFS/tmp/osktest"; [ -e "$T" ] && safe_rm -r "$T"; mkdir -p "$T"; chmod 777 "$T"
-cat > "$T/osk.py" <<'PY'
+source "$TOP/tools/virtual-test.sh"
+focused_test_model "$@"
+prepare_headless
+cat > "$HEADLESS_STAGE/osk.py" <<'PY'
+import os
 import sys
 sys.path.insert(0, "/usr/local/lib/rg35xxh-inputd")
-from gi.repository import GLib, Gtk
+from gi.repository import GLib
 from rg35xxh_inputd.osk import OnScreenKeyboard
 typed = []
 k = OnScreenKeyboard(lambda mods, key: typed.append("+".join(mods + [key])))
@@ -27,22 +23,23 @@ def step():
     if steps:
         steps.pop(0)()
         return True
-    open("/tmp/osktest/typed.txt", "w").write("\n".join(typed) + "\n")
+    with open(os.path.join(os.environ["HANDTOP_TEST_OUT"], "typed.txt"), "w") as out:
+        out.write("\n".join(typed) + "\n")
     return False
 GLib.timeout_add(1500, step)
-Gtk.main()
+GLib.MainLoop().run()
 PY
-cat > "$T/run.sh" <<'S'
-wlr-randr --output HEADLESS-1 --custom-mode 640x480
+cat > "$HEADLESS_STAGE/run" <<'S'
+#!/bin/bash
+set -euo pipefail
+out="$HANDTOP_TEST_OUT"
 foot &
-python3 /tmp/osktest/osk.py > /tmp/osktest/osk.log 2>&1 &
-sleep 45; grim /tmp/osktest/osk.png; labwc --exit
+python3 /tmp/handtop-test/osk.py > "$out/osk.log" 2>&1 &
+sleep 45; grim -o "$HANDTOP_INTERNAL_OUTPUT" "$out/6-osk.png"
 S
-chmod +x "$T/run.sh"
-timeout 150 chroot "$ROOTFS" runuser -u "$USER_NAME" -- env HOME="/home/$USER_NAME" XDG_RUNTIME_DIR="/run/user/$UID_T" \
-  WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session labwc -C /tmp/osktest -s /tmp/osktest/run.sh > "$WORK/osk-test-labwc.log" 2>&1 || true
-mkdir -p "$WORK/screens"; cp "$T/osk.png" "$WORK/screens/6-osk.png" 2>/dev/null || true
-echo "--- typed:"; cat "$T/typed.txt" 2>/dev/null || true
-echo "--- log:"; cat "$T/osk.log" 2>/dev/null | tail -5 || true
-safe_rm -r "$T"
+chmod 755 "$HEADLESS_STAGE/run"
+run_headless focused "" 150 "$WORK/osk-test-labwc.log"
+mkdir -p "$WORK/screens"
+cp "$HEADLESS_OUT/6-osk.png" "$WORK/screens/"
+echo "--- typed:"; cat "$HEADLESS_OUT/typed.txt"
+echo "--- log:"; tail -n 5 "$HEADLESS_OUT/osk.log"
