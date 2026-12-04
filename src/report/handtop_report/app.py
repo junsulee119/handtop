@@ -129,14 +129,26 @@ def icon(name, size):
     return image
 
 
-def card_button(icon_name, title, subtitle, action):
-    """A large card with an icon, a bold title and one dim line; the whole card is the button."""
-    content = Gtk.Box(spacing=12)
-    content.pack_start(icon(icon_name, 32), False, False, 0)
-    text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-    text.add(label(title, heading=True))
-    text.add(styled(label(subtitle), "rp-dim"))
-    content.pack_start(text, True, True, 0)
+ICONS = Path(__file__).resolve().parent / "icons"
+
+
+def card_image(name, fallback):
+    """One of the start screen's pixel-art drawings (tools/icons/gen_reporter_icon.py), 108 px."""
+    path = ICONS / f"{name}.png"
+    if path.is_file():
+        return Gtk.Image.new_from_file(str(path))
+    return icon(fallback, 96)
+
+
+def card_button(image, title, action):
+    """A tall card, its drawing above a bold title; the whole card is the button."""
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    content.set_valign(Gtk.Align.CENTER)
+    content.pack_start(image, False, False, 0)
+    caption = styled(label(title), "rp-heading")
+    caption.set_xalign(0.5)
+    caption.set_justify(Gtk.Justification.CENTER)
+    content.pack_start(caption, False, False, 0)
     widget = styled(Gtk.Button(), "rp-card")
     widget.add(content)
     widget.connect("clicked", lambda *_: action())
@@ -285,27 +297,20 @@ class App:
         self.draft = None
         self.event_lines = ()
         page = self._show("home", "Reporter", self.window.destroy)
-        header = Gtk.Box(spacing=12)
-        header.pack_start(icon("handtop-report", 48), False, False, 0)
-        intro = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        intro.add(styled(label("Help improve Handtop"), "rp-heading"))
-        intro.add(styled(label("Reports become public GitHub issues that the developers and other "
-                               "users can read."), "rp-dim"))
-        header.pack_start(intro, True, True, 0)
-        page.put(header)
-        page.put(card_button("dialog-warning-symbolic", "Report a problem",
-                             "Something broke or doesn't work right. Recent logs are added for you.",
-                             lambda: self.details("problem")))
-        page.put(card_button("starred-symbolic", "Suggest a feature",
-                             "An idea for Handtop: a feature, an app, a better way to do something.",
-                             lambda: self.details("suggestion")))
+        page.put(styled(label("Thank you for helping make Handtop better. Reports become public GitHub issues."),
+                        "rp-dim"))
+        cards = Gtk.Box(spacing=12, homogeneous=True)
+        cards.pack_start(card_button(card_image("problem", "dialog-warning-symbolic"), "Report a problem",
+                                     lambda: self.details("problem")), True, True, 0)
+        cards.pack_start(card_button(card_image("idea", "starred-symbolic"), "Suggest a feature",
+                                     lambda: self.details("suggestion")), True, True, 0)
+        # The two cards take the room the page has (taller on square screens).
+        page.content.pack_start(cards, True, True, 0)
         status = Gtk.Box(spacing=8)
         self.status_label = styled(label("Reading saved reports…"), "rp-dim")
         status.pack_start(self.status_label, True, True, 0)
         status.pack_end(button("Sent reports", self.history), False, False, 0)
         page.put(status)
-        page.put(styled(label("Nothing is sent until you have seen the final preview and chosen Submit."),
-                        "rp-dim"))
         page.show_all()
         self._refresh_status(page)
 
