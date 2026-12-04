@@ -4,8 +4,9 @@ Open **Reporter** from the app drawer. Use the D-pad to move the pointer and A t
 **Back** or B returns to the previous screen. The arrow buttons at the bottom of a long
 page scroll it.
 
-The start screen has two cards, **Report a problem** and **Suggest a feature**, a line
-saying how many reports were sent or are waiting, and **Sent reports**.
+The start screen has two cards side by side: **Report a problem** (a red warning
+triangle) and **Suggest a feature** (a light bulb). Under them, a line says how many
+reports were sent or are waiting, next to **Sent reports**.
 
 ## Details
 
