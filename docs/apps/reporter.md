@@ -4,26 +4,40 @@ Open **Reporter** from the app drawer. Use the D-pad to move the pointer and A t
 **Back** or B returns to the previous screen. The arrow buttons at the bottom of a long
 page scroll it.
 
-Choose **Report a problem** or **Suggest a feature**, then choose the area. The reporter
-collects the device details in the background. A problem starts with a suggested title.
-Select **Edit title** or **Edit details** to open the keyboard. **Done** keeps the edit.
-A suggestion needs a title. Details are optional for both kinds.
+The start screen has two cards, **Report a problem** and **Suggest a feature**, a line
+saying how many reports were sent or are waiting, and **Sent reports**.
 
-For a problem, select an event to replace its text with `[REDACTED]`. Select it again to
-restore the text the collector showed you. **Redact all** and **Restore all** apply to the
-whole list. The draft stays in the window until you go back to the start or close it.
+## Details
 
-**Continue** shows the public preview: the exact title and text of the GitHub issue,
-including the report ID at the bottom, under the notice that everything shown is posted
-as a public issue anyone can read. Nothing is saved or sent before you select **Submit as
-public issue**. Typed text elsewhere, the clipboard, file names, network names and
-addresses are never collected; the collector removes them from event lines before you
-see them.
+Type the **title** and the optional **description** straight into their fields; press X
+for the system keyboard. If that keyboard isn't working, the small keyboard button next
+to a field opens Handtop's own on-screen keys for it. A problem starts with a suggested
+title. A **tag** (Display, Controls, Sound, Wi-Fi, …) is optional: it is your guess at
+the area and only helps sort the issue. A report without one is marked for triage.
 
-The recent events come from this boot: kernel warnings, warnings from system services
-and the sound services (PipeWire, WirePlumber), Handtop's own services, and the desktop
-session's logs. The desktop user reads the system journal as a member of `systemd-journal`
-(set by the image; an update adds it on older cards, from the next log-in).
+For a problem, the reporter collects the device details and recent logs in the
+background while you type.
+
+## Recent events (problems)
+
+The logs come from **this boot and the previous one**, so a problem that froze the
+handheld and needed a restart still shows what happened before it. They are grouped by
+boot; each line has its time (UTC), the service that logged it, and its text, coloured
+red for errors and amber for warnings. A line from the same service as the line above is
+indented under it. Failed services, if any, are shown at the top.
+
+A report holds up to 200 lines (and 32 KB). When more were found, errors are kept first,
+then warnings, then the rest, and this boot before the previous one; the page says how
+many lines fit out of how many were found. A message repeated within a boot is shown
+once, with how often it came.
+
+Untick a line to leave it out; it is sent as `[REDACTED]`. **Leave all out** and
+**Include all** apply to the whole list.
+
+The sources are kernel warnings, warnings from system services and the sound services
+(PipeWire, WirePlumber), Handtop's own services, and the desktop session's logs. The
+desktop user reads the system journal as a member of `systemd-journal` (set by the
+image; an update adds it on older cards, from the next log-in).
 
 Every line is cleaned before you see it. Addresses (IP, MAC, Bluetooth), disk serial
 numbers and IDs, paths, links, e-mail addresses, the device's host name and your user
@@ -32,28 +46,36 @@ that the kernel prints (USB product and maker strings, input and controller name
 quoted free text. Kernel warning dumps keep only their `WARNING:` line. Lines from the
 network and Bluetooth services, the controller modes and the session logs are kept only
 when they are one of the messages the reporter knows, because those logs name networks
-and devices in free text. A message repeated during the boot is shown once, with how
-often it came.
+and devices in free text. Typed text elsewhere, the clipboard and file names are never
+collected.
+
+## Preview and Submit
+
+**Continue** shows the public preview under the notice that everything shown is posted
+as a public issue anyone can read: the issue laid out roughly as GitHub shows it, with
+the recent events folded. **Show the exact text** switches to the exact title and text
+that will be posted, report ID included. Nothing is saved or sent before you select
+**Submit as public issue**.
 
 After Submit the report is saved first, then sent:
 
 - **Posted as issue #N** with its link and **Open in Chromium**.
-- **Saved. It will be sent when you're online.** The report stays in the queue and goes
-  out with the same report ID, from the app or the background timer
-  ([report queue](../services/report-queue.md)), so a retry never makes a second issue.
-- If the report can't be posted this way (the relay refuses it for good), the app goes
-  straight to posting it by hand, below.
+- **Saved. It will be sent when you're online.** The report goes out by itself, with the
+  same report ID, so a retry never makes a second issue: as soon as the handheld is
+  online again, and otherwise every 5 minutes while it waits
+  ([report queue](../services/report-queue.md)). A notice appears when it is posted; for
+  several at once it gives the count.
+- If the relay refuses the report for good, the app goes straight to posting it by hand.
 
-## Reports already in the queue
+## Sent reports
 
-**Sent reports** shows waiting reports, sent issues and reports that need to be posted by
-hand. Opening Reporter retries saved reports whose retry time has arrived. Select a sent
-issue to open it in Chromium.
+**Sent reports** lists reports waiting to be sent (with **Send now**), reports that need
+posting by hand, and sent issues; select a sent issue to open it in Chromium.
 
-Select a report that needs manual posting to copy its full text and see the saved file's
-location. **Open in Chromium** and the QR code open GitHub's issue form with the title
-and device details filled in. Sign in to GitHub, paste the full text, and review the
-issue before posting it. If the clipboard or QR code is unavailable, use the URL and
+Select a report that needs posting by hand to copy its full text and see the saved
+file's location. **Open in Chromium** and the QR code open GitHub's issue form with the
+title and device details filled in. Sign in to GitHub, paste the full text, and review
+the issue before posting it. If the clipboard or QR code is unavailable, use the URL and
 the saved file shown there.
 
 For problems before the desktop opens, see `REPORTING.txt` on the SD card's boot

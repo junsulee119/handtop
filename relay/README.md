@@ -5,7 +5,8 @@ GitHub repository. The device can retry the same report ID after losing a connec
 
 ## HTTP API
 
-Send UTF-8 JSON with `Content-Type: application/json`. This is a format 1 report.
+Send UTF-8 JSON with `Content-Type: application/json`. This is a format 1 report; the
+handheld sends format 2, described after the list.
 
 ~~~json
 {
@@ -38,6 +39,12 @@ Send UTF-8 JSON with `Content-Type: application/json`. This is a format 1 report
 - A problem supplies both diagnostic arrays. Send at most 200 events, each with
   `source` (`journal`, `kernel`, `handtop`, or `session`) and a `line` of at most
   300 characters. A suggestion omits the two diagnostic arrays or sends them empty.
+- **Format 2** (what the Reporter sends since 2026-12-04): `"format": 2`, `area` may be
+  `null` (no tag), and each event also has `boot` (`0` this boot, `-1` the previous one),
+  `time` (`HH:MM:SS` UTC or `null`), `level` (`error`, `warning` or `info`) and `group`
+  (the service or program, or `null`). The issue's events are grouped by boot, with a
+  level mark and follow-up lines from the same group indented; the exact rules are in
+  `ports/P4-spec.md` and the `v2-*` vectors in `src/report/tests/vectors/`.
 
 | HTTP status | Response |
 | --- | --- |

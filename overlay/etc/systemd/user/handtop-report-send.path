@@ -1,0 +1,12 @@
+[Unit]
+Description=Start retrying Handtop reports while one waits to be sent
+ConditionUser=!root
+
+[Path]
+# Starts the retry timer when a report is queued (and at log-in if one still waits); the sender stops
+# the timer once the queue is empty, so nothing runs on a schedule while there is nothing to send.
+DirectoryNotEmpty=%h/.local/state/handtop-report/queue
+Unit=handtop-report-send.timer
+
+[Install]
+WantedBy=default.target

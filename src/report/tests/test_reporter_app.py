@@ -17,15 +17,21 @@ from gi.repository import Gdk, GLib, Gtk
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-def draft(kind, area):
-    return {
-        "format": 1, "kind": kind, "area": area, "title": "Display problem" if kind == "problem" else "",
+def draft(kind, area=None, stats=None):
+    def event(source, line, level, group):
+        return {"source": source, "line": line, "boot": 0, "time": "10:00:00", "level": level, "group": group}
+
+    events = [event("journal", "Display started", "warning", "systemd"),
+              event("handtop", "Output changed", "info", "rg35xxh-display")] if kind == "problem" else []
+    if stats is not None and kind == "problem":
+        stats.update(available=5, included=2)
+    report = {
+        "format": 2, "kind": kind, "area": area, "title": "Problem on rg35xx-h" if kind == "problem" else "",
         "text": "", "device": dict.fromkeys(("model", "ram", "variant", "platform", "handtop", "image")),
-        "failed_units": [], "events": [
-            {"source": "journal", "line": "Display started"},
-            {"source": "handtop", "line": "Output changed"},
-        ] if kind == "problem" else [],
     }
+    if kind == "problem":
+        report.update(failed_units=[], events=events)
+    return report
 
 
 def children(widget, widget_type):
@@ -66,7 +72,7 @@ class ReporterTest(unittest.TestCase):
     def start(self):
         self.window = self.app.App()
         self.addCleanup(self.window.window.destroy)
-        self.wait(lambda: self.sender.send_pending.called)
+        self.wait(lambda: not self.window.sending)
 
     def wait(self, check):
         context = GLib.MainContext.default()
@@ -81,9 +87,9 @@ class ReporterTest(unittest.TestCase):
 
     def click(self, text):
         for widget in children(self.window.page, Gtk.Button):
-            caption = widget.get_child()
-            value = widget.get_label() or (caption.get_text() if isinstance(caption, Gtk.Label) else "")
-            if value == text:
+            # A plain button's label, or any label inside a card button.
+            values = {widget.get_label()} | {label.get_text() for label in children(widget, Gtk.Label)}
+            if text in values and not isinstance(widget, Gtk.CheckButton):
                 widget.clicked()
                 return
         self.fail(f"Button missing: {text}")
@@ -96,59 +102,71 @@ class ReporterTest(unittest.TestCase):
 
     def problem(self):
         self.click("Report a problem")
-        self.click("Display")
-        self.wait(lambda: self.window.view == "form")
+        self.wait(lambda: self.window.collecting is None)
+        self.assertEqual(self.window.view, "details")
+        self.assertEqual(self.window.title_entry.get_text(), "Problem on rg35xx-h")
         self.click("Continue")
         self.assertEqual(self.window.view, "events")
 
+    def test_details_edit_in_place_and_tag_is_optional(self):
+        self.click("Suggest a feature")
+        self.wait(lambda: self.window.collecting is None)
+        self.click("Continue")
+        self.assertIn("Enter a title.", self.labels())
+        self.window.title_entry.set_text("Hi")
+        self.window.text_view.get_buffer().set_text("a\nb")
+        self.click("Sound")
+        self.click("Wi-Fi")
+        self.assertEqual(self.window.draft["area"], "wifi")
+        self.assertFalse(self.window.tag_buttons["sound"].get_active())
+        self.click("Wi-Fi")
+        self.assertIsNone(self.window.draft["area"])
+        self.assertEqual((self.window.draft["title"], self.window.draft["text"]), ("Hi", "a\nb"))
+        self.click("Continue")
+        self.assertEqual(self.window.view, "preview")
+        self.assertNotIn("events", self.window.draft)
+        self.queue.submit.assert_not_called()
+
+    def test_fallback_keyboard_edits_the_field(self):
+        self.click("Suggest a feature")
+        self.wait(lambda: self.window.collecting is None)
+        keyboards = [w for w in children(self.window.page, Gtk.Button)
+                     if w.get_tooltip_text() == "Type with on-screen keys"]
+        self.assertEqual(len(keyboards), 2)
+        keyboards[0].clicked()
+        self.assertEqual(self.window.view, "edit")
+        self.click("Shift")
+        self.click("H")
+        self.click("i")
+        self.click("Done")
+        self.assertEqual(self.window.view, "details")
+        self.assertEqual(self.window.title_entry.get_text(), "Hi")
+
     def test_problem_redaction_and_back_preserve_the_draft(self):
         self.problem()
+        self.assertIn("2 of 5 lines fit in a report: errors and warnings were kept first. Select a line to leave "
+                      "it out; it is sent as [REDACTED].", self.labels())
         original = copy.deepcopy(self.window.draft["events"])
-        self.click("journal: Display started")
+        rows = [w for w in children(self.window.page, Gtk.CheckButton)]
+        rows[0].set_active(False)
         self.assertEqual(self.window.draft["events"][0]["line"], "[REDACTED]")
-        self.click("[REDACTED]")
+        rows[0].set_active(True)
         self.assertEqual(self.window.draft["events"], original)
-        self.click("Redact all")
+        self.click("Leave all out")
         self.assertEqual([event["line"] for event in self.window.draft["events"]], ["[REDACTED]"] * 2)
         self.click("Continue")
         self.assertEqual(self.window.view, "preview")
         self.assertIn(self.app.NOTICE, self.labels())
-        body = next(text for text in self.labels() if text.startswith("_No description._"))
-        self.assertIn("journal: [REDACTED]\nhandtop: [REDACTED]", body)
-        self.assertIn(self.window.draft["report_id"], body)
+        exact = next(text for text in self.labels() if "_No description._" in text)
+        self.assertIn("10:00:00 W systemd: [REDACTED]", exact)
+        self.assertIn(self.window.draft["report_id"], exact)
         self.key_back()
-        self.assertEqual(self.labels().count("[REDACTED]"), 2)
-        self.click("Restore all")
+        self.assertEqual(self.window.view, "events")
+        self.assertFalse(any(w.get_active() for w in children(self.window.page, Gtk.CheckButton)))
+        self.click("Include all")
         self.assertEqual(self.window.draft["events"], original)
         self.key_back()
-        self.assertEqual(self.window.view, "form")
-        self.queue.submit.assert_not_called()
-        self.sender.send_one.assert_not_called()
-
-    def test_suggestion_title_and_on_screen_keys(self):
-        self.click("Suggest a feature")
-        self.assertEqual(len(tuple(children(self.window.page.content, Gtk.Button))), 10)
-        self.click("Other")
-        self.wait(lambda: self.window.view == "form")
-        self.click("Continue")
-        self.assertIn("Enter a title.", self.labels())
-        self.click("Edit title")
-        self.click("Shift")
-        self.click("H")
-        self.click("q")
-        self.click("Backspace")
-        self.click("i")
-        self.click("Done")
-        self.assertEqual(self.window.draft["title"], "Hi")
-        self.click("Edit details (optional)")
-        self.click("a")
-        self.click("New line")
-        self.click("b")
-        self.click("Done")
-        self.assertEqual(self.window.draft["text"], "a\nb")
-        self.click("Continue")
-        self.assertEqual(self.window.view, "preview")
-        self.assertEqual(self.window.draft["events"], [])
+        self.assertEqual(self.window.view, "details")
         self.queue.submit.assert_not_called()
 
     def submit_problem(self):
@@ -160,6 +178,7 @@ class ReporterTest(unittest.TestCase):
         self.wait(lambda: self.window.view != "sending")
         submitted, = self.queue.submit.call_args.args
         self.assertEqual(submitted["report_id"], report_id)
+        self.assertEqual(submitted["format"], 2)
         return report_id
 
     def test_submit_keeps_the_previewed_id_and_shows_the_issue(self):
@@ -200,37 +219,33 @@ class ReporterTest(unittest.TestCase):
         self.assertIn("Nothing was posted.", self.labels())
         self.sender.send_one.assert_not_called()
 
-    def test_back_from_collection_discards_its_result(self):
+    def test_continue_waits_for_a_slow_collection(self):
         started, release = threading.Event(), threading.Event()
 
-        def collect(kind, area):
+        def slow(kind, area=None, stats=None):
             started.set()
             release.wait(2)
-            return draft(kind, area)
+            return draft(kind, area, stats)
 
-        self.collector.draft.side_effect = collect
+        self.collector.draft.side_effect = slow
         self.addCleanup(release.set)
         self.click("Report a problem")
-        self.click("Display")
         self.assertTrue(started.wait(1))
-        self.assertIn("Collecting report details…", self.labels())
-        self.key_back()
-        self.click("Sleep")
-        self.assertEqual(self.collector.draft.call_count, 1)
+        self.assertIn("Collecting recent logs from this boot and the previous one…", self.labels())
+        self.window.title_entry.set_text("Typed first")
+        self.click("Continue")
+        self.assertEqual(self.window.view, "collecting")
         release.set()
-        self.wait(lambda: self.window.view == "form")
-        self.assertEqual(self.window.draft["area"], "sleep")
-        self.assertEqual(self.collector.draft.call_count, 2)
+        self.wait(lambda: self.window.view == "events")
+        self.assertEqual(self.window.draft["title"], "Typed first")
+        self.assertEqual(self.collector.draft.call_count, 1)
 
-    def test_read_error_can_retry_without_showing_raw_exception(self):
+    def test_collection_error_still_allows_a_report_without_logs(self):
         self.collector.draft.side_effect = OSError("private diagnostic")
         self.click("Report a problem")
-        self.click("Display")
-        self.wait(lambda: self.window.view == "collect_error")
-        self.assertNotIn("private diagnostic", self.labels())
-        self.collector.draft.side_effect = draft
-        self.click("Try again")
-        self.wait(lambda: self.window.view == "form")
+        self.wait(lambda: self.window.collecting is None)
+        self.assertIn("Could not collect recent logs. You can still send the report.", self.labels())
+        self.assertNotIn("private diagnostic", " ".join(self.labels()))
 
     def test_history_and_fallback_keep_the_url_when_helpers_fail(self):
         issue = "https://github.com/example/repo/issues/15"
@@ -241,10 +256,11 @@ class ReporterTest(unittest.TestCase):
         self.fallback.fallback.return_value = {"url": prefill, "path": "/tmp/report.txt", "text": "Full text"}
         self.fallback.copy_to_clipboard.side_effect = OSError("copy failed")
         self.fallback.qr_png.return_value = False
+        self.wait(lambda: not self.window.sending)
         self.click("Sent reports")
         self.wait(lambda: "In the queue" in self.labels())
         with patch.object(self.app, "open_github") as browser:
-            self.click(f"#15 · Already sent\n{issue}")
+            self.click("#15 · Already sent")
             self.assertEqual(browser.call_args.args[0], issue)
             self.click("Try manually")
             self.wait(lambda: prefill in self.labels())
@@ -260,11 +276,24 @@ class ReporterTest(unittest.TestCase):
         self.key_back()
         self.assertEqual(self.window.view, "history")
 
-    def test_retries_existing_reports_once_on_open(self):
+    def test_send_now_and_network_back_send_every_waiting_report_with_a_toast(self):
+        results = [types.SimpleNamespace(status="sent", issue=3, url="u", message="")]
         self.queue.pending.return_value = [{"title": "Queued"}]
+        self.sender.send_pending.return_value = results
+        self.window.home()
+        self.wait(lambda: "1 waiting to be sent" in self.labels())
         self.click("Sent reports")
-        self.key_back()
-        self.wait(lambda: "1 report waiting to be sent." in self.labels())
-        self.sender.send_pending.assert_called_once_with()
-        self.sender.send_one.assert_not_called()
-        self.queue.submit.assert_not_called()
+        self.wait(lambda: "Queued" in self.labels())
+        self.click("Send now")
+        self.wait(lambda: self.sender.send_pending.call_args == ((), {"force": True}))
+        self.wait(lambda: self.sender.notify.called)
+        self.sender.notify.assert_called_with(results)
+        self.sender.send_pending.reset_mock()
+        monitor = types.SimpleNamespace(get_connectivity=lambda: self.app.Gio.NetworkConnectivity.FULL)
+        self.window._network_changed(monitor, True)
+        self.wait(lambda: self.sender.send_pending.called)
+        self.assertEqual(self.sender.send_pending.call_args, ((), {"force": True}))
+
+    def test_nothing_is_sent_on_open_when_the_queue_is_empty(self):
+        self.sender.send_pending.assert_not_called()
+        self.assertIn("No reports yet.", self.labels())

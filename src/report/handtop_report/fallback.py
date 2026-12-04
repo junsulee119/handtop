@@ -7,6 +7,7 @@ import subprocess
 from urllib.parse import urlencode
 
 from . import config, queue, render
+from .format import AREAS
 
 _DEVICE_FIELDS = (("model", "Model"), ("ram", "RAM"), ("variant", "Panel"),
                   ("platform", "Platform"), ("handtop", "Handtop"), ("image", "Image"))
@@ -19,7 +20,10 @@ def _cell(value):
 
 def _issue_url(report, title):
     base = "https://github.com/" + config._repository() + "/issues/new?"
-    rows = ["| Field | Value |", "| --- | --- |", f"| Area | {_cell(report['area'])} |"]
+    area = report["area"]
+    tag = AREAS[area] if report["format"] == 2 and area in AREAS else area if area else "none"
+    rows = ["| Field | Value |", "| --- | --- |",
+            f"| {'Tag' if report['format'] == 2 else 'Area'} | {_cell(tag)} |"]
 
     def url(table):
         # No labels: GitHub drops them for people without triage access to the repository.

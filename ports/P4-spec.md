@@ -48,6 +48,17 @@ Jason's Cloudflare account, Workers Free plan. Limits that matter (Cloudflare do
 6. **Area labels:** Display, Controls, Sound, Wi-Fi, Bluetooth, Video, Sleep, Update, Apps, Other as `area:*` labels, plus `device:<model>` for every model profile; created once by `tools/github-labels.sh` (Jason runs it with `gh`).
 7. **Who builds what:** parallel tasks write the relay and the device side, as in P3; Jason creates the GitHub App, the Cloudflare D1 database, the secrets and the test repository, and runs the deploys; staging posts to the test repository and is tested before production.
 
+## Revision after the device test (Jason, 2026-12-04)
+
+The first build was tested on an RG35XX H; these replace the earlier rules where they differ.
+
+1. **No area step.** The area is an optional **tag** on the details page (`area` may be `null` in format 2); a report without a tag, or tagged Other, gets `needs-triage`.
+2. **Details on one page:** title and description are edited in place (X opens the system keyboard; a small keyboard button opens Handtop's own keys as a fallback).
+3. **Recent events from this boot and the previous one**, always, so a problem that needed a restart keeps its cause. Lines carry their boot, time (UTC), level and group; the app groups them by boot, indents follow-up lines from the same service, and colours errors and warnings. When more lines are found than fit, errors come first, then warnings, then the rest, this boot before the previous one. Failed services are shown only when there are some.
+4. **Kernel, system, sound and Handtop update, panel, display and sleep lines** are kept with identifiers and chosen names replaced (`redact_line(strict=False)`); network and Bluetooth daemons, controller and input services and session logs keep only known messages.
+5. **Sending:** a timed notice (with the count when several) for reports sent in the background; waiting reports go out as soon as the network is back (NetworkManager hook, and the app while open) and with **Send now**; the retry timer exists only while a report waits (started by a path unit, stopped by the sender) and runs every 5 minutes.
+6. **Format 2** (below); the relay accepts formats 1 and 2.
+
 ## Tasks
 
 | Task | Area | Branch | Writes |
@@ -85,6 +96,12 @@ Jason's Cloudflare account, Workers Free plan. Limits that matter (Cloudflare do
 - `title`: 1–120 characters; `text`: ≤ 4000; `events`: ≤ 200, `line` ≤ 300 characters, `source` one of `journal`, `kernel`, `handtop`, `session`; a suggestion has no `events` and no `failed_units`. Any `device` value may be `null` when unknown; `model` must match `^[a-z0-9-]{1,32}$`.
 - No control characters except newline in `text`; every string is UTF-8.
 - `device.image` is the image's build date: `image=YYYYMMDD` in `/etc/handtop/model`, written by the image build; cards from older images report `null`.
+
+### Format 2 (made since 2026-12-04)
+
+As format 1, with `"format": 2`, `area` either an area or `null` (no tag), and each event
+`{"source", "line", "boot": 0 | -1, "time": "HH:MM:SS" (UTC) | null, "level": "error" | "warning" | "info", "group": name | null}`
+(`group`: the service or program, `[A-Za-z0-9@._:()/+-]{1,64}`). The issue text for format 2: the table's last row is `Tag` (the area's name, or `none`); `### Failed services` only when there are some; the events block is headed `Recent events (N lines, times in UTC)` and holds, per boot, a `--- previous boot ---` / `--- this boot ---` line, then `time mark group: line` per event (`E` error, `W` warning, a space otherwise; `--:--:--` without a time), a line from the same group as the one above indented by the group's width instead. Labels: no `area:` label without a tag. Shared vectors `v2-*`.
 
 ### Issue text (made by the relay; the app's final screen shows the same text from `render.py`)
 

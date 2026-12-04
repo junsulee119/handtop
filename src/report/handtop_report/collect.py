@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import _profile_tools
-from .format import AREAS, DEVICE_FIELDS, KINDS, LIMITS, MODEL_ID, _json_size
+from .format import AREAS, DEVICE_FIELDS, FORMAT, KINDS, LIMITS, MODEL_ID, _json_size
 from .redact import FAILED_UNITS, HANDTOP_UNITS, redact_line
 
 _BOOT_ABI = Path("/etc/handtop/boot-abi")
@@ -173,9 +173,44 @@ def _handtop_match(row):
             or row.get("SYSLOG_IDENTIFIER") in _HANDTOP_IDS)
 
 
-def _journal(source):
-    args = ["journalctl", "--boot", "--quiet", "--no-pager", "--output=json",
-            "--output-fields=MESSAGE,_TRANSPORT,_SYSTEMD_UNIT,UNIT,SYSLOG_IDENTIFIER,_COMM",
+_GROUP_CHARS = re.compile(r"[^A-Za-z0-9@._:()/+-]+")
+_LEVEL_RANK = {"error": 0, "warning": 1, "info": 2}
+_FILE_PROBLEM = re.compile(r"\b(?:error|errors|failed|fail|failure|cannot|can't|unable)\b", re.IGNORECASE)
+
+
+def _group(name):
+    """A short, safe group name for a line: the service or program that logged it."""
+    if not isinstance(name, str):
+        return None
+    name = _GROUP_CHARS.sub("-", name.removesuffix(".service")).strip("-")[:64]
+    return name or None
+
+
+def _level(priority):
+    try:
+        priority = int(priority)
+    except (TypeError, ValueError):
+        return "info"
+    return "error" if priority <= 3 else "warning" if priority == 4 else "info"
+
+
+def _clock(microseconds):
+    # Times in the report are UTC, said so in its heading, so they never reveal a time zone.
+    return time.strftime("%H:%M:%S", time.gmtime(microseconds / 1_000_000))
+
+
+def _event(source, line, boot, stamp, level, group):
+    group = _group(group)
+    # Drop a "name: " the line repeats from its group ("rg35xxh-panel: rg35xxh-panel: ...").
+    if group and line.startswith(group + ": "):
+        line = line[len(group) + 2:]
+    return {"source": source, "line": line, "boot": boot,
+            "time": None if stamp is None else _clock(stamp), "level": level, "group": group}
+
+
+def _journal(source, boot=0):
+    args = ["journalctl", f"--boot={boot}", "--quiet", "--no-pager", "--output=json",
+            "--output-fields=MESSAGE,PRIORITY,_TRANSPORT,_SYSTEMD_UNIT,UNIT,SYSLOG_IDENTIFIER,_COMM",
             f"--lines={_SCAN_LINES}"]
     if source == "kernel":
         args.extend(("--dmesg", "--priority=warning"))
@@ -191,6 +226,7 @@ def _journal(source):
             args.extend(("+", match))
     output = _command(args)
     if output is None:
+        # No previous boot (a new card) or no journal access: nothing from this source.
         return
     for record in output.split("\n"):
         if not record:
@@ -202,23 +238,28 @@ def _journal(source):
         except (KeyError, TypeError, ValueError, RecursionError):
             continue
         strict = False
+        # WirePlumber logs through the journal API without a syslog identifier.
+        identifier = row.get("SYSLOG_IDENTIFIER") or row.get("_COMM")
+        group = identifier
         if source == "journal":
-            # WirePlumber logs through the journal API without a syslog identifier.
-            identifier = row.get("SYSLOG_IDENTIFIER") or row.get("_COMM")
             if (row.get("_TRANSPORT") == "kernel" or _handtop_match(row)
                     or identifier not in _SYSTEM_IDS + _STRICT_IDS):
                 continue
             strict = identifier in _STRICT_IDS
-        elif source == "kernel" and row.get("_TRANSPORT") != "kernel":
-            continue
+        elif source == "kernel":
+            if row.get("_TRANSPORT") != "kernel":
+                continue
+            group = "kernel"
         elif source == "handtop":
             if not _handtop_match(row):
                 continue
             strict = not ({row.get("_SYSTEMD_UNIT"), row.get("UNIT"), row.get("SYSLOG_IDENTIFIER")}
                           & _HANDTOP_DIAGNOSTIC)
+            if identifier in (None, "systemd"):
+                group = row.get("UNIT") or row.get("_SYSTEMD_UNIT") or identifier
         safe = redact_line(row.get("MESSAGE"), strict=strict)
         if safe is not None and len(safe) <= LIMITS["line"]:
-            yield monotonic, wall, {"source": source, "line": safe}
+            yield monotonic, wall, _event(source, safe, boot, wall, _level(row.get("PRIORITY")), group)
 
 
 def _boot_time():
@@ -280,67 +321,102 @@ def _file_events(name, source, appended, boot_time):
             continue
         safe = redact_line(line)
         if safe is not None and len(safe) <= LIMITS["line"]:
-            yield round(stamp * 1_000_000), {"source": source, "line": safe}
+            # Session logs have no priority; a line that says something failed counts as a warning.
+            level = "warning" if _FILE_PROBLEM.search(safe) else "info"
+            group = Path(name).stem
+            micro = round(stamp * 1_000_000)
+            yield micro, _event(source, safe, 0, micro, level, group)
 
 
-def recent_events(limit=200) -> list[dict]:
-    """Read current-boot diagnostics, returning the newest safe lines in order."""
-    limit = min(max(0, limit), LIMITS["events"])
-    if not limit:
-        return []
-
-    journal = sorted((row for source in ("journal", "kernel", "handtop") for row in _journal(source)),
+def _boot_events(boot):
+    """(wall-clock microseconds, event) for one boot's journal lines, in order."""
+    journal = sorted((row for source in ("journal", "kernel", "handtop") for row in _journal(source, boot)),
                      key=lambda row: row[0])
-    events = []
-    if journal:
-        latest_monotonic, latest_wall, _ = journal[-1]
-        # Use one wall-clock anchor for the journal so an NTP correction cannot reorder it.
-        offset = latest_wall - latest_monotonic
-        events.extend((offset + monotonic, event) for monotonic, _, event in journal)
-    boot_time = _boot_time()
-    if boot_time is not None:
-        for name, source, appended in _LOGS:
-            events.extend(_file_events(name, source, appended, boot_time))
-    events.sort(key=lambda row: row[0])
-    # A message repeated during the boot (audio retries, a flapping driver) is shown once, at its
-    # latest time, with how often it came, so it can't crowd out the other lines.
+    if not journal:
+        return []
+    latest_monotonic, latest_wall, _ = journal[-1]
+    # Use one wall-clock anchor per boot so an NTP correction cannot reorder it.
+    offset = latest_wall - latest_monotonic
+    return [(offset + monotonic, event) for monotonic, _, event in journal]
+
+
+def _deduplicated(events):
+    """A message repeated within a boot (audio retries, a flapping driver) is kept once, at its
+    latest time, with how often it came, so it can't crowd out the other lines."""
+    def key(event):
+        return event["boot"], event["source"], event["group"], event["line"]
+
     counts = {}
     for _, event in events:
-        key = (event["source"], event["line"])
-        counts[key] = counts.get(key, 0) + 1
+        counts[key(event)] = counts.get(key(event), 0) + 1
     seen, unique = set(), []
     for stamp, event in reversed(events):
-        key = (event["source"], event["line"])
-        if key in seen:
+        if key(event) in seen:
             continue
-        seen.add(key)
-        if counts[key] > 1:
-            line = f"{event['line']} (repeated {counts[key]} times)"
+        seen.add(key(event))
+        if counts[key(event)] > 1:
+            line = f"{event['line']} (repeated {counts[key(event)]} times)"
             if len(line) <= LIMITS["line"]:
                 event = {**event, "line": line}
         unique.append((stamp, event))
     unique.reverse()
-    return [event for _, event in unique[-limit:]]
+    return unique
 
 
-def draft(kind, area) -> dict:
-    """Build a draft without assigning a report ID or creation time."""
-    if kind not in KINDS or not isinstance(area, str) or area not in AREAS:
+def all_events() -> list[dict]:
+    """Every safe line from the previous boot and this one, oldest first, repeats merged."""
+    previous = _boot_events(-1)
+    current = _boot_events(0)
+    boot_time = _boot_time()
+    if boot_time is not None:
+        for name, source, appended in _LOGS:
+            current.extend(_file_events(name, source, appended, boot_time))
+    current.sort(key=lambda row: row[0])
+    return [event for _, event in _deduplicated(previous) + _deduplicated(current)]
+
+
+def select_events(events, limit=LIMITS["events"], budget=None) -> list[dict]:
+    """The lines that fit, by importance: errors, then warnings, then the rest; this boot before the
+    previous one; newer before older. Returned in their original (time) order."""
+    limit = min(max(0, limit), LIMITS["events"])
+    ranked = sorted(range(len(events)),
+                    key=lambda index: (_LEVEL_RANK[events[index]["level"]], -events[index]["boot"], -index))
+    chosen = set()
+    for index in ranked:
+        if len(chosen) >= limit:
+            break
+        if budget is not None:
+            cost = _json_size(events[index]) + 1
+            if cost > budget:
+                continue
+            budget -= cost
+        chosen.add(index)
+    return [event for index, event in enumerate(events) if index in chosen]
+
+
+def recent_events(limit=200) -> list[dict]:
+    """The previous boot's and this boot's diagnostics that fit in a report, in time order."""
+    if limit <= 0:
+        return []
+    return select_events(all_events(), limit)
+
+
+def draft(kind, area=None, stats=None) -> dict:
+    """Build a draft without assigning a report ID or creation time. The area is an optional tag.
+    stats, if given, receives how many event lines were found and how many fit ("available", "included")."""
+    if kind not in KINDS or not (area is None or (isinstance(area, str) and area in AREAS)):
         raise ValueError("unknown report kind or area")
     device = device_info()
-    report = {"format": 1, "kind": kind, "area": area, "title": "", "text": "", "device": device}
+    report = {"format": FORMAT, "kind": kind, "area": area, "title": "", "text": "", "device": device}
     if kind == "problem":
         report["failed_units"] = failed_units()
         report["events"] = []
         overhead = _json_size({**report, "report_id": "0" * 36, "created": "0001-01-01T00:00:00.000000Z"})
         # Reserve four bytes per character so a full-length title and description still fit.
         remaining = LIMITS["body"] - overhead - 4 * (LIMITS["title"] + LIMITS["text"])
-        newest = []
-        for event in reversed(recent_events()):
-            remaining -= _json_size(event) + bool(newest)
-            if remaining < 0:
-                break
-            newest.append(event)
-        report["events"] = list(reversed(newest))
-        report["title"] = f"{AREAS[area]} problem on {device['model'] or 'unknown model'}"
+        events = all_events()
+        report["events"] = select_events(events, budget=max(0, remaining))
+        if stats is not None:
+            stats.update(available=len(events), included=len(report["events"]))
+        report["title"] = f"Problem on {device['model'] or 'unknown model'}"
     return report

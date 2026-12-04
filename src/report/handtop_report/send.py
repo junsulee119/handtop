@@ -7,6 +7,7 @@ from http.client import HTTPException
 import json
 import math
 import re
+import subprocess
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -113,7 +114,7 @@ def _result(record):
                   message=record.get("message", ""))
 
 
-def _send_queued(path, timeout):
+def _send_queued(path, timeout, force=False):
     try:
         record = queue._read_record(path)
         if record is None:
@@ -123,7 +124,7 @@ def _send_queued(path, timeout):
             # A previous sender stored the answer and stopped before the move.
             queue._move(path, path.parent.parent / state / path.name)
             return _result(record)
-        if record["retry_started"] <= time.time() < record["retry_at"]:
+        if not force and record["retry_started"] <= time.time() < record["retry_at"]:
             return None
 
         # Submit can publish a file just before syncing the directory. The ID must
@@ -173,15 +174,40 @@ def send_one(report_id, timeout=_TIMEOUT) -> Result:
         return Result("retry", message=_STORAGE_ERROR)
 
 
-def send_pending() -> list[Result]:
-    """Try due reports while holding the same lock as an immediate send."""
+def send_pending(force=False) -> list[Result]:
+    """Try due reports while holding the same lock as an immediate send. force: try every waiting
+    report now, whatever its retry time (the network just came back, or the user asked)."""
     try:
         if queue._paths("queue"):
             with queue._send_lock() as acquired:
                 if acquired:
-                    results = (_send_queued(path, _TIMEOUT) for path in queue._paths("queue"))
+                    results = (_send_queued(path, _TIMEOUT, force) for path in queue._paths("queue"))
                     return [result for result in results if result is not None]
     except OSError:
         queue.LOG.warning(_STORAGE_ERROR)
         return [Result("retry", message=_STORAGE_ERROR)]
     return []
+
+
+def notify(results):
+    """A timed toast for reports sent in the background, with the count when there are several, and
+    one when a report needs posting by hand. Never raises: the toast is only a courtesy."""
+    sent = [result for result in results if result.status == "sent"]
+    failed = [result for result in results if result.status == "failed"]
+    toasts = []
+    if len(sent) == 1:
+        toasts.append(("Report sent", f"Posted as issue #{sent[0].issue}."))
+    elif sent:
+        numbers = ", ".join(f"#{result.issue}" for result in sent)
+        toasts.append((f"{len(sent)} reports sent", f"Posted as issues {numbers}."))
+    if failed:
+        toasts.append(("A report needs posting by hand" if len(failed) == 1
+                       else f"{len(failed)} reports need posting by hand",
+                       "Open Reporter → Sent reports."))
+    for title, text in toasts:
+        try:
+            subprocess.run(["notify-send", "-a", "Reporter", "-i", "handtop-report", "-t", "6000", title, text],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=5, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass

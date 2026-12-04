@@ -86,12 +86,14 @@ class ReporterTest(unittest.TestCase):
         self.conf.write_text("url=" + config.PLACEHOLDER_RELAY + "\nrepo=example/test-repo\n", encoding="utf-8")
         self.enterContext(patch.object(config, "RELAY_CONF", self.conf))
         self.report = {
-            "format": 1, "kind": "problem", "area": "wifi", "title": "Wi-Fi drops",
+            "format": 2, "kind": "problem", "area": "wifi", "title": "Wi-Fi drops",
             "text": "USER DESCRIPTION", "device": {
                 "model": "rg35xx-h", "ram": "ddr4", "variant": "rev6",
                 "platform": "h700", "handtop": "0.6.0", "image": None,
             },
-            "failed_units": ["example.service"], "events": [{"source": "journal", "line": "EVENT MARKER"}],
+            "failed_units": ["example.service"], "events": [
+                {"source": "journal", "line": "EVENT MARKER", "boot": 0, "time": "10:00:00",
+                 "level": "warning", "group": "NetworkManager"}],
         }
 
     def relay(self, *answers):
@@ -265,6 +267,30 @@ class ReporterTest(unittest.TestCase):
                 self.assertTrue(self.saved("queue", report_id).exists())
         self.assertEqual(len(server.requests), 3)
 
+    def test_force_sends_before_the_retry_time(self):
+        self.relay((502, {}, b""), (200, {}, ISSUE))
+        report_id = queue.submit(self.report)
+        self.assertEqual(send.send_one(report_id).status, "retry")
+        self.assertEqual(send.send_pending(), [])
+        result, = send.send_pending(force=True)
+        self.assertEqual((result.status, result.issue), ("sent", ISSUE["issue"]))
+        self.assertEqual(queue.pending(), [])
+
+    def test_toasts_count_sent_reports_and_say_when_one_needs_posting(self):
+        calls = []
+        with patch.object(send.subprocess, "run", side_effect=lambda args, **kwargs: calls.append(args[-2:])):
+            send.notify([send.Result("sent", issue=4, url="u")])
+            send.notify([send.Result("sent", issue=4, url="u"), send.Result("sent", issue=5, url="v"),
+                         send.Result("retry"), send.Result("failed", message="gone")])
+            send.notify([send.Result("retry")])
+        self.assertEqual(calls, [
+            ["Report sent", "Posted as issue #4."],
+            ["2 reports sent", "Posted as issues #4, #5."],
+            ["A report needs posting by hand", "Open Reporter → Sent reports."],
+        ])
+        with patch.object(send.subprocess, "run", side_effect=OSError):
+            send.notify([send.Result("sent", issue=4, url="u")])
+
     def test_backoff_reuses_the_exact_report_after_each_retry(self):
         delays = (60, 300, 900, 3600, 3600)
         server = self.relay(*[(503, {}, b"") for _ in delays], (200, {}, {**ISSUE, "existing": True}))
@@ -388,7 +414,7 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(query["title"], [self.report["title"]])
         self.assertNotIn("labels", query)
         summary, = query["body"]
-        for row in ("Area | wifi", "Model | rg35xx-h", "RAM | ddr4", "Panel | rev6",
+        for row in ("Tag | Wi-Fi", "Model | rg35xx-h", "RAM | ddr4", "Panel | rev6",
                     "Platform | h700", "Handtop | 0.6.0", "Image | unknown"):
             self.assertIn(row, summary)
         for private in ("EVENT MARKER", "USER DESCRIPTION", "example.service", report_id):
@@ -408,7 +434,7 @@ class ReporterTest(unittest.TestCase):
         self.assertLessEqual(len(result["url"]), 2000)
         query = parse_qs(urlsplit(result["url"]).query)
         self.assertEqual(query["title"], [self.report["title"]])
-        for text in ("Area | wifi", "Model | rg35xx-h", "Image | unknown"):
+        for text in ("Tag | Wi-Fi", "Model | rg35xx-h", "Image | unknown"):
             self.assertIn(text, query["body"][0])
         for text in ("界", "EVENT MARKER", "USER DESCRIPTION"):
             self.assertNotIn(text, query["body"][0])
