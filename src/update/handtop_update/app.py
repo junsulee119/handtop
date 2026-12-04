@@ -206,6 +206,10 @@ class App:
         sp.start()
         p.pack_start(sp, False, False, 0)
         self.busy_label = _label(text)
+        # A wrapping label's minimum width is one character, so GTK sizes a new window for the label
+        # broken into a column of letters: with large text (High contrast) that made the window taller
+        # than the screen before labwc maximized it. A sensible minimum width keeps it within the screen.
+        self.busy_label.set_width_chars(20)
         self.busy_label.set_xalign(0.5)
         self.busy_label.set_justify(Gtk.Justification.CENTER)
         p.pack_start(self.busy_label, False, False, 0)
