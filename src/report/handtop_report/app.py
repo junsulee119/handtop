@@ -634,16 +634,20 @@ class App:
             if sent is not None and sent.status == "failed":
                 self._show_fallback(report_id, back=self.home)
                 return
-            result = self._show("result", "Report saved", self.home)
-            if sent is not None and sent.status == "sent":
-                result.put(icon("mail-send-symbolic", 48))
+            posted = sent is not None and sent.status == "sent"
+            result = self._show("result", "Report posted" if posted else "Report queued", self.home)
+            thanks = ("Thanks a lot! Reports like yours are how problems get found and fixed."
+                      if report["kind"] == "problem" else
+                      "Thanks a lot! Ideas like yours shape where Handtop goes next.")
+            if posted:
                 result.put(styled(label(f"Posted as issue #{sent.issue}."), "rp-heading"))
-                result.put(label(sent.url))
+                result.put(label(thanks))
+                result.put(styled(label(sent.url), "rp-dim"))
                 error = result.put(label(""))
                 result.advance("Open in Chromium", lambda: open_github(sent.url, error))
             else:
-                result.put(icon("network-offline-symbolic", 48))
                 result.put(styled(label("Saved. It will be sent when you're online."), "rp-heading"))
+                result.put(label(thanks))
                 result.put(label("You can close the Reporter. A notice appears when it has been posted."))
                 if sent is not None and sent.message:
                     result.put(styled(label(sent.message), "rp-dim"))
@@ -709,10 +713,10 @@ class App:
 
     def _retry_later(self, report_id):
         def done(moved):
-            result = self._show("result", "Report saved", self.home)
+            result = self._show("result", "Report queued" if moved else "Report not queued", self.home)
             if moved:
-                result.put(icon("network-offline-symbolic", 48))
                 result.put(styled(label("It will be tried again later."), "rp-heading"))
+                result.put(label("Thanks for your patience, and for taking the time to report."))
                 result.put(label("The handheld tries every hour, and right away when you select Send now. "
                                  "A notice appears when it has been posted."))
             else:
