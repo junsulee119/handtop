@@ -172,6 +172,43 @@ _PATH = re.compile(r"""(?<![\w<:/])(?:"(?:~?/|[.]{1,2}/)[^"]*"|'(?:~?/|[.]{1,2}/
                    r"""(?:~?/|[.]{1,2}/)(?!<)(?:\\ |[^\s'"`<>,:;()\[\]])+)""")
 
 
+# Diagnostic mode (kernel, system services, sound, Handtop's own units): a line is kept once the
+# identifiers above are replaced, except for the parts below. Network daemons and session logs stay in
+# strict mode, where only the known messages above survive.
+# Kernel warning dumps: the "WARNING: ..." or "BUG: ..." header is kept, the registers and call trace are
+# noise (and kernel addresses).
+_DUMP = re.compile(r"^(?:(?:x[0-9]{1,2}|pc|lr|sp) ?: |pstate: |Call trace:|Modules linked in:|"
+                   r"Hardware name: |Workqueue: |CPU: [0-9]+ UID: |Tainted: |---\[ end trace|"
+                   r"</?TASK>|\S+\+0x[0-9a-f]+/0x[0-9a-f]+)")
+# Kernel lines that carry names people choose: USB strings, input and HID device names.
+_USB_STRING = re.compile(r"^(usb [0-9]+-[0-9]+(?:\.[0-9]+)*: (?:Product|Manufacturer)): .*$")
+_INPUT_NAME = re.compile(r"^(input: ).+?( as <path>)$")
+_HID_NAME = re.compile(r"^(\S+ \S+: input(?:,\S+)?: \S+ HID v[0-9.]+ \S+ )\[.*\]( on .*)?$")
+_NAME_FIELD = re.compile(rf"(\b(?:name|alias)(?: *[=:] *| +)){_QUOTED}", re.IGNORECASE)
+# An unquoted name runs to the next separator: it may have spaces ("name=Living room speaker").
+_NAME_VALUE = re.compile(r"(\b(?:name|alias) *[=:] *)(?!<name>)[^,;()\[\]]+", re.IGNORECASE)
+_QUOTED_TEXT = re.compile(_QUOTED)
+# A quoted value that looks like an identifier (a rule name, a factory, a property) stays; any other
+# quoted text could be something a person wrote.
+_CODE_WORD = re.compile(r"[A-Za-z0-9_.:/-]*[_.:/-][A-Za-z0-9_.:/-]*|<[a-z]+>")
+
+
+def _quoted(match):
+    text = match[0][1:-1]
+    return match[0] if _CODE_WORD.fullmatch(text) else match[0][0] + "<text>" + match[0][0]
+
+
+def _diagnostic(line):
+    if _DUMP.match(line):
+        return None
+    line = _USB_STRING.sub(r"\1: <name>", line)
+    line = _INPUT_NAME.sub(r"\1<name>\2", line)
+    line = _HID_NAME.sub(lambda match: match[1] + "[<name>]" + (match[2] or ""), line)
+    line = _NAME_FIELD.sub(r"\1<name>", line)
+    line = _NAME_VALUE.sub(r"\1<name>", line)
+    return _QUOTED_TEXT.sub(_quoted, line)
+
+
 @lru_cache(maxsize=1)
 def _local_names():
     # gethostname is local. Looking up an FQDN can ask a resolver.
@@ -235,8 +272,12 @@ def _path(match):
     return "<path>"
 
 
-def redact_line(line) -> str | None:
-    """Return safe diagnostic text, or drop a line whose contents are uncertain."""
+def redact_line(line, strict=True) -> str | None:
+    """Return safe diagnostic text, or drop a line whose contents are uncertain.
+
+    strict: keep only known messages (network daemons, session logs). Otherwise keep the line with its
+    identifiers, chosen names and free quoted text replaced (kernel, system services, sound, Handtop).
+    """
     if not isinstance(line, str) or len(line) > 4096:
         return None
     if "\ufffd" in line or any(unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp") for char in line):
@@ -264,4 +305,6 @@ def redact_line(line) -> str | None:
     nmcli = _NMCLI.fullmatch(line)
     if nmcli:
         line = f"{nmcli[1]}:{nmcli[2]}:" + ("--" if nmcli[3] == "--" else "<network>")
-    return line if _SAFE_MESSAGES.fullmatch(line) else None
+    if _SAFE_MESSAGES.fullmatch(line):
+        return line
+    return None if strict else _diagnostic(line)

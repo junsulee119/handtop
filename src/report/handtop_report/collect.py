@@ -25,10 +25,21 @@ _HANDTOP_IDS = (
     "rg35xxh-btpad", "rg35xxh-switchbt", "rg35xxh-usbpad", "rg35xxh-sleep",
     "rg35xxh-autosleep", "systemd-sleep",
 )
+# System sources read in diagnostic mode (redact.redact_line(strict=False)): the line is kept with its
+# identifiers replaced. Network and Bluetooth daemons name networks, devices and sites in free text, so
+# only their known messages are kept (strict).
 _SYSTEM_IDS = (
-    "systemd", "systemd-logind", "systemd-journald", "systemd-udevd",
-    "systemd-resolved", "NetworkManager", "wpa_supplicant", "iwd", "bluetoothd",
+    "systemd", "systemd-logind", "systemd-journald", "systemd-udevd", "(udev-worker)",
+    "systemd-timesyncd", "alsactl", "pipewire", "pipewire-pulse", "wireplumber", "upowerd",
 )
+_STRICT_IDS = ("systemd-resolved", "NetworkManager", "wpa_supplicant", "iwd", "bluetoothd")
+# Handtop's own units in diagnostic mode. The controller and input services name paired devices and
+# input devices, so they stay strict like the network daemons.
+_HANDTOP_DIAGNOSTIC = frozenset((
+    "handtop-update-apply.service", "handtop-update-boot-check.service", "rg35xxh-panel.service",
+    "systemd-suspend.service", "sleep.target", "suspend.target", "rg35xxh-update", "handtop-update",
+    "rg35xxh-panel", "rg35xxh-display", "rg35xxh-sleep", "rg35xxh-autosleep", "systemd-sleep",
+))
 _LOGS = (
     ("labwc.log", "session", False),
     ("session/waybar.log", "session", False),
@@ -164,7 +175,7 @@ def _handtop_match(row):
 
 def _journal(source):
     args = ["journalctl", "--boot", "--quiet", "--no-pager", "--output=json",
-            "--output-fields=MESSAGE,_TRANSPORT,_SYSTEMD_UNIT,UNIT,SYSLOG_IDENTIFIER",
+            "--output-fields=MESSAGE,_TRANSPORT,_SYSTEMD_UNIT,UNIT,SYSLOG_IDENTIFIER,_COMM",
             f"--lines={_SCAN_LINES}"]
     if source == "kernel":
         args.extend(("--dmesg", "--priority=warning"))
@@ -190,15 +201,22 @@ def _journal(source):
             monotonic = int(row["__MONOTONIC_TIMESTAMP"])
         except (KeyError, TypeError, ValueError, RecursionError):
             continue
+        strict = False
         if source == "journal":
+            # WirePlumber logs through the journal API without a syslog identifier.
+            identifier = row.get("SYSLOG_IDENTIFIER") or row.get("_COMM")
             if (row.get("_TRANSPORT") == "kernel" or _handtop_match(row)
-                    or row.get("SYSLOG_IDENTIFIER") not in _SYSTEM_IDS):
+                    or identifier not in _SYSTEM_IDS + _STRICT_IDS):
                 continue
+            strict = identifier in _STRICT_IDS
         elif source == "kernel" and row.get("_TRANSPORT") != "kernel":
             continue
-        elif source == "handtop" and not _handtop_match(row):
-            continue
-        safe = redact_line(row.get("MESSAGE"))
+        elif source == "handtop":
+            if not _handtop_match(row):
+                continue
+            strict = not ({row.get("_SYSTEMD_UNIT"), row.get("UNIT"), row.get("SYSLOG_IDENTIFIER")}
+                          & _HANDTOP_DIAGNOSTIC)
+        safe = redact_line(row.get("MESSAGE"), strict=strict)
         if safe is not None and len(safe) <= LIMITS["line"]:
             yield monotonic, wall, {"source": source, "line": safe}
 
@@ -284,7 +302,25 @@ def recent_events(limit=200) -> list[dict]:
         for name, source, appended in _LOGS:
             events.extend(_file_events(name, source, appended, boot_time))
     events.sort(key=lambda row: row[0])
-    return [event for _, event in events[-limit:]]
+    # A message repeated during the boot (audio retries, a flapping driver) is shown once, at its
+    # latest time, with how often it came, so it can't crowd out the other lines.
+    counts = {}
+    for _, event in events:
+        key = (event["source"], event["line"])
+        counts[key] = counts.get(key, 0) + 1
+    seen, unique = set(), []
+    for stamp, event in reversed(events):
+        key = (event["source"], event["line"])
+        if key in seen:
+            continue
+        seen.add(key)
+        if counts[key] > 1:
+            line = f"{event['line']} (repeated {counts[key]} times)"
+            if len(line) <= LIMITS["line"]:
+                event = {**event, "line": line}
+        unique.append((stamp, event))
+    unique.reverse()
+    return [event for _, event in unique[-limit:]]
 
 
 def draft(kind, area) -> dict:

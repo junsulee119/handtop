@@ -20,9 +20,20 @@ public issue**. Typed text elsewhere, the clipboard, file names, network names a
 addresses are never collected; the collector removes them from event lines before you
 see them.
 
-The recent events come from this boot's system journal and kernel messages, which the
-desktop user can read as a member of `systemd-journal` (set by the image; an update adds
-it on older cards, from the next log-in).
+The recent events come from this boot: kernel warnings, warnings from system services
+and the sound services (PipeWire, WirePlumber), Handtop's own services, and the desktop
+session's logs. The desktop user reads the system journal as a member of `systemd-journal`
+(set by the image; an update adds it on older cards, from the next log-in).
+
+Every line is cleaned before you see it. Addresses (IP, MAC, Bluetooth), disk serial
+numbers and IDs, paths, links, e-mail addresses, the device's host name and your user
+name are replaced by placeholders such as `<ip>` or `<path>`; so are names people choose
+that the kernel prints (USB product and maker strings, input and controller names) and
+quoted free text. Kernel warning dumps keep only their `WARNING:` line. Lines from the
+network and Bluetooth services, the controller modes and the session logs are kept only
+when they are one of the messages the reporter knows, because those logs name networks
+and devices in free text. A message repeated during the boot is shown once, with how
+often it came.
 
 After Submit the report is saved first, then sent:
 
