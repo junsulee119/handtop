@@ -23,6 +23,8 @@ TAGS = tuple((area, name) for area, name in AREAS.items() if area != "other")
 LEVEL_CLASS = {"error": "rp-error", "warning": "rp-warning", "info": None}
 CSS = b"""
 .rp-card { border: 1px solid alpha(@theme_fg_color, 0.3); border-radius: 8px; padding: 10px; }
+.rp-issue { border: 2px solid @theme_selected_bg_color; border-radius: 8px; padding: 12px;
+            background-color: alpha(@theme_base_color, 0.6); }
 .rp-heading { font-size: 1.25em; font-weight: bold; }
 .rp-section { font-size: 0.85em; font-weight: bold; opacity: 0.75; }
 .rp-dim { opacity: 0.72; }
@@ -35,8 +37,9 @@ CSS = b"""
 REDACTED = "[REDACTED]"
 TITLES = {"problem": "Report a problem", "suggestion": "Suggest a feature"}
 # ports/PLAN.md, "Reporter app": shown word for word above the preview.
-NOTICE = ("Thank you for taking the time to help Handtop. When you submit, everything below is "
-          "posted as a public GitHub issue that anyone can read.")
+NOTICE = ("Thank you for taking the time to help Handtop. Your report really matters, and we "
+          "appreciate it. When you submit, everything in the box below is posted as a public "
+          "GitHub issue that anyone can read.")
 
 
 def initial_size():
@@ -461,10 +464,10 @@ class App:
         else:
             following()
 
-    # ---- recent events
+    # ---- system logs
 
     def events(self):
-        page = self._show("events", "Recent events", lambda: self.details(self.kind))
+        page = self._show("events", "System logs", lambda: self.details(self.kind))
         events = self.draft.get("events") or []
         self.draft.setdefault("events", events)
         self.draft.setdefault("failed_units", [])
@@ -483,7 +486,7 @@ class App:
             actions.add(button("Leave all out", lambda: [row.set_active(False) for row in rows]))
             actions.add(button("Include all", lambda: [row.set_active(True) for row in rows]))
         else:
-            page.put(label("No recent events were found."))
+            page.put(label("No system logs were found."))
         boot = group = None
         for event, original in zip(events, self.event_lines):
             if event["boot"] != boot:
@@ -530,7 +533,7 @@ class App:
             self.draft["report_id"] = str(uuid4())
             self.draft["created"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         back = self.events if self.kind == "problem" else lambda: self.details(self.kind)
-        page = self._show("preview", "Public preview", back)
+        page = self._show("preview", "Issue preview", back)
         problems = validate(self.draft)
         if problems:
             page.put(label("This report can't be sent: " + "; ".join(problems))).show()
@@ -542,9 +545,13 @@ class App:
         switch = Gtk.Switch()
         toggle.pack_end(switch, False, False, 0)
         page.put(toggle)
-        formatted = page.put(self._formatted(title, labels))
-        exact = page.put(mono(title + "\n\n" + body))
+        # The box holds exactly what gets published, in either view.
+        issue = page.put(styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), "rp-issue"))
+        formatted = self._formatted(title, labels)
+        issue.add(formatted)
+        exact = mono(title + "\n\n" + body)
         exact.set_no_show_all(True)
+        issue.add(exact)
 
         def switched(widget, _param):
             formatted.set_visible(not widget.get_active())
@@ -573,7 +580,7 @@ class App:
             if draft["failed_units"]:
                 box.add(styled(label("Failed services: " + ", ".join(draft["failed_units"])), "rp-warning"))
             events = draft["events"]
-            expander = Gtk.Expander(label=f"Recent events ({len(events)} lines, times in UTC)")
+            expander = Gtk.Expander(label=f"System logs ({len(events)} lines, times in UTC)")
             lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             for text, event in zip(render.event_text(events).split("\n"), self._event_heads(events)):
                 lines.add(mono(text, event["level"] if event else None))

@@ -176,7 +176,7 @@ export function render(report, modelList) {
 
   if (problem && version2) {
     if (failedUnits.length) sections.push("### Failed services\n\n" + failedUnits.map(unitItem).join("\n"));
-    sections.push(eventsBlock(eventText(events), "Recent events (" + events.length + " lines, times in UTC)"));
+    sections.push(eventsBlock(eventText(events), "System logs (" + events.length + " lines, times in UTC)"));
   } else if (problem) {
     const units = failedUnits.length ? failedUnits.map(unitItem).join("\n") : "none";
     sections.push("### Failed units\n\n" + units);
