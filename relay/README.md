@@ -40,7 +40,7 @@ handheld sends format 2, described after the list.
   `source` (`journal`, `kernel`, `handtop`, or `session`) and a `line` of at most
   300 characters. A suggestion omits the two diagnostic arrays or sends them empty.
 - **Format 2** (what the Reporter sends since 2026-12-04): `"format": 2`, `area` may be
-  `null` (no tag), and each event also has `boot` (`0` this boot, `-1` the previous one),
+  `null` (no category), and each event also has `boot` (`0` this boot, `-1` the previous one),
   `time` (`HH:MM:SS` UTC or `null`), `level` (`error`, `warning` or `info`) and `group`
   (the service or program, or `null`). The issue's events are grouped by boot, with a
   level mark and follow-up lines from the same group indented; the exact rules are in

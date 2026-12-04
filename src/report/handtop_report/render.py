@@ -84,7 +84,7 @@ def render(report) -> tuple[str, str, list[str]]:
     rows = [f"| {label} | {_escape(device[key] if device[key] is not None else 'unknown', cell=True)} |"
             for label, key in _DEVICE_ROWS]
     if version2:
-        rows.append(f"| Tag | {AREAS[area] if area else 'none'} |")
+        rows.append(f"| Category | {AREAS[area] if area else 'none'} |")
     else:
         rows.append(f"| Area | {_escape(area, cell=True)} |")
     parts = [

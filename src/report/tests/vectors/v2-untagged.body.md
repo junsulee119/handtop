@@ -8,7 +8,7 @@ _No description._
 | Platform | h700 |
 | Handtop | 0.6.0 |
 | Image | 20261204 |
-| Tag | none |
+| Category | none |
 
 <details><summary>Recent events (1 lines, times in UTC)</summary>
 

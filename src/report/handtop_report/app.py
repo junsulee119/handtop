@@ -18,7 +18,7 @@ from . import collect, fallback, queue, render, send  # noqa: E402
 from .format import AREAS, validate  # noqa: E402
 from .ui_widgets import Editor, Page, button, label, text_error  # noqa: E402
 
-# Optional tags on the details page: the user's guess at the area, not the cause ("other" is no tag).
+# Optional category on the details page: the user's guess at the area, not the cause ("other" is none).
 TAGS = tuple((area, name) for area, name in AREAS.items() if area != "other")
 LEVEL_CLASS = {"error": "rp-error", "warning": "rp-warning", "info": None}
 CSS = b"""
@@ -334,7 +334,10 @@ class App:
             self._collect(kind)
         page = self._show("details", TITLES[kind], self.home)
 
-        page.put(styled(label("Title"), "rp-section"))
+        # Two columns: what happened on the left, a category on the right.
+        columns = Gtk.Box(spacing=16)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        left.pack_start(styled(label("Title"), "rp-section"), False, False, 0)
         title_row = Gtk.Box(spacing=6)
         self.title_entry = Gtk.Entry(text=self.draft["title"], max_length=120)
         self.title_entry.set_placeholder_text("Problem on this handheld" if kind == "problem"
@@ -342,9 +345,9 @@ class App:
         self.title_entry.connect("changed", lambda entry: self.draft.__setitem__("title", entry.get_text()))
         title_row.pack_start(self.title_entry, True, True, 0)
         title_row.pack_start(keyboard_button(lambda: self._edit("title")), False, False, 0)
-        page.put(title_row)
+        left.pack_start(title_row, False, False, 0)
 
-        page.put(styled(label("Description (optional)"), "rp-section"))
+        left.pack_start(styled(label("Description (optional)"), "rp-section"), False, False, 0)
         text_row = Gtk.Box(spacing=6)
         self.text_view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
         self.text_view.get_buffer().set_text(self.draft["text"])
@@ -357,21 +360,30 @@ class App:
         scroll.add(self.text_view)
         text_row.pack_start(scroll, True, True, 0)
         text_row.pack_start(keyboard_button(lambda: self._edit("text")), False, False, 0)
-        page.put(text_row)
-        page.put(styled(label("What happened, and what you expected instead. Press X for the keyboard."),
-                        "rp-dim"))
+        left.pack_start(text_row, True, True, 0)                  # the description takes the height
+        left.pack_start(styled(label("What happened, and what you expected instead. Press X for the "
+                                     "keyboard." if kind == "problem" else
+                                     "What you'd like, and how you'd use it. Press X for the keyboard."),
+                               "rp-dim"), False, False, 0)
+        columns.pack_start(left, True, True, 0)
 
-        page.put(styled(label("Tag (optional)"), "rp-section"))
-        tags = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=False,
-                           max_children_per_line=10, row_spacing=4, column_spacing=4)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        right.pack_start(styled(label("Category (optional)"), "rp-section"), False, False, 0)
+        # One category at most: selecting one clears the others, selecting it again clears it.
+        categories = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                                 min_children_per_line=2, max_children_per_line=2,
+                                 row_spacing=4, column_spacing=4, valign=Gtk.Align.START)
         self.tag_buttons = {}
         for area, name in TAGS:
             chip = Gtk.ToggleButton(label=name)
             chip.set_active(self.draft["area"] == area)
             chip.connect("toggled", self._tag_toggled, area)
-            tags.add(chip)
+            categories.add(chip)
             self.tag_buttons[area] = chip
-        page.put(tags)
+        right.pack_start(categories, False, False, 0)
+        columns.pack_start(right, False, False, 0)
+        page.content.pack_start(columns, True, True, 0)
+
         self.details_error = page.put(styled(label(""), "rp-error"))
         if kind == "problem":
             self.collect_status = page.put(styled(label(""), "rp-dim"))
@@ -552,7 +564,7 @@ class App:
         device = draft["device"] or {}
         rows = [("Model", device.get("model")), ("RAM", device.get("ram")), ("Panel", device.get("variant")),
                 ("Platform", device.get("platform")), ("Handtop", device.get("handtop")),
-                ("Image", device.get("image")), ("Tag", AREAS[draft["area"]] if draft["area"] else "none")]
+                ("Image", device.get("image")), ("Category", AREAS[draft["area"]] if draft["area"] else "none")]
         for index, (name, value) in enumerate(rows):
             grid.attach(styled(label(name), "rp-dim"), 0, index, 1, 1)
             grid.attach(label(value or "unknown"), 1, index, 1, 1)

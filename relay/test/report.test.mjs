@@ -78,7 +78,7 @@ test("suggestions have no diagnostics, and unknown devices go to triage", () => 
   ));
 });
 
-test("format 2: optional tag and events with boot, time, level and group", () => {
+test("format 2: optional category and events with boot, time, level and group", () => {
   const shared = new URL("../../src/report/tests/vectors/v2-problem.json", import.meta.url);
   const report = JSON.parse(readFileSync(shared, "utf8"));
   assert.ok(validate(report));

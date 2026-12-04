@@ -171,7 +171,7 @@ export function render(report, modelList) {
   for (const [label, key] of DEVICE_FIELDS) {
     table.push("| " + label + " | " + escapeText(device[key] ?? "unknown").replaceAll("|", "\\|") + " |");
   }
-  table.push(version2 ? "| Tag | " + (area ? AREA_NAMES[area] : "none") + " |" : "| Area | " + area + " |");
+  table.push(version2 ? "| Category | " + (area ? AREA_NAMES[area] : "none") + " |" : "| Area | " + area + " |");
   const sections = [escapeText(report.text || "") || "_No description._", table.join("\n")];
 
   if (problem && version2) {
