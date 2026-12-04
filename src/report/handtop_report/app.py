@@ -37,9 +37,11 @@ CSS = b"""
 REDACTED = "[REDACTED]"
 TITLES = {"problem": "Report a problem", "suggestion": "Suggest a feature"}
 # ports/PLAN.md, "Reporter app": shown word for word above the preview.
-NOTICE = ("Thank you for taking the time to help Handtop. Your report really matters, and we "
+# {thing} is "report" or "suggestion" (NOTICE_THING).
+NOTICE = ("Thank you for taking the time to help Handtop. Your {thing} really matters, and we "
           "appreciate it. When you submit, everything in the box below is posted as a public "
           "GitHub issue that anyone can read.")
+NOTICE_THING = {"problem": "report", "suggestion": "suggestion"}
 
 
 def initial_size():
@@ -552,7 +554,7 @@ class App:
             page.put(label("This report can't be sent: " + "; ".join(problems))).show()
             return
         title, body, labels = render.render(self.draft)
-        page.put(styled(label(NOTICE), "rp-card"))
+        page.put(styled(label(NOTICE.format(thing=NOTICE_THING[self.kind])), "rp-card"))
         toggle = Gtk.Box(spacing=8)
         toggle.pack_start(label("Show the exact text"), True, True, 0)
         switch = Gtk.Switch()

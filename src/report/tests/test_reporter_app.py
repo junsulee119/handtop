@@ -156,7 +156,7 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual([event["line"] for event in self.window.draft["events"]], ["[REDACTED]"] * 2)
         self.click("Continue")
         self.assertEqual(self.window.view, "preview")
-        self.assertIn(self.app.NOTICE, self.labels())
+        self.assertIn(self.app.NOTICE.format(thing="report"), self.labels())
         exact = next(text for text in self.labels() if "_No description._" in text)
         self.assertIn("10:00:00 W systemd: [REDACTED]", exact)
         self.assertIn(self.window.draft["report_id"], exact)
