@@ -20,6 +20,10 @@ public issue**. Typed text elsewhere, the clipboard, file names, network names a
 addresses are never collected; the collector removes them from event lines before you
 see them.
 
+The recent events come from this boot's system journal and kernel messages, which the
+desktop user can read as a member of `systemd-journal` (set by the image; an update adds
+it on older cards, from the next log-in).
+
 After Submit the report is saved first, then sent:
 
 - **Posted as issue #N** with its link and **Open in Chromium**.

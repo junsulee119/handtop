@@ -182,6 +182,14 @@ def divert_script(pkg, divs, actions, part):
     return body + "    ;;\nesac\n"
 
 
+# Groups the desktop user (uid 1000, made by the image build with the groups in
+# build/05-configure-base.sh) joins once, so cards made before a group was added get it by update.
+# Recorded in the units ledger as group:<name>, so a user who later leaves a group stays out.
+USER_GROUPS = {
+    "handtop-desktop": ["systemd-journal"],   # the Reporter reads this boot's system and kernel log
+}
+
+
 def maintainer_scripts(pkg, paths, unit_policy):
     owners = audit.diversion_owners()
     divs = [(p, owners[p]) for p, k in audit.diversions().items() if k == pkg]
@@ -213,6 +221,15 @@ def maintainer_scripts(pkg, paths, unit_policy):
         body += '        grep -qx "user:$u" "$seen" && continue\n'
         body += '        if systemctl --global enable "$u" >/dev/null 2>&1; then echo "user:$u" >> "$seen"; '
         body += 'else echo "handtop: could not enable user unit $u (tried again by the next update)" >&2; fi\n    done\n'
+    if USER_GROUPS.get(pkg):
+        body += "    user=$(getent passwd 1000 | cut -d: -f1)\n"
+        body += '    if [ -n "$user" ]; then\n'
+        body += "        mkdir -p /var/lib/handtop\n        seen=/var/lib/handtop/units-enabled\n        touch \"$seen\"\n"
+        body += "        for g in %s; do\n" % " ".join(USER_GROUPS[pkg])
+        body += '            grep -qx "group:$g" "$seen" && continue\n'
+        body += '            if getent group "$g" >/dev/null && usermod -aG "$g" "$user"; then echo "group:$g" >> "$seen"; '
+        body += 'else echo "handtop: could not add $user to $g (tried again by the next update)" >&2; fi\n'
+        body += "        done\n    fi\n"
     if any(p.startswith("/etc/systemd/") for p in paths):
         body += "    [ -d /run/systemd/system ] && systemctl daemon-reload || true\n"
     if any(p.startswith("/etc/udev/") for p in paths):
