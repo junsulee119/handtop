@@ -178,6 +178,10 @@ echo "== FFmpeg holds released (09b), units"
 for u in handtop-update-apply handtop-update-boot-check handtop-recovery; do
   grep -qx "$u.service" "$ROOTFS/var/lib/handtop/units-enabled" && ok "$u enabled once" || bad "$u not in units-enabled"
 done
+grep -qx "group:systemd-journal" "$ROOTFS/var/lib/handtop/units-enabled" && ok "systemd-journal group recorded once" \
+  || bad "group:systemd-journal not in units-enabled"
+chroot "$ROOTFS" id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx systemd-journal && ok "$USER_NAME can read the system journal" \
+  || bad "$USER_NAME is not in systemd-journal"
 hu download >/dev/null 2>&1 && bad "download without a check" || ok "download needs a check first"
 
 echo "== check"

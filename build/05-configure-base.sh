@@ -50,7 +50,9 @@ F
 if ! in_chroot "id $USER_NAME" >/dev/null 2>&1; then
   in_chroot "useradd -m -s /bin/bash $USER_NAME"
 fi
-for g in sudo video render audio input netdev plugdev bluetooth; do
+# systemd-journal: the Reporter reads this boot's system and kernel log (cards made before this
+# get it from handtop-desktop, build/pkg/build-debs.py USER_GROUPS).
+for g in sudo video render audio input netdev plugdev bluetooth systemd-journal; do
   in_chroot "getent group $g >/dev/null && usermod -aG $g $USER_NAME || true"
 done
 in_chroot "echo '$USER_NAME:$USER_DEFAULT_PASSWORD' | chpasswd"

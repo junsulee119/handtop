@@ -88,6 +88,10 @@
 /var/lib/dpkg/info/libqrencode4:arm64.*	Same.
 /etc/ld.so.cache	Lists libqrencode.so.4.
 /var/lib/apt/extended_states	Records qrencode and libqrencode4 as installed.
+/etc/group	Adds the user to systemd-journal: the Reporter reads this boot's system and kernel log.
+/etc/gshadow	Same.
+/etc/group-	Backup usermod keeps of the previous /etc/group.
+/etc/gshadow-	Same, for /etc/gshadow.
 
 # ---- not from Handtop's changes
 /usr/bin/tailscale	Tailscale comes from its own repository, which ships newer releases than v0.5.1 had.
