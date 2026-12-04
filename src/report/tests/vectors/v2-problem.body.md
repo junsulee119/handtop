@@ -8,7 +8,7 @@ Speaker silent after sleep.
 | Platform | h700 |
 | Handtop | 0.6.0 |
 | Image | 20261204 |
-| Tag | Sound |
+| Category | Sound |
 
 ### Failed services
 

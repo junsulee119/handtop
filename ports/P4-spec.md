@@ -102,7 +102,7 @@ The first build was tested on an RG35XX H; these replace the earlier rules where
 
 As format 1, with `"format": 2`, `area` either an area or `null` (no tag), and each event
 `{"source", "line", "boot": 0 | -1, "time": "HH:MM:SS" (UTC) | null, "level": "error" | "warning" | "info", "group": name | null}`
-(`group`: the service or program, `[A-Za-z0-9@._:()/+-]{1,64}`). The issue text for format 2: the table's last row is `Tag` (the area's name, or `none`); `### Failed services` only when there are some; the events block is headed `Recent events (N lines, times in UTC)` and holds, per boot, a `--- previous boot ---` / `--- this boot ---` line, then `time mark group: line` per event (`E` error, `W` warning, a space otherwise; `--:--:--` without a time), a line from the same group as the one above indented by the group's width instead. Labels: no `area:` label without a tag. Shared vectors `v2-*`.
+(`group`: the service or program, `[A-Za-z0-9@._:()/+-]{1,64}`). The issue text for format 2: the table's last row is `Category` (the area's name, or `none`); `### Failed services` only when there are some; the events block is headed `Recent events (N lines, times in UTC)` and holds, per boot, a `--- previous boot ---` / `--- this boot ---` line, then `time mark group: line` per event (`E` error, `W` warning, a space otherwise; `--:--:--` without a time), a line from the same group as the one above indented by the group's width instead. Labels: no `area:` label without a category. Shared vectors `v2-*`.
 
 ### Issue text (made by the relay; the app's final screen shows the same text from `render.py`)
 

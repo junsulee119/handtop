@@ -8,7 +8,7 @@ See below.
 | Platform | h700 |
 | Handtop | 0.6.0 |
 | Image | 20261204 |
-| Tag | Other |
+| Category | Other |
 
 ### Failed services
 

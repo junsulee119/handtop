@@ -10,7 +10,7 @@ body:
   - type: dropdown
     id: area
     attributes:
-      label: Tag (optional)
+      label: Category (optional)
       description: Your guess at the area; it only helps sort the issue.
       options:
         - Display

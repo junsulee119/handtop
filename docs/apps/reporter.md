@@ -13,7 +13,7 @@ reports were sent or are waiting, next to **Sent reports**.
 Type the **title** and the optional **description** straight into their fields; press X
 for the system keyboard. If that keyboard isn't working, the small keyboard button next
 to a field opens Handtop's own on-screen keys for it. A problem starts with a suggested
-title. A **tag** (Display, Controls, Sound, Wi-Fi, …) is optional: it is your guess at
+title. A **category** (Display, Controls, Sound, Wi-Fi, …) is optional: it is your guess at
 the area and only helps sort the issue. A report without one is marked for triage.
 
 For a problem, the reporter collects the device details and recent logs in the
@@ -79,7 +79,7 @@ report service refuses a report). It apologises, offers **Try again later** as t
 alternative (below), copies the full report to the
 clipboard, saves it in Documents, and walks through the steps: **Open in Chromium** or
 the QR code opens the repository's *Problem report* or *Feature suggestion* form with the
-title, tag, model, RAM type, panel, Handtop version, image date and your description
+title, category, model, RAM type, panel, Handtop version, image date and your description
 filled in; sign in to GitHub, paste the full report into *Report from the handheld*,
 read it once more and create the issue. If the clipboard or QR code is unavailable, use
 the URL and the saved file shown there.
