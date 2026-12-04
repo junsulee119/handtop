@@ -145,8 +145,10 @@ def labwc_themerc(t):
 
 
 def wlogout_css(t, icons, width=DEFAULT_SIZE[0]):
-    # Keep GTK's padding, borders, and the launcher's margins and gaps in budget.
-    button_width = max(72, 150 + (width - DEFAULT_SIZE[0]) // 3)
+    # Keep GTK's padding, borders, and the launcher's margins and gaps in budget. 150 px fits three
+    # columns in 640 px with the 2 px border of a 1 px theme; thicker borders (2 * t.borders each side)
+    # come out of the button, or High contrast, Pocket and Signal end up a few pixels too wide.
+    button_width = max(72, 150 + (width - DEFAULT_SIZE[0]) // 3 - 4 * (t.borders - 1))
     c = lambda k: C.css(t.colors[f"powermenu.{k}"])    # noqa: E731
     rules = "\n".join(f'#{a:<9} {{ background-image: image(url("{icons}/power-{a}.png")); }}'
                       for a in S.POWER_ACTIONS)
@@ -167,8 +169,9 @@ button {{
 }}
 /* Highlight = the button under the pointer only (the D-pad moves the pointer, never GTK's focus);
    keyboard focus (a USB keyboard's arrows / Tab) is a thin outline. */
-/* Battery saver's label is the longest ("Battery saver: Off"). */
-#saver {{ font-size: 18px; }}
+/* Battery saver's label is the longest ("Battery saver: Off") and sets its column's width when a
+   theme's font is wide (Pocket) or bold (Signal): small enough that all three columns still fit. */
+#saver {{ font-size: 16px; }}
 /* wlogout 1.2.2 fills the rest of the grid's last column with an empty button: draw nothing. */
 button:not(#sleep):not(#reboot):not(#logout):not(#shutdown):not(#saver) {{
   background-color: transparent; border-color: transparent;

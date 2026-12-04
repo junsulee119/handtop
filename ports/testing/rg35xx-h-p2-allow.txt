@@ -95,6 +95,10 @@
 /etc/group-	Backup usermod keeps of the previous /etc/group.
 /etc/gshadow-	Same, for /etc/gshadow.
 
+# ---- layout fixes for large text (checked 2026-12-04)
+/etc/wlogout/style.css	Power menu: Battery saver's label 16 px (was 18) so three columns fit 640 px in every theme.
+/usr/local/lib/rg35xxh-update/**	Update app: the busy label has a minimum width, so large text no longer makes a new window taller than the screen.
+
 # ---- not from Handtop's changes
 /usr/bin/tailscale	Tailscale comes from its own repository, which ships newer releases than v0.5.1 had.
 /usr/sbin/tailscaled	Same.

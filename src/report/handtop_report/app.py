@@ -271,10 +271,11 @@ class App:
 
         def done(results):
             self.sending = False
+            # Redraw only when something changed, so the start screen doesn't flicker on opening.
             if results:
                 send.notify(results)
-            if self.view in ("home", "history"):
-                getattr(self, self.view)()
+                if self.view in ("home", "history"):
+                    getattr(self, self.view)()
 
         self._run(work, done)
 
@@ -299,7 +300,7 @@ class App:
                              "An idea for Handtop: a feature, an app, a better way to do something.",
                              lambda: self.details("suggestion")))
         status = Gtk.Box(spacing=8)
-        self.status_label = styled(label(""), "rp-dim")
+        self.status_label = styled(label("Reading saved reports…"), "rp-dim")
         status.pack_start(self.status_label, True, True, 0)
         status.pack_end(button("Sent reports", self.history), False, False, 0)
         page.put(status)
