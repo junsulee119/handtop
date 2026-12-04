@@ -97,7 +97,7 @@ def render(report) -> tuple[str, str, list[str]]:
             parts.append(f"### Failed services\n\n{units}")
         events = report["events"]
         parts.append(_events_block(event_text(events),
-                                   f"Recent events ({len(events)} lines, times in UTC)"))
+                                   f"System logs ({len(events)} lines, times in UTC)"))
     elif problem:
         units = "\n".join(_unit_item(unit) for unit in report["failed_units"]) or "none"
         parts.append(f"### Failed units\n\n{units}")

@@ -14,7 +14,7 @@ See below.
 
 - ``odd`unit.service``
 
-<details><summary>Recent events (1 lines, times in UTC)</summary>
+<details><summary>System logs (1 lines, times in UTC)</summary>
 
 ````text
 --- this boot ---

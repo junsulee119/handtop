@@ -10,7 +10,7 @@ _No description._
 | Image | 20261204 |
 | Category | none |
 
-<details><summary>Recent events (1 lines, times in UTC)</summary>
+<details><summary>System logs (1 lines, times in UTC)</summary>
 
 ```text
 --- this boot ---

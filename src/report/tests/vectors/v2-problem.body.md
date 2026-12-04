@@ -14,7 +14,7 @@ Speaker silent after sleep.
 
 - `alsa-restore.service`
 
-<details><summary>Recent events (6 lines, times in UTC)</summary>
+<details><summary>System logs (6 lines, times in UTC)</summary>
 
 ```text
 --- previous boot ---

@@ -19,7 +19,7 @@ the area and only helps sort the issue. A report without one is marked for triag
 For a problem, the reporter collects the device details and recent logs in the
 background while you type.
 
-## Recent events (problems)
+## System logs (problems)
 
 The logs come from **this boot and the previous one**, so a problem that froze the
 handheld and needed a restart still shows what happened before it. They are grouped by
@@ -52,9 +52,9 @@ collected.
 
 ## Preview and Submit
 
-**Continue** shows the public preview under the notice that everything shown is posted
+**Continue** shows the issue preview under the notice that everything in the box is posted
 as a public issue anyone can read: the issue laid out roughly as GitHub shows it, with
-the recent events folded. **Show the exact text** switches to the exact title and text
+the system logs folded. **Show the exact text** switches to the exact title and text
 that will be posted, report ID included. Nothing is saved or sent before you select
 **Submit as public issue**.
 
