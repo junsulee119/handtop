@@ -72,18 +72,25 @@ def fallback_details(report_id):
         copied = fallback.copy_to_clipboard(data["text"])
     except Exception:
         copied = False
-    png = None
+    return url, path, copied, qr_bytes(url)
+
+
+def qr_bytes(url):
+    """The QR code for url as PNG bytes, or None (qrencode missing or failing). Runs qrencode, so
+    call it from a worker thread."""
     try:
         with tempfile.TemporaryDirectory(prefix="handtop-report-") as scratch:
             image = Path(scratch) / "issue.png"
             if fallback.qr_png(url, str(image)):
-                png = image.read_bytes()
+                return image.read_bytes()
     except Exception:
         pass
-    return url, path, copied, png
+    return None
 
 
-def qr_image(png):
+def qr_image(png, size=320, grow=False):
+    """The code as an image no wider than size. With grow, a smaller code is enlarged to about size,
+    keeping every module the same whole number of pixels (qrencode draws 3 px modules)."""
     if png is None:
         return None
     try:
@@ -91,8 +98,14 @@ def qr_image(png):
         image = GdkPixbuf.Pixbuf.new_from_stream(stream)
     except GLib.Error:
         return None
-    if image.get_width() > 320:
-        image = image.scale_simple(320, 320, GdkPixbuf.InterpType.NEAREST)
+    width = image.get_width()
+    if width > size:
+        image = image.scale_simple(size, size, GdkPixbuf.InterpType.NEAREST)
+    elif grow and width >= 3:
+        modules = width // 3
+        target = modules * (size // modules)
+        if target > width:
+            image = image.scale_simple(target, target, GdkPixbuf.InterpType.NEAREST)
     return Gtk.Image.new_from_pixbuf(image)
 
 
@@ -614,10 +627,12 @@ class App:
             except (OSError, ValueError) as error:
                 return "error", str(error), None
             try:
-                return "result", report_id, send.send_one(report_id)
+                sent = send.send_one(report_id)
             except Exception:
                 # The report is saved; the retry timer and the network hook send it.
-                return "result", report_id, None
+                return "result", report_id, None, None
+            code = qr_bytes(sent.url) if sent is not None and sent.status == "sent" and sent.url else None
+            return "result", report_id, sent, code
 
         def done(outcome):
             if self.page is not page:
@@ -630,7 +645,7 @@ class App:
                 result.put(label(outcome[1] if outcome is not None else "Could not save the report."))
                 result.show_all()
                 return
-            _, report_id, sent = outcome
+            _, report_id, sent, code = outcome
             if sent is not None and sent.status == "failed":
                 self._show_fallback(report_id, back=self.home)
                 return
@@ -641,9 +656,24 @@ class App:
                       "Thanks a lot! Ideas like yours shape where Handtop goes next.")
             if posted:
                 result.put(styled(label(f"Posted as issue #{sent.issue}."), "rp-heading"))
-                result.put(label(thanks))
-                result.put(styled(label(sent.url), "rp-dim"))
-                error = result.put(label(""))
+                # Text on the left; the code for the issue page on the right, for a phone.
+                columns = result.put(Gtk.Box(spacing=16))
+                text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                text.pack_start(label(thanks), False, False, 0)
+                text.pack_start(styled(label(sent.url), "rp-dim"), False, False, 0)
+                error = label("")
+                text.pack_start(error, False, False, 0)
+                columns.pack_start(text, True, True, 0)
+                image = qr_image(code, 200, grow=True)
+                if image is not None:
+                    side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                    side.pack_start(image, False, False, 0)
+                    caption = styled(label("Scan to open it on your phone"), "rp-dim")
+                    caption.set_justify(Gtk.Justification.CENTER)
+                    caption.set_xalign(0.5)
+                    caption.set_max_width_chars(16)
+                    side.pack_start(caption, False, False, 0)
+                    columns.pack_end(side, False, False, 0)
                 result.advance("Open in Chromium", lambda: open_github(sent.url, error))
             else:
                 result.put(styled(label("Saved. It will be sent when you're online."), "rp-heading"))
