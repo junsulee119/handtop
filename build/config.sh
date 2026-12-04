@@ -82,3 +82,13 @@ lock_work() {
   exec {work_fd}<"$WORK"
   flock -n "$work_fd" || die "another build or test is using $WORK"
 }
+
+# Several read-only users of the finished rootfs at once (the virtual tests, one per model). A build or a
+# test that changes WORK still needs lock_work, which fails while any of them run, and the other way round.
+lock_work_shared() {
+  local work_fd
+  assert_build_paths
+  mkdir -p "$WORK"
+  exec {work_fd}<"$WORK"
+  flock -s -n "$work_fd" || die "a build or test that changes $WORK is running"
+}
