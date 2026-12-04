@@ -604,6 +604,21 @@ def app(name):
             n.hline(8 + i, 18 - i, 8 + i, "V")
         n.vline(11, 0, 7, "E")
         a.paste(n.outlined("K"), 0, 0)
+    elif name == "reporter":
+        # a light bulb with a black "!": yellow glass with a white glint, a grey screw base
+        n = Art(28, 28)
+        for y in range(1, 19):
+            for x in range(4, 24):
+                if (x - 13.5) ** 2 + (y - 9.5) ** 2 <= 9.5 ** 2 and y <= 17:
+                    n.px(x, y, "Y")
+        n.rect(9, 17, 18, 19, "Y")
+        n.rect(8, 4, 9, 5, "W"); n.px(7, 6, "W")
+        for i, y in enumerate(range(20, 25)):
+            n.hline(9, 18, y, "G" if i % 2 else "S")
+        n.hline(11, 16, 25, "G")
+        n.rect(13, 4, 14, 11, "K")
+        n.rect(13, 14, 14, 15, "K")
+        a = n.outlined("K")
     elif name == "music":
         # two beamed notes, navy with a black outline
         n = Art(28, 28)

@@ -66,7 +66,9 @@
 /usr/local/lib/handtop-report	Reporter module directory.
 /usr/local/lib/handtop-report/**	Reporter module.
 /usr/local/share/applications/handtop-report.desktop	Reporter in the app drawer.
-/usr/local/share/icons/hicolor/scalable/apps/handtop-report.png	Reporter icon.
+/usr/local/share/icons/hicolor/scalable/apps/handtop-report.png	Reporter icon (Handtop dark's).
+/usr/local/share/rg35xxh/icons/app-reporter*.png	Reporter icon for Handtop dark and light.
+/usr/share/rg35xxh/themes/*/icons/apps/reporter*.png	Reporter icon in the built-in themes.
 /usr/local/share/handtop-report	Reporter settings directory.
 /usr/local/share/handtop-report/relay.conf	The report relay's address.
 /etc/systemd/user/handtop-report-send*	User units that send queued reports (path, timer, services).
