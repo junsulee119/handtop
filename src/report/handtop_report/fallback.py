@@ -1,39 +1,50 @@
 """Prepare a manual issue from the saved report."""
 
-from html import escape
 from pathlib import Path
-import re
 import subprocess
 from urllib.parse import urlencode
 
-from . import config, queue, render
+from . import _profile_tools, config, queue, render
 from .format import AREAS
 
-_DEVICE_FIELDS = (("model", "Model"), ("ram", "RAM"), ("variant", "Panel"),
-                  ("platform", "Platform"), ("handtop", "Handtop"), ("image", "Image"))
+_TEMPLATES = {"problem": ("problem.yml", "happened"), "suggestion": ("suggestion.yml", "suggestion")}
 
 
-def _cell(value):
-    escaped = escape(value if value is not None else "unknown", quote=False).replace("|", r"\|")
-    return re.sub(r"@(?=[\w-])", "@\u200b", escaped)
+def _model_option(model):
+    """The issue form's option for a model: "RG35XX H (rg35xx-h)", from the profile's name."""
+    if not model:
+        return "Other or unknown"
+    try:
+        profiles = _profile_tools()
+        profile = profiles.load(model) if profiles is not None else None
+        name = profile.get("name", None) if profile is not None else None
+    except Exception:
+        name = None
+    if not isinstance(name, str) or not name:
+        return "Other or unknown"
+    return f"{name.removeprefix('Anbernic ')} ({model})"
 
 
 def _issue_url(report, title):
-    base = "https://github.com/" + config._repository() + "/issues/new?"
+    """GitHub's issue form for the report's kind, with the title and device fields filled in, and
+    the description when it fits. The full report goes into the form's "Report from the handheld"
+    field by hand (clipboard / saved file): a URL can't carry it. No labels: the form adds its own."""
+    template, text_field = _TEMPLATES[report["kind"]]
+    device = report["device"]
     area = report["area"]
-    tag = AREAS[area] if report["format"] == 2 and area in AREAS else area if area else "none"
-    rows = ["| Field | Value |", "| --- | --- |",
-            f"| {'Tag' if report['format'] == 2 else 'Area'} | {_cell(tag)} |"]
-
-    def url(table):
-        # No labels: GitHub drops them for people without triage access to the repository.
-        return base + urlencode({"title": title, "body": "\n".join(table)})
-
-    for key, label in _DEVICE_FIELDS:
-        row = f"| {label} | {_cell(report['device'].get(key))} |"
-        if len(url(rows + [row])) <= 2000:
-            rows.append(row)
-    return url(rows)
+    fields = [("template", template), ("title", title)]
+    if area in AREAS:
+        fields.append(("area", AREAS[area]))
+    fields.append(("model", _model_option(device.get("model"))))
+    ram = (device.get("ram") or "").upper()
+    fields.append(("ram", ram if ram in ("DDR3", "DDR4") else "Unknown"))
+    optional = [("panel", device.get("variant")), ("handtop", device.get("handtop")),
+                ("image", device.get("image")), (text_field, report.get("text") or None)]
+    base = "https://github.com/" + config._repository() + "/issues/new?"
+    for name, value in optional:
+        if value and len(base + urlencode(fields + [(name, value)])) <= 2000:
+            fields.append((name, value))
+    return base + urlencode(fields)
 
 
 def fallback(report_id) -> dict:

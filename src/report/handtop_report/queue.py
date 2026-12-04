@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import stat
 import tempfile
+import time
 from uuid import UUID, uuid4
 
 from . import format as report_format
@@ -237,3 +238,28 @@ def sent():
 def failed():
     """Return the reports that need to be posted manually."""
     return [{**record["report"], "message": record["message"]} for record in _records("failed")]
+
+
+RETRY_LATER_SECONDS = 3600
+
+
+def retry_later(report_id) -> bool:
+    """Put a report the relay refused for good back in the queue, to be tried again every hour
+    with the same ID (for when the report service is down or being fixed). False if it is no
+    longer waiting for manual posting or the sender holds the lock."""
+    failed_path = _path("failed", report_id)
+    try:
+        with _send_lock() as acquired:
+            if not acquired:
+                return False
+            record = _read_record(failed_path)
+            if record is None:
+                return False
+            now = time.time()
+            record.update(status="queue", retry_started=now, retry_at=now + RETRY_LATER_SECONDS)
+            record.pop("message", None)
+            _write_record(failed_path, record)
+            _move(failed_path, _state_dir() / "queue" / failed_path.name)
+            return True
+    except OSError:
+        raise OSError("Could not save the report.") from None

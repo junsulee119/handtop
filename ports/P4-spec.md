@@ -58,6 +58,7 @@ The first build was tested on an RG35XX H; these replace the earlier rules where
 4. **Kernel, system, sound and Handtop update, panel, display and sleep lines** are kept with identifiers and chosen names replaced (`redact_line(strict=False)`); network and Bluetooth daemons, controller and input services and session logs keep only known messages.
 5. **Sending:** a timed notice (with the count when several) for reports sent in the background; waiting reports go out as soon as the network is back (NetworkManager hook, and the app while open) and with **Send now**; the retry timer exists only while a report waits (started by a path unit, stopped by the sender) and runs every 5 minutes.
 6. **Format 2** (below); the relay accepts formats 1 and 2.
+7. **Posting by hand** apologises and walks through the steps, and opens the repository's issue forms (`problem.yml` / `suggestion.yml`) with the title, tag, device fields and description filled in; the forms gain a *Report from the handheld* field for the pasted report. **Try again later** keeps a refused report in the queue instead (same ID, tried every hour and with Send now).
 
 ## Tasks
 

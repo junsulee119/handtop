@@ -1,14 +1,15 @@
 name: Feature suggestion
-description: Suggest a change to Handtop.
+description: An idea for Handtop. The Reporter app on the handheld fills this in for you.
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: This issue is public. Include only details you want to share.
+      value: Thank you for the idea. The issue is public; include only details you want to share.
   - type: dropdown
     id: area
     attributes:
-      label: Area
+      label: Tag (optional)
+      description: Your guess at the area; it only helps sort the issue.
       options:
         - Display
         - Controls
@@ -21,7 +22,7 @@ body:
         - Apps
         - Other
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: model
     attributes:
@@ -39,17 +40,29 @@ body:
     attributes:
       label: RAM type
       options:
-        - DDR3
         - DDR4
+        - DDR3
         - Unknown
     validations:
       required: true
   - type: input
+    id: panel
+    attributes:
+      label: Panel
+      description: Only some models have more than one screen panel (the RG35XX H's regular or rev6).
+      placeholder: regular
+  - type: input
     id: handtop
     attributes:
       label: Handtop version
-      description: Use the version shown on your device, if known.
+      description: Shown in Update, if known.
       placeholder: "0.6.0"
+  - type: input
+    id: image
+    attributes:
+      label: Image date
+      description: The date in the name of the image you flashed, if known.
+      placeholder: "20261204"
   - type: textarea
     id: suggestion
     attributes:
@@ -57,3 +70,11 @@ body:
       description: Describe the change and how you would use it.
     validations:
       required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the handheld
+      description: >-
+        If the Reporter couldn't send your report, it copied the full text to the clipboard and saved it in
+        Documents (handtop-report-<ID>.md). Paste it here. It was cleaned on the device, but read it once more
+        before posting.
