@@ -60,6 +60,35 @@
 /var/lib/dpkg/info/handtop-core.list	Files of the changed handtop-core package.
 /var/lib/dpkg/info/handtop-desktop.list	Files of the changed handtop-desktop package.
 
+# ---- added by the reporter (checked 2026-12-04 against v0.5.1)
+/usr/local/bin/handtop-report	Reporter app launcher.
+/usr/local/bin/handtop-report-send	Sends queued reports (user timer).
+/usr/local/lib/handtop-report	Reporter module directory.
+/usr/local/lib/handtop-report/**	Reporter module.
+/usr/local/share/applications/handtop-report.desktop	Reporter in the app drawer.
+/usr/local/share/icons/hicolor/scalable/apps/handtop-report.png	Reporter icon.
+/usr/local/share/handtop-report	Reporter settings directory.
+/usr/local/share/handtop-report/relay.conf	The report relay's address.
+/etc/systemd/user/handtop-report-send.*	User timer and service that retry queued reports.
+/etc/systemd/user/timers.target.wants	The user timer enabled for every user.
+/etc/systemd/user/timers.target.wants/handtop-report-send.timer	Same.
+/var/lib/handtop/units-enabled	Records the user timer as enabled once (user:handtop-report-send.timer).
+/etc/handtop/model	Adds image=YYYYMMDD, the image's build date shown in reports.
+/boot/firmware/REPORTING.txt	How to report a problem from a PC when the desktop doesn't start.
+/var/lib/dpkg/info/handtop-desktop.conffiles	The reporter's user units and relay.conf are configuration files.
+/var/lib/dpkg/info/handtop-desktop.postinst	Enables the user timer once (systemctl --global enable).
+/usr/bin/qrencode	qrencode (Debian): QR code for posting a report by hand.
+/usr/lib/aarch64-linux-gnu/libqrencode.so.4*	Same (libqrencode4).
+/usr/share/doc/qrencode	Same.
+/usr/share/doc/qrencode/*	Same.
+/usr/share/doc/libqrencode4	Same.
+/usr/share/doc/libqrencode4/*	Same.
+/usr/share/man/man1/qrencode.1.gz	Same.
+/var/lib/dpkg/info/qrencode.*	Same.
+/var/lib/dpkg/info/libqrencode4:arm64.*	Same.
+/etc/ld.so.cache	Lists libqrencode.so.4.
+/var/lib/apt/extended_states	Records qrencode and libqrencode4 as installed.
+
 # ---- not from Handtop's changes
 /usr/bin/tailscale	Tailscale comes from its own repository, which ships newer releases than v0.5.1 had.
 /usr/sbin/tailscaled	Same.
