@@ -41,6 +41,8 @@ for a in theme:app-theme external-controller:app-external-controller display:app
          videos:app-videos music:app-music update:app-update; do
   install -m644 "$TOP/overlay/usr/local/share/rg35xxh/icons/${a#*:}.png" "$H/rg35xxh-${a%%:*}.png"
 done
+# The Reporter's icon name is handtop-report (newer apps use the Handtop name).
+install -m644 "$TOP/overlay/usr/local/share/rg35xxh/icons/app-reporter.png" "$H/handtop-report.png"
 # micro's package names its icon by path (/usr/share/micro/micro-logo-mark.svg); Handtop's
 # micro.desktop names it "micro" (overlay), so a theme asking for micro's own icon ("system")
 # finds it under that name.

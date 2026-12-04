@@ -88,5 +88,5 @@ the queue with the same report ID and is sent by itself once the service accepts
 again (tried every hour, and at once with **Send now**).
 
 For problems before the desktop opens, see `REPORTING.txt` on the SD card's boot
-partition. The Reporter icon can be rebuilt with
-`python3 tools/icons/gen_reporter_icon.py overlay/usr/local/share/icons/hicolor/scalable/apps`.
+partition. The Reporter's icon (a light bulb with a "!") is the themes' `apps/reporter`
+slot; Handtop dark and light's comes from `tools/icons/gen_reporter_icon.py`.
