@@ -107,6 +107,45 @@ class RedactionTests(unittest.TestCase):
             with self.subTest(line=before):
                 self.assertEqual(redact.redact_line(before), after)
 
+    def test_diagnostic_mode_keeps_redacted_lines(self):
+        # Real kernel, service and sound lines from an RG35XX H, plus lines that carry chosen names.
+        cases = (
+            ("KASLR disabled due to lack of seed", "KASLR disabled due to lack of seed"),
+            ("panel-mipi spi0.0: supply io not found, using dummy regulator",
+             "panel-mipi spi0.0: supply io not found, using dummy regulator"),
+            ("sunxi-mmc 4021000.mmc: card claims to support voltages below defined range",
+             "sunxi-mmc 4021000.mmc: card claims to support voltages below defined range"),
+            ("WARNING: drivers/gpu/drm/drm_mode_object.c:46 at drm_mode_object_add+0x84/0x8c, "
+             "CPU#0: kworker/u16:2/47",
+             "WARNING: drivers/gpu/drm/drm_mode_object.c:46 at drm_mode_object_add+0x84/0x8c, "
+             "CPU#0: kworker/u16:2/47"),
+            ("x29: ffff8000822c3510 x28: 0000000000000033 x27: ffff00000497b080", None),
+            (" drm_mode_object_add+0x84/0x8c (P)", None),
+            ("Call trace:", None),
+            ("pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)", None),
+            ("wp-node: failed to create node from factory 'spa-node-factory'",
+             "wp-node: failed to create node from factory 'spa-node-factory'"),
+            ("/usr/lib/udev/rules.d/90-alsa-restore.rules:18 GOTO=\"alsa_restore_std\" has no matching label, ignoring.",
+             "<path>:18 GOTO=\"alsa_restore_std\" has no matching label, ignoring."),
+            ("usb 1-1: Product: River's Phone", "usb 1-1: Product: <name>"),
+            ("usb 1-1.2: Manufacturer: Acme", "usb 1-1.2: Manufacturer: <name>"),
+            ("usb 1-1: SerialNumber: 0123456789", "usb 1-1: SerialNumber: <serial>"),
+            ("input: River's Keyboard as /devices/platform/soc/usb1/1-1/input/input9",
+             "input: <name> as <path>"),
+            ("hid-generic 0005:045E:02E0.0001: input,hidraw0: BLUETOOTH HID v0.01 Gamepad "
+             "[Sam's Controller] on 24:6f:28:aa:bb:cc",
+             "hid-generic 0005:045E:02E0.0001: input,hidraw0: BLUETOOTH HID v0.01 Gamepad [<name>] on <mac>"),
+            ("rfcomm: device name=Living room speaker", "rfcomm: device name=<name>"),
+            ("bt: connected, name: Kitchen speaker; rssi -40", "bt: connected, name: <name>; rssi -40"),
+            ("Failed to mount 'Holiday photos 2026'", "Failed to mount '<text>'"),
+            ("pocket-test: river logged in", "<host>: <user> logged in"),
+        )
+        for before, after in cases:
+            with self.subTest(line=before):
+                self.assertEqual(redact.redact_line(before, strict=False), after)
+        # Strict mode (network daemons, session logs) is unchanged.
+        self.assertIsNone(redact.redact_line("KASLR disabled due to lack of seed"))
+
     def test_ambiguous_lines_are_dropped(self):
         lines = (
             "wlan0: Associated with The Cafe Guest Network",

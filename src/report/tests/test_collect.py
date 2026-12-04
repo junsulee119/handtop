@@ -15,8 +15,9 @@ from handtop_report.format import DEVICE_FIELDS, LIMITS, validate
 _BOOT = datetime(2026, 12, 3, 10).timestamp()
 
 
-def _row(line, seconds, identifier="systemd", unit=None, transport="stdout", wall=None):
+def _row(line, seconds, identifier="systemd", unit=None, transport="stdout", wall=None, comm=None):
     return json.dumps({
+        "_COMM": comm,
         "__MONOTONIC_TIMESTAMP": str(seconds * 1_000_000),
         "__REALTIME_TIMESTAMP": str(round((_BOOT + (seconds if wall is None else wall)) * 1_000_000)),
         "SYSLOG_IDENTIFIER": identifier,
@@ -203,13 +204,47 @@ class CollectorTests(unittest.TestCase):
                          ["eth0: link is up", "eth0: link is down"])
 
     def test_event_cap_and_zero_limit(self):
-        self.responses["journal"] = [_row("eth0: link is up", index) for index in range(225)]
+        self.responses["journal"] = [_row(f"eth{index}: link is up", index) for index in range(225)]
         self.responses["journal"].append(_row("eth0: link is down", 226))
         self.assertEqual(collect.recent_events(0), [])
         self.assertEqual(self.commands, [])
         events = collect.recent_events(500)
         self.assertEqual(len(events), LIMITS["events"])
         self.assertEqual(events[-1]["line"], "eth0: link is down")
+
+    def test_repeated_lines_shown_once_with_count(self):
+        self.responses["journal"] = [
+            _row("mod.rt: RTKit error: org.freedesktop.DBus.Error.ServiceUnknown", 1, identifier="pipewire"),
+            _row("wp-node: failed to create node from factory 'spa-node-factory'", 2, identifier=None,
+                 comm="wireplumber"),
+            _row("mod.rt: RTKit error: org.freedesktop.DBus.Error.ServiceUnknown", 3, identifier="pipewire"),
+        ]
+        self.assertEqual([event["line"] for event in collect.recent_events()], [
+            "wp-node: failed to create node from factory 'spa-node-factory'",
+            "mod.rt: RTKit error: org.freedesktop.DBus.Error.ServiceUnknown (repeated 2 times)",
+        ])
+
+    def test_diagnostic_and_strict_sources(self):
+        self.responses["journal"] = [
+            _row("profiles/sap/server.c:sap_server_register() Can't listen at channel 8.", 1,
+                 identifier="bluetoothd"),
+            _row("Using DNS server for private-site.example", 2, identifier="systemd-resolved"),
+            _row("Failed to start alsa-restore.service - Save/Restore Sound Card State.", 3),
+            _row("a password is required ; COMMAND=/usr/bin/secret", 4, identifier="sudo"),
+        ]
+        self.responses["kernel"] = [
+            _row("KASLR disabled due to lack of seed", 1, transport="kernel"),
+            _row("x29: ffff8000822c3510 x28: 0000000000000033", 2, transport="kernel"),
+        ]
+        self.responses["handtop"] = [
+            _row("rg35xxh-btpad: paired with Anna's watch", 5, unit="rg35xxh-btpad.service"),
+            _row("handtop-update: Release file expired", 6, identifier="handtop-update"),
+        ]
+        self.assertEqual([(event["source"], event["line"]) for event in collect.recent_events()], [
+            ("kernel", "KASLR disabled due to lack of seed"),
+            ("journal", "Failed to start alsa-restore.service - Save/Restore Sound Card State."),
+            ("handtop", "handtop-update: Release file expired"),
+        ])
 
     def test_drafts_and_room_for_user_text(self):
         with patch.object(collect, "failed_units") as units, patch.object(collect, "recent_events") as recent:
