@@ -57,7 +57,9 @@ focused_test_model() {
 prepare_headless() {
   [ "$EUID" -eq 0 ] || die "headless screenshots need root to mount the test chroot"
   assert_rootfs
-  lock_work
+  # virtual-test.sh runs one model per process and may run several at once (--model all); the
+  # focused tests share their screenshot folder and keep the exclusive lock.
+  if [ "${HEADLESS_SHARED:-0}" = 1 ]; then lock_work_shared; else lock_work; fi
   umask 022
   assert_no_mounts "$ROOTFS"
   HEADLESS_SCRATCH=$(mktemp -d "$WORK/headless.XXXXXX")
@@ -376,13 +378,18 @@ virtual_test_main() {
       --all-themes) [ -z "$theme" ] || die "use either --theme ID or --all-themes"; all=1 ;;
       --list) list=1 ;;
       -h|--help)
-        echo "Usage: $0 --model ID [--theme ID | --all-themes] [--list]"
+        echo "Usage: $0 --model ID|all [--theme ID | --all-themes] [--list]"
+        echo "  --model all   every model of the platform at the same time, one log each in work/screens/"
         return ;;
       *) die "unknown option '$1' (see --help)" ;;
     esac
     shift
   done
   [ -n "$model" ] || die "--model ID is required (see --help)"
+  if [ "$model" = all ]; then
+    virtual_test_all "$theme" "$all" "$list"
+    return
+  fi
   select_test_model "$model"
   for view in "$TOP"/src/theme/themes/*/theme.json; do
     [ -f "$view" ] && available+=("$(basename "$(dirname "$view")")")
@@ -405,7 +412,13 @@ virtual_test_main() {
     return
   fi
 
-  prepare_headless
+  # The finished rootfs is only read (mounted read-only per session), so models can run in parallel;
+  # one run per model at a time, since each one replaces its model's screenshots.
+  local model_fd
+  mkdir -p "$WORK/screens"
+  exec {model_fd}>"$WORK/screens/.$TEST_MODEL.lock"
+  flock -n "$model_fd" || die "a virtual test of $TEST_MODEL is already running"
+  HEADLESS_SHARED=1 prepare_headless
   virtual_test_runner > "$HEADLESS_STAGE/run"
   chmod 755 "$HEADLESS_STAGE/run"
   for name in "${themes[@]}"; do
@@ -440,6 +453,36 @@ virtual_test_main() {
     dest="$WORK/screens/$TEST_MODEL/$name"
     printf '\n%s\n' "$dest"
     cat "$dest/report.txt"
+  done
+  return "$failed"
+}
+
+# --model all: every model of the platform at once, each in its own process (and its own labwc
+# session, scratch folder and screenshot folder), with its output in work/screens/<model>.log.
+virtual_test_all() {
+  local theme="$1" all="$2" list="$3" i rc failed=0
+  local -a models=() pids=() options=()
+  [ "$list" -eq 0 ] || die "--list needs one model: --model ID"
+  [ -z "$theme" ] || options+=(--theme "$theme")
+  [ "$all" -eq 0 ] || options+=(--all-themes)
+  read -r -a models <<< "$("$TOP/overlay/usr/local/bin/handtop-profile" --root "$TOP/ports/profiles" \
+    models --platform "$PLATFORM" | tr '\n' ' ')"
+  [ "${#models[@]}" -gt 0 ] || die "no model profiles for $PLATFORM"
+  mkdir -p "$WORK/screens"
+  for i in "${!models[@]}"; do
+    printf 'Started %s: %s\n' "${models[$i]}" "$WORK/screens/${models[$i]}.log"
+    bash "$(realpath "$0")" --model "${models[$i]}" "${options[@]}" > "$WORK/screens/${models[$i]}.log" 2>&1 &
+    pids+=("$!")
+  done
+  for i in "${!models[@]}"; do
+    rc=0
+    wait "${pids[$i]}" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      printf '%s: passed\n' "${models[$i]}"
+    else
+      printf '%s: FAILED (exit %s; see %s)\n' "${models[$i]}" "$rc" "$WORK/screens/${models[$i]}.log"
+      failed=1
+    fi
   done
   return "$failed"
 }

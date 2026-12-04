@@ -12,10 +12,15 @@ host with root privileges for the Linux mount and process namespaces.
 
 ~~~sh
 sudo tools/virtual-test.sh --model rgcubexx --theme handtop-high-contrast
-for model in rg35xx-h rg40xx-v rgcubexx rg35xx-sp; do
-    sudo tools/virtual-test.sh --model "$model" --all-themes
-done
+sudo tools/virtual-test.sh --model all --all-themes
 ~~~
+
+`--model all` runs every model of the platform at the same time, each in its own
+process with its output in `work/screens/<model>.log`, and lists which passed at the
+end. Most of a run is spent waiting for windows under emulation, so all models take
+about as long as one. The runs only read the build root, so they share the lock on
+`work/`: a build or another test that changes `work/` refuses to start while they run,
+and they refuse to start during one. Two runs of the same model can't overlap.
 
 The default is Handtop dark. Use the theme IDs in `src/theme/themes/` with
 `--theme`. Each theme gets a fresh labwc session on `HEADLESS-1` at the model's
