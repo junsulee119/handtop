@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -27,6 +28,11 @@ def _row(line, seconds, identifier="systemd", unit=None, transport="stdout", wal
         "_TRANSPORT": transport,
         "MESSAGE": line,
     })
+
+
+def utc(seconds):
+    # Report times are UTC; the test boot time is local, so the expected clock depends on the host.
+    return time.strftime("%H:%M:%S", time.gmtime(_BOOT + seconds))
 
 
 def pairs(events):
@@ -190,7 +196,7 @@ class CollectorTests(unittest.TestCase):
         self.responses["handtop"] = [_row("PM: suspend exit", 8, unit="systemd-suspend.service")]
         self.write_log("labwc.log", ["Unable to open Wayland display"], -10)
         self.assertEqual(collect.recent_events(), [{"source": "handtop", "line": "PM: suspend exit", "boot": 0,
-                                                    "time": "01:00:08", "level": "info",
+                                                    "time": utc(8), "level": "info",
                                                     "group": "systemd-suspend"}])
 
     def test_session_tail_drops_partial_record(self):
@@ -240,7 +246,7 @@ class CollectorTests(unittest.TestCase):
             (0, "warning", "kernel", "KASLR disabled due to lack of seed"),
             (0, "info", "waybar", "DSI-1 was removed"),
         ])
-        self.assertEqual(events[0]["time"], "01:00:05")
+        self.assertEqual(events[0]["time"], utc(5))
         # With room for two lines: the error from the previous boot, then this boot's warning.
         self.assertEqual([e["line"] for e in collect.recent_events(limit=2)],
                          ["mmc0: error -110 whilst initialising SD card", "KASLR disabled due to lack of seed"])
