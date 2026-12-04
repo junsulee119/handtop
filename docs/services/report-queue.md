@@ -42,11 +42,18 @@ default directory. The sender posts only the
 stored report, with redirects disabled.
 
 The app shows queued reports, sent issue links and permanent failures. On a permanent
-failure it offers a GitHub issue form and saves the full Markdown body in
-`~/Documents/handtop-report-<id>.md`. The form URL contains the title, the tag and the
-device summary, without labels (GitHub drops them for people without triage access). A
-field that would make it longer than 2,000 characters is omitted from the URL. To post manually, sign
-in to GitHub and paste the full body from the clipboard or the saved file. `REPORTING.txt` on the
+failure it saves the full Markdown body in `~/Documents/handtop-report-<id>.md` and
+offers the repository's issue form (`.github/ISSUE_TEMPLATE/problem.yml` or
+`suggestion.yml`): the link selects the form and fills in the title, tag, model (the
+form's option for the profile's name), RAM type, panel, Handtop version, image date and
+the user's description, in that order while the URL stays within 2,000 characters; the
+form adds its own label. The events and the rest of the report go into the form's
+*Report from the handheld* field by hand, from the clipboard or the saved file.
+`src/report/tests/test_templates.py` checks that the forms have these fields and an
+option for every model profile. **Try again later** (`queue.retry_later`) moves a refused report from `failed/`
+back to `queue/` under the send lock, with its ID and a retry time an hour away, for when
+the report service is down or being fixed; the timer, the network hook and **Send now**
+then send it like any waiting report. `REPORTING.txt` on the
 boot partition explains how to share a cleaned excerpt if the desktop does not start.
 
 Use `journalctl --user --user-unit=handtop-report-send.service` (and

@@ -30,6 +30,7 @@ def setUpModule():
     package.__path__ = [str(Path(__file__).resolve().parents[1] / "handtop_report")]
     package.format = SimpleNamespace(validate=lambda report: [] if report.get("title") else ["title"])
     package.render = SimpleNamespace(render=render_report)
+    package._profile_tools = lambda: None
     sys.modules[package.__name__] = package
 
     def unload():
@@ -44,7 +45,7 @@ def setUpModule():
 
 
 def render_report(report):
-    lines = [event["line"] for event in report["events"]]
+    lines = [event["line"] for event in report.get("events", [])]
     return report["title"], "\n".join([report["text"], *lines]), ["bug", "area:wifi", "device:rg35xx-h"]
 
 
@@ -267,6 +268,21 @@ class ReporterTest(unittest.TestCase):
                 self.assertTrue(self.saved("queue", report_id).exists())
         self.assertEqual(len(server.requests), 3)
 
+    def test_retry_later_puts_a_refused_report_back_in_the_queue(self):
+        report_id = self.fail_report()
+        self.assertTrue(queue.retry_later(report_id))
+        self.assertEqual(queue.failed(), [])
+        record = self.record("queue", report_id)
+        self.assertEqual(record["status"], "queue")
+        self.assertNotIn("message", record)
+        self.assertAlmostEqual(record["retry_at"] - record["retry_started"], queue.RETRY_LATER_SECONDS)
+        self.assertEqual(send.send_pending(), [])          # not due for an hour
+        self.relay((200, {}, ISSUE))
+        result, = send.send_pending(force=True)            # Send now, or the network coming back
+        self.assertEqual((result.status, result.issue), ("sent", ISSUE["issue"]))
+        self.assertEqual(self.record("sent", report_id)["report"]["report_id"], report_id)
+        self.assertFalse(queue.retry_later(report_id))     # no longer refused
+
     def test_force_sends_before_the_retry_time(self):
         self.relay((502, {}, b""), (200, {}, ISSUE))
         report_id = queue.submit(self.report)
@@ -404,40 +420,54 @@ class ReporterTest(unittest.TestCase):
             self.assertEqual(send.send_one(report_id).status, "retry")
             opener.assert_not_called()
 
-    def test_fallback_saves_full_body_and_only_prefills_metadata(self):
+    def test_fallback_opens_the_issue_form_with_the_device_fields(self):
+        profiles = SimpleNamespace(load=lambda model: SimpleNamespace(
+            get=lambda key, default: "Anbernic RG35XX H" if key == "name" else default))
         report_id = self.fail_report()
-        result = fallback.fallback(report_id)
+        with patch.object(fallback, "_profile_tools", return_value=profiles):
+            result = fallback.fallback(report_id)
         parsed = urlsplit(result["url"])
         self.assertEqual((parsed.scheme, parsed.netloc, parsed.path),
                          ("https", "github.com", "/example/test-repo/issues/new"))
         query = parse_qs(parsed.query)
-        self.assertEqual(query["title"], [self.report["title"]])
-        self.assertNotIn("labels", query)
-        summary, = query["body"]
-        for row in ("Tag | Wi-Fi", "Model | rg35xx-h", "RAM | ddr4", "Panel | rev6",
-                    "Platform | h700", "Handtop | 0.6.0", "Image | unknown"):
-            self.assertIn(row, summary)
-        for private in ("EVENT MARKER", "USER DESCRIPTION", "example.service", report_id):
-            self.assertNotIn(private, summary)
+        self.assertEqual(query, {
+            "template": ["problem.yml"], "title": [self.report["title"]], "area": ["Wi-Fi"],
+            "model": ["RG35XX H (rg35xx-h)"], "ram": ["DDR4"], "panel": ["rev6"], "handtop": ["0.6.0"],
+            "happened": ["USER DESCRIPTION"],
+        })
+        for private in ("EVENT MARKER", "example.service", report_id):
+            self.assertNotIn(private, result["url"])
         self.assertEqual(result["text"], "USER DESCRIPTION\nEVENT MARKER")
         saved = self.home / "Documents" / f"handtop-report-{report_id}.md"
         self.assertEqual(Path(result["path"]), saved)
         self.assertEqual(saved.read_text(encoding="utf-8"), result["text"])
         self.assertEqual(stat.S_IMODE(saved.stat().st_mode), 0o600)
 
+    def test_fallback_without_a_profile_or_tag_and_for_a_suggestion(self):
+        self.report.update(kind="suggestion", area=None)
+        del self.report["events"], self.report["failed_units"]
+        report_id = self.fail_report()
+        with patch.object(fallback, "_profile_tools", return_value=None):
+            query = parse_qs(urlsplit(fallback.fallback(report_id)["url"]).query)
+        self.assertEqual(query["template"], ["suggestion.yml"])
+        self.assertEqual(query["model"], ["Other or unknown"])
+        self.assertEqual(query["suggestion"], ["USER DESCRIPTION"])
+        self.assertNotIn("area", query)
+
     def test_fallback_caps_the_encoded_url(self):
         self.report["title"] = "📶" * 120
         self.report["device"]["variant"] = "界" * 300
         self.report["device"]["handtop"] = "x" * 250
+        self.report["text"] = "y" * 4000
         report_id = self.fail_report()
-        result = fallback.fallback(report_id)
+        with patch.object(fallback, "_profile_tools", return_value=None):
+            result = fallback.fallback(report_id)
         self.assertLessEqual(len(result["url"]), 2000)
         query = parse_qs(urlsplit(result["url"]).query)
         self.assertEqual(query["title"], [self.report["title"]])
-        for text in ("Tag | Wi-Fi", "Model | rg35xx-h", "Image | unknown"):
-            self.assertIn(text, query["body"][0])
-        for text in ("界", "EVENT MARKER", "USER DESCRIPTION"):
-            self.assertNotIn(text, query["body"][0])
+        self.assertEqual(query["handtop"], ["x" * 250])
+        for field in ("panel", "happened"):
+            self.assertNotIn(field, query)
 
     def test_clipboard_and_qr_use_stdin_and_report_helper_failure(self):
         png = self.home / "report.png"

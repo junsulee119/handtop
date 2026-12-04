@@ -682,6 +682,20 @@ class App:
                 else:
                     page.put(label(str(title)))
 
+    def _retry_later(self, report_id):
+        def done(moved):
+            result = self._show("result", "Report saved", self.home)
+            if moved:
+                result.put(icon("network-offline-symbolic", 48))
+                result.put(styled(label("It will be tried again later."), "rp-heading"))
+                result.put(label("The handheld tries every hour, and right away when you select Send now. "
+                                 "A notice appears when it has been posted."))
+            else:
+                result.put(label("Could not move the report back to the queue. Try again from Sent reports."))
+            result.show_all()
+
+        self._run(lambda: queue.retry_later(report_id), done)
+
     def _show_fallback(self, report_id, back=None):
         page = self._show("fallback", "Post on GitHub", back or self.history)
         page.wait("Preparing your report…")
@@ -695,20 +709,34 @@ class App:
                 page.put(label("Could not prepare this report. Open it from Sent reports to try again."))
             else:
                 url, path, copied, png = details
-                page.put(label("Sign in to GitHub and paste the full text into the issue before posting."))
-                if copied:
-                    page.put(label("Full report text copied to the clipboard."))
-                else:
-                    page.put(label("Could not copy the text to the clipboard. Use the saved copy."))
-                page.put(label(f"Full text saved at {path}"))
+                page.put(styled(label("Sorry, this report couldn't be sent for you"), "rp-heading"))
+                page.put(label("The Handtop report service didn't accept it. We're sorry for the extra work. "
+                               "You can post it yourself in a few steps (below), or select Try again later: "
+                               "it stays on this handheld and is sent by itself once the service accepts it "
+                               "again (tried every hour)."))
+                steps = (
+                    "1. Open the issue form: Open in Chromium here, or scan the code with your phone. "
+                    "The title and your device details are already filled in.",
+                    "2. Sign in to GitHub (a free account).",
+                    "3. Paste the full report into \u201cReport from the handheld\u201d. "
+                    + ("It is in the clipboard, and saved" if copied
+                       else "It couldn't be copied to the clipboard; it is saved") + f" at {path}.",
+                    "4. Read it once more, then select Create.",
+                )
+                for step in steps:
+                    page.put(label(step))
                 code = qr_image(png)
                 if code is None:
-                    page.put(label("Could not make the QR code. Use the link below."))
+                    page.put(styled(label("Could not make the QR code. Use the link below."), "rp-dim"))
                 else:
+                    code.set_halign(Gtk.Align.START)
                     page.put(code)
-                page.put(label(url))
+                page.put(styled(label(url), "rp-dim"))
+                page.put(styled(label("Thank you for taking the time to help Handtop."), "rp-dim"))
                 error = page.put(label(""))
                 page.advance("Open in Chromium", lambda: open_github(url, error))
+                later = button("Try again later", lambda: self._retry_later(report_id))
+                page.footer.pack_end(later, False, False, 0)
             page.show_all()
 
         self._run(lambda: fallback_details(report_id), done)

@@ -205,8 +205,15 @@ class ReporterTest(unittest.TestCase):
         self.fallback.copy_to_clipboard.return_value = True
         self.fallback.qr_png.return_value = False
         report_id = self.submit_problem()
-        self.wait(lambda: any("Full text saved" in text for text in self.labels()))
+        self.wait(lambda: "Sorry, this report couldn't be sent for you" in self.labels())
+        self.assertTrue(any("It is in the clipboard, and saved at /home/u/Documents/r.md." in text
+                            for text in self.labels()))
         self.fallback.fallback.assert_called_once_with(report_id)
+        self.queue.retry_later.return_value = True
+        self.click("Try again later")
+        self.wait(lambda: self.window.view == "result")
+        self.queue.retry_later.assert_called_once_with(report_id)
+        self.assertIn("It will be tried again later.", self.labels())
         self.key_back()
         self.assertEqual(self.window.view, "home")
 
@@ -266,9 +273,9 @@ class ReporterTest(unittest.TestCase):
             self.wait(lambda: prefill in self.labels())
             self.click("Open in Chromium")
             self.assertEqual(browser.call_args.args[0], prefill)
-        self.assertIn("Could not copy the text to the clipboard. Use the saved copy.", self.labels())
+        self.assertTrue(any("It couldn't be copied to the clipboard; it is saved at /tmp/report.txt." in text
+                            for text in self.labels()))
         self.assertIn("Could not make the QR code. Use the link below.", self.labels())
-        self.assertIn("Full text saved at /tmp/report.txt", self.labels())
         self.fallback.fallback.assert_called_once_with("failed-id")
         self.fallback.copy_to_clipboard.assert_called_once_with("Full text")
         _, image = self.fallback.qr_png.call_args.args

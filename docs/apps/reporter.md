@@ -65,18 +65,27 @@ After Submit the report is saved first, then sent:
   online again, and otherwise every 5 minutes while it waits
   ([report queue](../services/report-queue.md)). A notice appears when it is posted; for
   several at once it gives the count.
-- If the relay refuses the report for good, the app goes straight to posting it by hand.
+- If the relay refuses the report for good, the app goes straight to posting it by hand,
+  or to keeping it for later (below).
 
 ## Sent reports
 
 **Sent reports** lists reports waiting to be sent (with **Send now**), reports that need
 posting by hand, and sent issues; select a sent issue to open it in Chromium.
 
-Select a report that needs posting by hand to copy its full text and see the saved
-file's location. **Open in Chromium** and the QR code open GitHub's issue form with the
-title and device details filled in. Sign in to GitHub, paste the full text, and review
-the issue before posting it. If the clipboard or QR code is unavailable, use the URL and
-the saved file shown there.
+Select a report that needs posting by hand (the app also opens this page itself when the
+report service refuses a report). It apologises, offers **Try again later** as the
+alternative (below), copies the full report to the
+clipboard, saves it in Documents, and walks through the steps: **Open in Chromium** or
+the QR code opens the repository's *Problem report* or *Feature suggestion* form with the
+title, tag, model, RAM type, panel, Handtop version, image date and your description
+filled in; sign in to GitHub, paste the full report into *Report from the handheld*,
+read it once more and create the issue. If the clipboard or QR code is unavailable, use
+the URL and the saved file shown there.
+
+Or select **Try again later** to keep the report on the handheld instead: it goes back in
+the queue with the same report ID and is sent by itself once the service accepts it
+again (tried every hour, and at once with **Send now**).
 
 For problems before the desktop opens, see `REPORTING.txt` on the SD card's boot
 partition. The Reporter icon can be rebuilt with
