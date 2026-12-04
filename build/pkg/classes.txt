@@ -17,6 +17,7 @@ handtop-desktop  /usr/local/bin/rg35xxh-update
 handtop-desktop  /usr/local/bin/rg35xxh-update-badge
 handtop-desktop  /usr/local/bin/handtop-report
 handtop-desktop  /usr/local/bin/handtop-report-send
+handtop-desktop  /usr/local/sbin/handtop-report-online
 
 # ---- Handtop: platform and model profiles (before core's bin and share catch-alls) --------------
 handtop-profiles /usr/local/bin/handtop-profile
@@ -55,6 +56,9 @@ handtop-desktop  /usr/local/share/applications/handtop-report.desktop
 handtop-desktop  /usr/local/share/handtop-report/relay.conf
 handtop-desktop  /etc/systemd/user/handtop-report-send.service
 handtop-desktop  /etc/systemd/user/handtop-report-send.timer
+handtop-desktop  /etc/systemd/user/handtop-report-send.path
+handtop-desktop  /etc/systemd/user/handtop-report-send-now.service
+handtop-desktop  /etc/NetworkManager/dispatcher.d/90-handtop-report
 handtop-core     /usr/local/share/handtop/*
 handtop-desktop  /usr/local/share/*
 handtop-desktop  /usr/share/rg35xxh/*

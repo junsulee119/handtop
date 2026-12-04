@@ -15,15 +15,25 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 from . import collect, fallback, queue, render, send  # noqa: E402
-from .format import validate  # noqa: E402
+from .format import AREAS, validate  # noqa: E402
 from .ui_widgets import Editor, Page, button, label, text_error  # noqa: E402
 
-AREAS = (
-    ("display", "Display"), ("controls", "Controls"), ("sound", "Sound"), ("wifi", "Wi-Fi"),
-    ("bluetooth", "Bluetooth"), ("video", "Video"), ("sleep", "Sleep"), ("update", "Update"),
-    ("apps", "Apps"), ("other", "Other"),
-)
+# Optional tags on the details page: the user's guess at the area, not the cause ("other" is no tag).
+TAGS = tuple((area, name) for area, name in AREAS.items() if area != "other")
+LEVEL_CLASS = {"error": "rp-error", "warning": "rp-warning", "info": None}
+CSS = b"""
+.rp-card { border: 1px solid alpha(@theme_fg_color, 0.3); border-radius: 8px; padding: 10px; }
+.rp-heading { font-size: 1.25em; font-weight: bold; }
+.rp-section { font-size: 0.85em; font-weight: bold; opacity: 0.75; }
+.rp-dim { opacity: 0.72; }
+.rp-mono { font-family: monospace; font-size: 0.85em; }
+.rp-error { color: #e5484d; }
+.rp-warning { color: #d4880f; }
+.rp-banner { border: 1px solid #d4880f; border-radius: 6px; padding: 8px; }
+.rp-event { padding: 0 4px; min-height: 0; }
+"""
 REDACTED = "[REDACTED]"
+TITLES = {"problem": "Report a problem", "suggestion": "Suggest a feature"}
 # ports/PLAN.md, "Reporter app": shown word for word above the preview.
 NOTICE = ("Thank you for taking the time to help Handtop. When you submit, everything below is "
           "posted as a public GitHub issue that anyone can read.")
@@ -106,10 +116,70 @@ def row(text, action=None):
     return widget, caption
 
 
+def styled(widget, *classes):
+    for name in classes:
+        if name:
+            widget.get_style_context().add_class(name)
+    return widget
+
+
+def icon(name, size):
+    image = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.DIALOG)
+    image.set_pixel_size(size)
+    return image
+
+
+def card_button(icon_name, title, subtitle, action):
+    """A large card with an icon, a bold title and one dim line; the whole card is the button."""
+    content = Gtk.Box(spacing=12)
+    content.pack_start(icon(icon_name, 32), False, False, 0)
+    text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    text.add(label(title, heading=True))
+    text.add(styled(label(subtitle), "rp-dim"))
+    content.pack_start(text, True, True, 0)
+    widget = styled(Gtk.Button(), "rp-card")
+    widget.add(content)
+    widget.connect("clicked", lambda *_: action())
+    return widget
+
+
+def keyboard_button(action):
+    """The small fallback for when the system keyboard (X) isn't working: Handtop's own keys."""
+    widget = Gtk.Button()
+    widget.add(icon("input-keyboard-symbolic", 16))
+    widget.set_tooltip_text("Type with on-screen keys")
+    widget.get_accessible().set_name("Type with on-screen keys")
+    widget.set_valign(Gtk.Align.START)
+    widget.connect("clicked", lambda *_: action())
+    return widget
+
+
+def mono(text, level=None):
+    result = styled(label(text), "rp-mono", LEVEL_CLASS.get(level))
+    result.set_selectable(False)
+    return result
+
+
+def status_text(sent, pending, failed):
+    parts = []
+    if sent:
+        parts.append(f"{sent} sent")
+    if pending:
+        parts.append(f"{pending} waiting to be sent")
+    if failed:
+        parts.append(f"{failed} to post by hand")
+    return " · ".join(parts) or "No reports yet."
+
+
 class App:
     def __init__(self):
         self.loop = GLib.MainLoop()
-        self.window = Gtk.Window(title="Handtop Reporter")
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.window = Gtk.Window(title="Reporter")
         self.window.set_icon_name("handtop-report")
         size = initial_size()
         if size is not None:
@@ -123,14 +193,22 @@ class App:
         self.back_click.connect("pressed", self._back_click)
         self.closed = False
         self.page = None
+        self.view = None
         self.kind = self.draft = None
         self.event_lines = ()
-        self.collecting = False
-        self.next_collection = None
-        self.retry_error = False
+        self.stats = {}
+        self.collecting = None      # the kind being collected, or None
+        self.after_collect = None   # what to show once the running collection finishes
+        self.sending = False
         self.home()
         self.window.show()
-        self._run(send.send_pending, self._startup_retried)
+        self._send_waiting(force=False)
+        # Send waiting reports the moment the handheld is online again, while the window is open.
+        # (With the window closed, the NetworkManager hook does the same: docs/services/report-queue.md.)
+        self.network = Gio.NetworkMonitor.get_default()
+        self.network.connect("network-changed", self._network_changed)
+
+    # ---- plumbing
 
     def _close(self, _window):
         self.closed = True
@@ -174,164 +252,331 @@ class App:
         except RuntimeError:
             GLib.idle_add(finish, None)
 
-    def _pending_label(self, page, status):
-        query = self.pending_query = object()
+    # ---- sending in the background
 
-        def done(pending):
-            if self.page is not page or self.pending_query is not query:
-                return
-            lines = []
-            if pending is None:
-                lines.append("Could not check waiting reports.")
-            elif len(pending) == 1:
-                lines.append("1 report waiting to be sent.")
-            elif pending:
-                lines.append(f"{len(pending)} reports waiting to be sent.")
-            if self.retry_error:
-                lines.append("Could not retry waiting reports.")
-            status.set_text("\n".join(lines))
+    def _network_changed(self, monitor, available):
+        if available and monitor.get_connectivity() == Gio.NetworkConnectivity.FULL:
+            self._send_waiting(force=True)
 
-        self._run(queue.pending, done)
+    def _send_waiting(self, force):
+        """Send waiting reports (force: whatever their retry time), toast what went out, refresh."""
+        if self.sending:
+            return
+        self.sending = True
 
-    def _startup_retried(self, result):
-        self.retry_error = result is None
-        if self.view == "home":
-            self._pending_label(self.page, self.pending_status)
-        elif self.view == "history" and result:
-            self.history()
+        def work():
+            if not queue.pending():
+                return []
+            return send.send_pending(force=force)
+
+        def done(results):
+            self.sending = False
+            if results:
+                send.notify(results)
+            if self.view in ("home", "history"):
+                getattr(self, self.view)()
+
+        self._run(work, done)
+
+    # ---- home
 
     def home(self):
         self.draft = None
         self.event_lines = ()
-        page = self._show("home", "Handtop Reporter", self.window.destroy)
-        page.put(button("Report a problem", lambda: self.areas("problem")))
-        page.put(button("Suggest a feature", lambda: self.areas("suggestion")))
-        page.put(button("Sent reports", self.history))
-        self.pending_status = page.put(label(""))
+        page = self._show("home", "Reporter", self.window.destroy)
+        header = Gtk.Box(spacing=12)
+        header.pack_start(icon("handtop-report", 48), False, False, 0)
+        intro = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        intro.add(styled(label("Help improve Handtop"), "rp-heading"))
+        intro.add(styled(label("Reports become public GitHub issues that the developers and other "
+                               "users can read."), "rp-dim"))
+        header.pack_start(intro, True, True, 0)
+        page.put(header)
+        page.put(card_button("dialog-warning-symbolic", "Report a problem",
+                             "Something broke or doesn't work right. Recent logs are added for you.",
+                             lambda: self.details("problem")))
+        page.put(card_button("starred-symbolic", "Suggest a feature",
+                             "An idea for Handtop: a feature, an app, a better way to do something.",
+                             lambda: self.details("suggestion")))
+        status = Gtk.Box(spacing=8)
+        self.status_label = styled(label(""), "rp-dim")
+        status.pack_start(self.status_label, True, True, 0)
+        status.pack_end(button("Sent reports", self.history), False, False, 0)
+        page.put(status)
+        page.put(styled(label("Nothing is sent until you have seen the final preview and chosen Submit."),
+                        "rp-dim"))
         page.show_all()
-        self._pending_label(page, self.pending_status)
+        self._refresh_status(page)
 
-    def areas(self, kind):
-        self.kind = kind
-        page = self._show("areas", "Choose an area", self.home)
-        for area, name in AREAS:
-            page.put(button(name, lambda area=area: self._collect(area)))
+    def _refresh_status(self, page):
+        def done(counts):
+            if self.page is not page:
+                return
+            self.status_label.set_text("Could not read saved reports." if counts is None
+                                       else status_text(*counts))
+
+        self._run(lambda: (len(queue.sent()), len(queue.pending()), len(queue.failed())), done)
+
+    # ---- details: title, description, tag
+
+    def details(self, kind):
+        if self.kind != kind or self.draft is None:
+            self.kind = kind
+            self.draft = {"format": 2, "kind": kind, "area": None, "title": "", "text": "", "device": None}
+            self.event_lines = ()
+            self.stats = {}
+            self._collect(kind)
+        page = self._show("details", TITLES[kind], self.home)
+
+        page.put(styled(label("Title"), "rp-section"))
+        title_row = Gtk.Box(spacing=6)
+        self.title_entry = Gtk.Entry(text=self.draft["title"], max_length=120)
+        self.title_entry.set_placeholder_text("Problem on this handheld" if kind == "problem"
+                                              else "Your idea in a few words")
+        self.title_entry.connect("changed", lambda entry: self.draft.__setitem__("title", entry.get_text()))
+        title_row.pack_start(self.title_entry, True, True, 0)
+        title_row.pack_start(keyboard_button(lambda: self._edit("title")), False, False, 0)
+        page.put(title_row)
+
+        page.put(styled(label("Description (optional)"), "rp-section"))
+        text_row = Gtk.Box(spacing=6)
+        self.text_view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
+        self.text_view.get_buffer().set_text(self.draft["text"])
+        self.text_view.get_buffer().connect(
+            "changed", lambda buf: self.draft.__setitem__("text", buf.get_text(*buf.get_bounds(), True)))
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(72)
+        scroll.set_shadow_type(Gtk.ShadowType.IN)
+        scroll.add(self.text_view)
+        text_row.pack_start(scroll, True, True, 0)
+        text_row.pack_start(keyboard_button(lambda: self._edit("text")), False, False, 0)
+        page.put(text_row)
+        page.put(styled(label("What happened, and what you expected instead. Press X for the keyboard."),
+                        "rp-dim"))
+
+        page.put(styled(label("Tag (optional)"), "rp-section"))
+        tags = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=False,
+                           max_children_per_line=10, row_spacing=4, column_spacing=4)
+        self.tag_buttons = {}
+        for area, name in TAGS:
+            chip = Gtk.ToggleButton(label=name)
+            chip.set_active(self.draft["area"] == area)
+            chip.connect("toggled", self._tag_toggled, area)
+            tags.add(chip)
+            self.tag_buttons[area] = chip
+        page.put(tags)
+        self.details_error = page.put(styled(label(""), "rp-error"))
+        if kind == "problem":
+            self.collect_status = page.put(styled(label(""), "rp-dim"))
+            self._show_collect_status()
+        page.advance("Continue", self._details_done)
         page.show_all()
 
-    def _collect(self, area):
-        if self.draft and self.draft["area"] == area:
-            self.form()
+    def _tag_toggled(self, chip, area):
+        if chip.get_active():
+            self.draft["area"] = area
+            for other, widget in self.tag_buttons.items():
+                if other != area and widget.get_active():
+                    widget.set_active(False)
+        elif self.draft["area"] == area:
+            self.draft["area"] = None
+
+    def _show_collect_status(self):
+        if self.view != "details" or self.kind != "problem":
             return
-        page = self._show("collect", "Recent diagnostics", lambda: self.areas(self.kind))
-        page.wait("Collecting report details…")
-        page.show_all()
         if self.collecting:
-            self.next_collection = (page, self.kind, area)
+            self.collect_status.set_text("Collecting recent logs from this boot and the previous one…")
+        elif self.draft.get("events") is None:
+            self.collect_status.set_text("Could not collect recent logs. You can still send the report.")
         else:
-            self._start_collection(page, self.kind, area)
+            self.collect_status.set_text(f'{len(self.draft["events"])} recent log lines ready.')
 
-    def _start_collection(self, page, kind, area):
-        def done(draft):
-            self.collecting = False
-            next_collection, self.next_collection = self.next_collection, None
-            if self.page is page:
-                if draft is None:
-                    problem = self._show("collect_error", "Could not collect report details", page.back)
-                    problem.put(button("Try again", lambda: self._collect(area))).show()
-                else:
-                    self.draft = draft
-                    self.event_lines = tuple(event["line"] for event in draft.get("events", ()))
-                    self.form()
-            elif next_collection and self.page is next_collection[0]:
-                self._start_collection(*next_collection)
+    def _collect(self, kind):
+        self.collecting = kind
+        stats = {}
 
-        self.collecting = True
-        self._run(lambda: collect.draft(kind, area), done)
+        def done(collected):
+            self.collecting = None
+            if self.kind == kind and self.draft is not None:
+                if collected is not None:
+                    for key in ("device", "failed_units", "events"):
+                        if key in collected:
+                            self.draft[key] = collected[key]
+                    if not self.draft["title"]:
+                        self.draft["title"] = collected["title"]
+                        if self.view == "details":
+                            self.title_entry.set_text(collected["title"])
+                    self.event_lines = tuple(event["line"] for event in self.draft.get("events", ()))
+                    self.stats = stats
+            self._show_collect_status()
+            after, self.after_collect = self.after_collect, None
+            if after is not None and self.view == "collecting":
+                after()
 
-    def form(self):
-        page = self._show("form", "Report details", lambda: self.areas(self.kind))
-        page.put(button("Edit title", lambda: self._edit("title")))
-        page.put(label(self.draft["title"] or "A title is required."))
-        page.put(button("Edit details (optional)", lambda: self._edit("text")))
-        text = self.draft["text"]
-        if text:
-            page.put(label(text[:180] + ("…" if len(text) > 180 else "")))
-        error = page.put(label(""))
-
-        def advance():
-            message = text_error(self.draft["title"], multiline=False)
-            error.set_text(message)
-            if not message:
-                if self.kind == "problem":
-                    self.events()
-                else:
-                    self.preview(self.form)
-
-        page.advance("Continue", advance)
-        page.show_all()
+        self._run(lambda: collect.draft(kind, None, stats), done)
 
     def _edit(self, field):
         def save(value):
             self.draft[field] = value
-            self.form()
+            self.details(self.kind)
 
         multiline = field == "text"
-        page = self._show("edit", "Edit details" if multiline else "Edit title", self.form)
+        page = self._show("edit", "Description" if multiline else "Title", lambda: self.details(self.kind))
         editor = Editor(page, self.draft[field], multiline, save)
         page.show_all()
         editor.field.grab_focus()
 
-    def events(self):
-        page = self._show("events", "Recent events", self.form)
-        rows = []
-
-        def toggle(control, caption, event, original):
-            hidden = control.get_active()
-            event["line"] = REDACTED if hidden else original
-            caption.set_text(REDACTED if hidden else f"{event['source']}: {original}")
-
-        def set_all(hidden):
-            for control in rows:
-                control.set_active(hidden)
-
-        events = self.draft.get("events", ())
-        if events:
-            page.put(label("Select a line to hide or restore it."))
-            actions = page.put(Gtk.Box(spacing=8))
-            actions.add(button("Redact all", lambda: set_all(True)))
-            actions.add(button("Restore all", lambda: set_all(False)))
+    def _details_done(self):
+        message = text_error(self.draft["title"], multiline=False) or text_error(self.draft["text"], multiline=True)
+        self.details_error.set_text(message)
+        if message:
+            return
+        following = self.events if self.kind == "problem" else self.preview
+        if self.collecting or self.draft["device"] is None:
+            if not self.collecting:
+                self._collect(self.kind)
+            page = self._show("collecting", "Collecting", lambda: self.details(self.kind))
+            page.wait("Collecting device details and recent logs…")
+            page.show_all()
+            self.after_collect = following
         else:
-            page.put(label("No recent events."))
+            following()
 
+    # ---- recent events
+
+    def events(self):
+        page = self._show("events", "Recent events", lambda: self.details(self.kind))
+        events = self.draft.get("events") or []
+        self.draft.setdefault("events", events)
+        self.draft.setdefault("failed_units", [])
+        available = self.stats.get("available", len(events))
+        summary = (f"{len(events)} lines from this boot and the previous one."
+                   if len(events) >= available else
+                   f"{len(events)} of {available} lines fit in a report: errors and warnings were kept first.")
+        page.put(styled(label(summary + " Select a line to leave it out; it is sent as [REDACTED]."), "rp-dim"))
+        if self.draft["failed_units"]:
+            banner = styled(label("Failed services: " + ", ".join(self.draft["failed_units"])),
+                            "rp-banner", "rp-warning")
+            page.put(banner)
+        rows = []
+        if events:
+            actions = page.put(Gtk.Box(spacing=8))
+            actions.add(button("Leave all out", lambda: [row.set_active(False) for row in rows]))
+            actions.add(button("Include all", lambda: [row.set_active(True) for row in rows]))
+        else:
+            page.put(label("No recent events were found."))
+        boot = group = None
         for event, original in zip(events, self.event_lines):
-            control, caption = row(f"{event['source']}: {original}")
-            control.connect("toggled", toggle, caption, event, original)
-            control.set_active(event["line"] == REDACTED and original != REDACTED)
-            page.put(control)
-            rows.append(control)
-        page.advance("Continue", lambda: self.preview(self.events))
+            if event["boot"] != boot:
+                boot, group = event["boot"], None
+                page.put(styled(label("Previous boot" if boot == -1 else "This boot"), "rp-section"))
+            name = event["group"] or event["source"]
+            row = self._event_row(event, original, follows=name == group)
+            group = name
+            page.put(row)
+            rows.append(row)
+        page.advance("Continue", self.preview)
         page.show_all()
 
-    def preview(self, back):
+    def _event_row(self, event, original, follows):
+        """One line: a check box (ticked = included), the time, the group (or an indent under the line
+        above from the same group) and the text, coloured by level."""
+        line = Gtk.Box(spacing=6)
+        line.pack_start(mono(event["time"] or "--:--:--"), False, False, 0)
+        name = event["group"] or event["source"]
+        group = mono(name + ":")
+        if follows:
+            group.set_opacity(0)   # keeps the width: the text lines up under the first line of the group
+        line.pack_start(group, False, False, 0)
+        text = mono(original, event["level"])
+        line.pack_start(text, True, True, 0)
+        row = styled(Gtk.CheckButton(), "rp-event")
+        row.add(line)
+        row.set_active(event["line"] != REDACTED or original == REDACTED)
+
+        def toggled(check):
+            event["line"] = original if check.get_active() else REDACTED
+            text.set_opacity(1 if check.get_active() else 0.4)
+
+        row.connect("toggled", toggled)
+        toggled(row)
+        return row
+
+    # ---- preview and submit
+
+    def preview(self):
         # The ID and time are fixed here, not on Submit, so the footer in the preview is the one
         # GitHub shows. Nothing is saved or queued until the user presses Submit.
         if not self.draft.get("report_id"):
             self.draft["report_id"] = str(uuid4())
             self.draft["created"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        back = self.events if self.kind == "problem" else lambda: self.details(self.kind)
         page = self._show("preview", "Public preview", back)
         problems = validate(self.draft)
         if problems:
             page.put(label("This report can't be sent: " + "; ".join(problems))).show()
             return
-        title, body, _labels = render.render(self.draft)
-        page.put(label(NOTICE))
-        page.put(label(title, heading=True))
-        text = page.put(label(body))
-        text.get_style_context().add_class("monospace")
-        page.advance("Submit as public issue", lambda: self._submit(page))
+        title, body, labels = render.render(self.draft)
+        page.put(styled(label(NOTICE), "rp-card"))
+        toggle = Gtk.Box(spacing=8)
+        toggle.pack_start(label("Show the exact text"), True, True, 0)
+        switch = Gtk.Switch()
+        toggle.pack_end(switch, False, False, 0)
+        page.put(toggle)
+        formatted = page.put(self._formatted(title, labels))
+        exact = page.put(mono(title + "\n\n" + body))
+        exact.set_no_show_all(True)
+
+        def switched(widget, _param):
+            formatted.set_visible(not widget.get_active())
+            exact.set_visible(widget.get_active())
+
+        switch.connect("notify::active", switched)
+        page.advance("Submit as public issue", self._submit)
         page.show_all()
 
-    def _submit(self, _preview):
+    def _formatted(self, title, labels):
+        """The issue roughly as GitHub shows it: title, description, device table, events."""
+        draft = self.draft
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.add(styled(label(title), "rp-heading"))
+        box.add(label(draft["text"]) if draft["text"] else styled(label("No description."), "rp-dim"))
+        grid = styled(Gtk.Grid(column_spacing=16, row_spacing=2), "rp-card")
+        device = draft["device"] or {}
+        rows = [("Model", device.get("model")), ("RAM", device.get("ram")), ("Panel", device.get("variant")),
+                ("Platform", device.get("platform")), ("Handtop", device.get("handtop")),
+                ("Image", device.get("image")), ("Tag", AREAS[draft["area"]] if draft["area"] else "none")]
+        for index, (name, value) in enumerate(rows):
+            grid.attach(styled(label(name), "rp-dim"), 0, index, 1, 1)
+            grid.attach(label(value or "unknown"), 1, index, 1, 1)
+        box.add(grid)
+        if draft["kind"] == "problem":
+            if draft["failed_units"]:
+                box.add(styled(label("Failed services: " + ", ".join(draft["failed_units"])), "rp-warning"))
+            events = draft["events"]
+            expander = Gtk.Expander(label=f"Recent events ({len(events)} lines, times in UTC)")
+            lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            for text, event in zip(render.event_text(events).split("\n"), self._event_heads(events)):
+                lines.add(mono(text, event["level"] if event else None))
+            expander.add(lines)
+            box.add(expander)
+        box.add(styled(label("Labels: " + ", ".join(labels)), "rp-dim"))
+        box.add(styled(label(f'Report {draft["report_id"]}'), "rp-dim"))
+        return box
+
+    @staticmethod
+    def _event_heads(events):
+        """The event each line of render.event_text belongs to (None for a boot heading)."""
+        heads, boot = [], None
+        for event in events:
+            if event["boot"] != boot:
+                boot = event["boot"]
+                heads.append(None)
+            heads.append(event)
+        return heads
+
+    def _submit(self):
         report = dict(self.draft)
         # Back goes home, not to the preview: once saved, the report is sent even if the user leaves.
         page = self._show("sending", "Sending report", self.home)
@@ -346,7 +591,7 @@ class App:
             try:
                 return "result", report_id, send.send_one(report_id)
             except Exception:
-                # The report is saved; the timer and the next start of the app send it.
+                # The report is saved; the retry timer and the network hook send it.
                 return "result", report_id, None
 
         def done(outcome):
@@ -366,22 +611,26 @@ class App:
                 return
             result = self._show("result", "Report saved", self.home)
             if sent is not None and sent.status == "sent":
-                result.put(label(f"Posted as issue #{sent.issue}.", heading=True))
+                result.put(icon("mail-send-symbolic", 48))
+                result.put(styled(label(f"Posted as issue #{sent.issue}."), "rp-heading"))
                 result.put(label(sent.url))
                 error = result.put(label(""))
                 result.advance("Open in Chromium", lambda: open_github(sent.url, error))
             else:
-                result.put(label("Saved. It will be sent when you're online.", heading=True))
-                result.put(label("You can close the Reporter; Sent reports shows when it's posted."))
+                result.put(icon("network-offline-symbolic", 48))
+                result.put(styled(label("Saved. It will be sent when you're online."), "rp-heading"))
+                result.put(label("You can close the Reporter. A notice appears when it has been posted."))
                 if sent is not None and sent.message:
-                    result.put(label(sent.message))
+                    result.put(styled(label(sent.message), "rp-dim"))
             result.show_all()
 
         self._run(work, done)
 
+    # ---- sent reports
+
     def history(self):
         page = self._show("history", "Sent reports", self.home)
-        page.wait("Reading report history…")
+        page.wait("Reading saved reports…")
         page.show_all()
 
         def done(reports):
@@ -389,7 +638,7 @@ class App:
                 return
             page.content.foreach(page.content.remove)
             if reports is None:
-                page.put(label("Could not read report history."))
+                page.put(label("Could not read saved reports."))
             elif not any(reports):
                 page.put(label("No reports yet."))
             else:
@@ -400,23 +649,36 @@ class App:
 
     def _report_rows(self, page, sent, pending, failed):
         error = page.put(label(""))
-        for status, heading, records in (("sent", "Sent", sent), ("retry", "Waiting to send", pending),
-                                         ("failed", "Needs manual posting", failed)):
-            if not records:
-                continue
-            page.put(label(heading, heading=True))
-            for record in records:
+        if pending:
+            waiting = Gtk.Box(spacing=8)
+            waiting.pack_start(styled(label(f"Waiting to send ({len(pending)})"), "rp-section"), True, True, 0)
+            now = button("Sending…" if self.sending else "Send now", lambda: self._send_waiting(force=True))
+            now.set_sensitive(not self.sending)
+            waiting.pack_end(now, False, False, 0)
+            page.put(waiting)
+            for record in pending:
+                title = record.get("title") if isinstance(record, dict) else None
+                page.put(styled(label(str(title or "Untitled report")), "rp-card"))
+        if failed:
+            page.put(styled(label("Needs posting by hand"), "rp-section"))
+            for record in failed:
+                report_id = record.get("report_id") if isinstance(record, dict) else None
+                title = str((record.get("title") if isinstance(record, dict) else None) or "Untitled report")
+                if isinstance(report_id, str):
+                    page.put(row(title, lambda report_id=report_id: self._show_fallback(report_id))[0])
+                else:
+                    page.put(label(title))
+        if sent:
+            page.put(styled(label("Sent"), "rp-section"))
+            for record in sent:
                 if not isinstance(record, dict):
                     page.put(label("Could not read a saved report."))
                     continue
                 title = record.get("title") or "Untitled report"
                 url = record.get("url")
-                report_id = record.get("report_id")
-                if status == "sent" and isinstance(url, str) and record.get("issue") is not None:
-                    caption = f"#{record['issue']} · {title}\n{url}"
+                if isinstance(url, str) and record.get("issue") is not None:
+                    caption = f"#{record['issue']} · {title}"
                     page.put(row(caption, lambda url=url: open_github(url, error))[0])
-                elif status == "failed" and isinstance(report_id, str):
-                    page.put(row(str(title), lambda report_id=report_id: self._show_fallback(report_id))[0])
                 else:
                     page.put(label(str(title)))
 

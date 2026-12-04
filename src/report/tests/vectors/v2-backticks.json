@@ -1,0 +1,30 @@
+{
+  "format": 2,
+  "report_id": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+  "created": "2026-12-04T05:20:00Z",
+  "device": {
+    "model": "rg35xx-h",
+    "ram": "ddr4",
+    "variant": "regular",
+    "platform": "h700",
+    "handtop": "0.6.0",
+    "image": "20261204"
+  },
+  "kind": "problem",
+  "area": "other",
+  "title": "Odd log",
+  "text": "See below.",
+  "failed_units": [
+    "odd`unit.service"
+  ],
+  "events": [
+    {
+      "source": "journal",
+      "line": "value ```x``` here",
+      "boot": 0,
+      "time": "05:01:02",
+      "level": "error",
+      "group": "systemd"
+    }
+  ]
+}

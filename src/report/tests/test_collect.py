@@ -15,8 +15,10 @@ from handtop_report.format import DEVICE_FIELDS, LIMITS, validate
 _BOOT = datetime(2026, 12, 3, 10).timestamp()
 
 
-def _row(line, seconds, identifier="systemd", unit=None, transport="stdout", wall=None, comm=None):
+def _row(line, seconds, identifier="systemd", unit=None, transport="stdout", wall=None, comm=None,
+         priority=None):
     return json.dumps({
+        "PRIORITY": priority,
         "_COMM": comm,
         "__MONOTONIC_TIMESTAMP": str(seconds * 1_000_000),
         "__REALTIME_TIMESTAMP": str(round((_BOOT + (seconds if wall is None else wall)) * 1_000_000)),
@@ -25,6 +27,10 @@ def _row(line, seconds, identifier="systemd", unit=None, transport="stdout", wal
         "_TRANSPORT": transport,
         "MESSAGE": line,
     })
+
+
+def pairs(events):
+    return [(event["source"], event["line"]) for event in events]
 
 
 class CollectorTests(unittest.TestCase):
@@ -61,19 +67,22 @@ class CollectorTests(unittest.TestCase):
         if args[0] == "head":
             output = kwargs["stdin"].read(int(args[2])).decode("utf-8", errors="replace")
         elif args[0] == "journalctl":
-            self.assertIn("--boot", args)
+            boots = [arg for arg in args if arg.startswith("--boot=")]
+            self.assertIn(boots, (["--boot=0"], ["--boot=-1"]))
+            # The previous boot answers from the "<source>-1" entries (none by default).
+            suffix = "-1" if boots == ["--boot=-1"] else ""
             self.assertIn("--output=json", args)
             if "--dmesg" in args:
                 self.assertIn("--priority=warning", args)
-                output = self.responses["kernel"]
+                output = self.responses.get("kernel" + suffix, [])
             elif "--priority=warning" in args:
-                output = self.responses["journal"]
+                output = self.responses.get("journal" + suffix, [])
             else:
                 self.assertIn("_SYSTEMD_UNIT=rg35xxh-panel.service", args)
                 self.assertIn("UNIT=systemd-suspend.service", args)
                 self.assertIn("SYSLOG_IDENTIFIER=rg35xxh-display", args)
                 self.assertNotIn("SYSLOG_IDENTIFIER=chromium", args)
-                output = self.responses["handtop"]
+                output = self.responses.get("handtop" + suffix, [])
         elif args[0] == "systemctl":
             self.assertEqual(args[1:], ["--failed", "--no-legend", "--plain", "--no-pager"])
             output = self.responses["units"]
@@ -161,7 +170,7 @@ class CollectorTests(unittest.TestCase):
                                              "2026-12-03 10:00:11,000 DEBUG key 0x123 -> down"], 11)
         self.write_log("session/kanshi.log", ["applying configuration 'docked'"], 13)
         self.write_log("session/chromium.log", ["host pocket-test unavailable"], 12)
-        self.assertEqual([(event["source"], event["line"]) for event in collect.recent_events()], [
+        self.assertEqual(pairs(collect.recent_events()), [
             ("session", "Unable to open Wayland display"),
             ("handtop", "rg35xxh-panel.service: Failed with result 'timeout'."),
             ("kernel", "PM: suspend entry (s2idle)"),
@@ -172,14 +181,17 @@ class CollectorTests(unittest.TestCase):
             ("handtop", "applying configuration 'docked'"),
             ("session", "DSI-1 was removed"),
         ])
-        self.assertEqual(collect.recent_events(limit=1), [{"source": "session", "line": "DSI-1 was removed"}])
+        # Short of room, a line that reports a problem wins over the newest one.
+        self.assertEqual(pairs(collect.recent_events(limit=1)), [("session", "Unable to open Wayland display")])
 
     def test_previous_boot_and_timed_out_sources(self):
         self.responses["journal"] = subprocess.TimeoutExpired("journalctl", 3)
         self.responses["kernel"] = subprocess.CalledProcessError(1, "journalctl")
         self.responses["handtop"] = [_row("PM: suspend exit", 8, unit="systemd-suspend.service")]
         self.write_log("labwc.log", ["Unable to open Wayland display"], -10)
-        self.assertEqual(collect.recent_events(), [{"source": "handtop", "line": "PM: suspend exit"}])
+        self.assertEqual(collect.recent_events(), [{"source": "handtop", "line": "PM: suspend exit", "boot": 0,
+                                                    "time": "01:00:08", "level": "info",
+                                                    "group": "systemd-suspend"}])
 
     def test_session_tail_drops_partial_record(self):
         partial = "private prefix of PM: suspend exit"
@@ -187,7 +199,7 @@ class CollectorTests(unittest.TestCase):
         self.write_log("labwc.log", [partial, safe], 7)
         tail_size = len(f"PM: suspend exit\n{safe}\n")
         with patch.object(collect, "_TAIL_BYTES", tail_size):
-            self.assertEqual(collect.recent_events(), [{"source": "session", "line": safe}])
+            self.assertEqual(pairs(collect.recent_events()), [("session", safe)])
 
     def test_session_tail_never_follows_a_symlink(self):
         target = self.write_log("other.log", ["PM: suspend exit"], 7)
@@ -211,6 +223,27 @@ class CollectorTests(unittest.TestCase):
         events = collect.recent_events(500)
         self.assertEqual(len(events), LIMITS["events"])
         self.assertEqual(events[-1]["line"], "eth0: link is down")
+
+    def test_previous_boot_levels_groups_and_priority(self):
+        self.responses["kernel-1"] = [_row("mmc0: error -110 whilst initialising SD card", 5, transport="kernel",
+                                           priority="3")]
+        self.responses["handtop-1"] = [_row("rg35xxh-panel: dtb.img matches the screen panel (regular; board pin "
+                                            "PE6 = 1 (regular panel))", 6, identifier="rg35xxh-panel", priority="6")]
+        self.responses["journal"] = [_row("KASLR disabled due to lack of seed", 1, transport="kernel")]
+        self.responses["kernel"] = [_row("KASLR disabled due to lack of seed", 1, transport="kernel", priority="4")]
+        self.write_log("session/waybar.log", ["DSI-1 was removed"], 16)
+        events = collect.recent_events()
+        self.assertEqual([(e["boot"], e["level"], e["group"], e["line"]) for e in events], [
+            (-1, "error", "kernel", "mmc0: error -110 whilst initialising SD card"),
+            (-1, "info", "rg35xxh-panel",
+             "dtb.img matches the screen panel (regular; board pin PE6 = 1 (regular panel))"),
+            (0, "warning", "kernel", "KASLR disabled due to lack of seed"),
+            (0, "info", "waybar", "DSI-1 was removed"),
+        ])
+        self.assertEqual(events[0]["time"], "01:00:05")
+        # With room for two lines: the error from the previous boot, then this boot's warning.
+        self.assertEqual([e["line"] for e in collect.recent_events(limit=2)],
+                         ["mmc0: error -110 whilst initialising SD card", "KASLR disabled due to lack of seed"])
 
     def test_repeated_lines_shown_once_with_count(self):
         self.responses["journal"] = [
@@ -243,22 +276,25 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual([(event["source"], event["line"]) for event in collect.recent_events()], [
             ("kernel", "KASLR disabled due to lack of seed"),
             ("journal", "Failed to start alsa-restore.service - Save/Restore Sound Card State."),
-            ("handtop", "handtop-update: Release file expired"),
+            ("handtop", "Release file expired"),
         ])
 
     def test_drafts_and_room_for_user_text(self):
-        with patch.object(collect, "failed_units") as units, patch.object(collect, "recent_events") as recent:
+        with patch.object(collect, "failed_units") as units, patch.object(collect, "all_events") as recent:
             suggestion = collect.draft("suggestion", "sleep")
         self.assertEqual(suggestion["title"], "")
         self.assertFalse({"events", "failed_units", "report_id", "created"} & suggestion.keys())
         units.assert_not_called()
         recent.assert_not_called()
-        events = [{"source": "journal", "line": f"{index:03}" + "🔧" * (LIMITS["line"] - 3)}
-                  for index in range(200)]
+        events = [{"source": "journal", "line": f"{index:03}" + "🔧" * (LIMITS["line"] - 3), "boot": 0,
+                   "time": "10:00:00", "level": "warning", "group": "systemd"} for index in range(200)]
         self.model.write_text("model=rg35xx-h\n", encoding="utf-8")
-        with patch.object(collect, "recent_events", return_value=events):
-            problem = collect.draft("problem", "wifi")
-        self.assertEqual(problem["title"], "Wi-Fi problem on rg35xx-h")
+        stats = {}
+        with patch.object(collect, "all_events", return_value=events):
+            problem = collect.draft("problem", "wifi", stats)
+        self.assertEqual(problem["title"], "Problem on rg35xx-h")
+        self.assertEqual(problem["area"], "wifi")
+        self.assertEqual(stats, {"available": 200, "included": len(problem["events"])})
         self.assertFalse({"report_id", "created"} & problem.keys())
         self.assertLess(len(problem["events"]), len(events))
         self.assertEqual(problem["events"], events[-len(problem["events"]):])

@@ -77,3 +77,22 @@ test("suggestions have no diagnostics, and unknown devices go to triage", () => 
     "### Failed units\n\nnone\n\n<details><summary>Recent events (0 lines)</summary>",
   ));
 });
+
+test("format 2: optional tag and events with boot, time, level and group", () => {
+  const shared = new URL("../../src/report/tests/vectors/v2-problem.json", import.meta.url);
+  const report = JSON.parse(readFileSync(shared, "utf8"));
+  assert.ok(validate(report));
+  assert.ok(validate({ ...report, area: null }));
+  const event = report.events[0];
+  for (const change of [
+    { boot: 1 }, { boot: "0" }, { level: "debug" }, { level: "toString" }, { time: "25:61:00" },
+    { time: "1:00:00" }, { group: "has space" }, { group: "" },
+  ]) {
+    assert.equal(validate({ ...report, events: [{ ...event, ...change }] }), false, JSON.stringify(change));
+  }
+  const { group, ...withoutGroup } = event;
+  assert.ok(group);
+  assert.equal(validate({ ...report, events: [withoutGroup] }), false);
+  assert.equal(validate({ ...report, format: 1, area: null }), false);
+  assert.equal(validate({ ...report, format: 3 }), false);
+});

@@ -69,10 +69,12 @@
 /usr/local/share/icons/hicolor/scalable/apps/handtop-report.png	Reporter icon.
 /usr/local/share/handtop-report	Reporter settings directory.
 /usr/local/share/handtop-report/relay.conf	The report relay's address.
-/etc/systemd/user/handtop-report-send.*	User timer and service that retry queued reports.
-/etc/systemd/user/timers.target.wants	The user timer enabled for every user.
-/etc/systemd/user/timers.target.wants/handtop-report-send.timer	Same.
-/var/lib/handtop/units-enabled	Records the user timer as enabled once (user:handtop-report-send.timer).
+/etc/systemd/user/handtop-report-send*	User units that send queued reports (path, timer, services).
+/etc/systemd/user/default.target.wants	The queue watch enabled for every user.
+/etc/systemd/user/default.target.wants/handtop-report-send.path	Same.
+/usr/local/sbin/handtop-report-online	Sends waiting reports when the network is back (NetworkManager hook).
+/etc/NetworkManager/dispatcher.d/90-handtop-report	Same (link to the hook).
+/var/lib/handtop/units-enabled	Records the queue watch as enabled once (user:handtop-report-send.path) and the journal group (group:systemd-journal).
 /etc/handtop/model	Adds image=YYYYMMDD, the image's build date shown in reports.
 /boot/firmware/REPORTING.txt	How to report a problem from a PC when the desktop doesn't start.
 /var/lib/dpkg/info/handtop-desktop.conffiles	The reporter's user units and relay.conf are configuration files.

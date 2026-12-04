@@ -1,4 +1,4 @@
-"""Validation for version 1 of the report sent to the relay."""
+"""Validation for the report sent to the relay: format 2 (made by this version) and format 1."""
 
 import json
 import re
@@ -20,6 +20,11 @@ KINDS = ("problem", "suggestion")
 LIMITS = {"title": 120, "text": 4000, "events": 200, "line": 300, "body": 32 * 1024}
 DEVICE_FIELDS = ("model", "ram", "variant", "platform", "handtop", "image")
 SOURCES = ("journal", "kernel", "handtop", "session")
+FORMAT = 2
+LEVELS = ("error", "warning", "info")
+BOOTS = (0, -1)   # this boot, the previous one
+_TIME = re.compile(r"[0-2][0-9]:[0-5][0-9]:[0-5][0-9]")
+_GROUP = re.compile(r"[A-Za-z0-9@._:()/+-]{1,64}")
 MODEL_ID = re.compile(r"[a-z0-9-]{1,32}")
 
 _REPORT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
@@ -71,11 +76,18 @@ def _check_problem(report, errors):
     if not isinstance(events, list) or len(events) > LIMITS["events"]:
         errors.append(f'events must be a list of at most {LIMITS["events"]} entries')
         return
+    keys = {"source", "line"} if report.get("format") == 1 else {"source", "line", "boot", "time", "level", "group"}
     for index, event in enumerate(events):
-        if not isinstance(event, dict) or event.keys() != {"source", "line"}:
-            errors.append(f"events[{index}] must contain source and line")
+        if not isinstance(event, dict) or event.keys() != keys:
+            errors.append(f"events[{index}] must contain " + ", ".join(sorted(keys)))
         elif event["source"] not in SOURCES or not _string(event["line"], maximum=LIMITS["line"]):
             errors.append(f'events[{index}] needs a known source and a line of at most {LIMITS["line"]} characters without controls')
+        elif keys != {"source", "line"} and (
+                type(event["boot"]) is not int or event["boot"] not in BOOTS
+                or event["level"] not in LEVELS
+                or not (event["time"] is None or (isinstance(event["time"], str) and _TIME.fullmatch(event["time"])))
+                or not (event["group"] is None or (isinstance(event["group"], str) and _GROUP.fullmatch(event["group"])))):
+            errors.append(f"events[{index}] needs boot 0 or -1, a level, an HH:MM:SS time or null and a group name or null")
 
 
 def validate(report) -> list[str]:
@@ -87,8 +99,8 @@ def validate(report) -> list[str]:
     if report.keys() - _FIELDS:
         errors.append("report contains unknown fields")
     version = report.get("format")
-    if type(version) not in (int, float) or version != 1:
-        errors.append("format must be 1")
+    if type(version) is not int or version not in (1, 2):
+        errors.append("format must be 1 or 2")
     report_id = report.get("report_id")
     if not isinstance(report_id, str) or not _REPORT_ID.fullmatch(report_id):
         errors.append("report_id must be a UUID4")
@@ -99,8 +111,9 @@ def validate(report) -> list[str]:
     if kind not in KINDS:
         errors.append("kind must be problem or suggestion")
     area = report.get("area")
-    if not isinstance(area, str) or area not in AREAS:
-        errors.append("area must be a known area")
+    # Format 2: the area is an optional tag the user may set; format 1 always had one.
+    if not ((isinstance(area, str) and area in AREAS) or (area is None and version == 2)):
+        errors.append("area must be a known area" + (" or null" if version == 2 else ""))
     if not _string(report.get("title"), 1, LIMITS["title"]):
         errors.append(f'title must be 1 to {LIMITS["title"]} characters without controls')
     if not _string(report.get("text", ""), maximum=LIMITS["text"], multiline=True):

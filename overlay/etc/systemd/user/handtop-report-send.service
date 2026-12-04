@@ -1,5 +1,5 @@
 [Unit]
-Description=Send queued Handtop reports
+Description=Send queued Handtop reports that are due
 ConditionUser=!root
 ConditionDirectoryNotEmpty=%h/.local/state/handtop-report/queue
 

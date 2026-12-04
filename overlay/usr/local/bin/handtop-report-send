@@ -1,25 +1,42 @@
 #!/usr/bin/python3
-"""Retry reports from the logged-in user's queue."""
+"""Send the reports waiting in the logged-in user's queue (docs/services/report-queue.md).
+
+  handtop-report-send          the reports whose retry time has come (the retry timer)
+  handtop-report-send --now    every waiting report (the network is back)
+
+Shows a timed toast for what was sent, and stops the retry timer once nothing is left to send."""
 
 import logging
 import os
+import subprocess
 import sys
 
 
-def main():
+def main(argv):
     if os.geteuid() == 0:
-        return
+        return 0
+    if argv not in ([], ["--now"]):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
     sys.path.insert(0, "/usr/local/lib/handtop-report")
     logging.basicConfig(level=logging.WARNING, format="handtop-report-send: %(message)s")
     try:
-        from handtop_report import send
+        from handtop_report import queue, send
 
-        if any(result.status == "failed" for result in send.send_pending()):
+        results = send.send_pending(force=argv == ["--now"])
+        send.notify(results)
+        if any(result.status == "failed" for result in results):
             logging.warning("A saved report needs to be posted manually.")
+        if not queue.pending():
+            # The timer only runs while a report waits; handtop-report-send.path starts it again.
+            subprocess.run(["systemctl", "--user", "stop", "handtop-report-send.timer"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=10, check=False)
     except Exception:
         logging.error("Could not run the report sender.")
         return 1
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

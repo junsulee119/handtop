@@ -1,0 +1,4 @@
+bug
+area:other
+device:rg35xx-h
+needs-triage
