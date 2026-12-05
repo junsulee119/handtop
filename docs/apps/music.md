@@ -6,6 +6,8 @@ Why our own app (decided 2026-11-17): Rhythmbox and Lollypop are built around a 
 
 ## Using it
 
+The window fills the available desktop space. Larger screens can show more songs at once at the same row height.
+
 - **Songs page:** the same folder browser as Videos (`ui.Browser`): folders first, then songs, in natural order, with Up / L1 / R2 and the Places level for USB sticks and SD cards.
   - A folder with a cover picture (`cover`, `folder`, `front` or `album` + `.jpg` / `.jpeg` / `.png`, any case) shows it instead of the folder icon.
   - A click on a song plays it, then the rest of its folder. The song that is playing is marked.

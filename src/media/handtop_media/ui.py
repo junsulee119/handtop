@@ -1,6 +1,6 @@
 """GTK pieces both media apps use: one window per app, the theme's look, and the folder browser.
 Colours come from the GTK theme the current Handtop theme renders (gtk.css), like the Controls
-app; sizes are for 640x480 and the D-pad pointer (rows at least 48 px tall, A = click)."""
+app. Rows stay at least 48 px tall for the D-pad pointer (A = click)."""
 import fcntl
 import os
 import subprocess
@@ -204,3 +204,24 @@ class Browser(Gtk.Box):
             self.open(v)
         else:
             self.on_file(os.path.realpath(self.path), list(self.files), v)
+
+
+def initial_size():
+    """(width, height) for a new main window: the internal screen less the taskbar. labwc maximizes
+    normal windows only after they map, so without this the window shows at its small natural size
+    first. 640x440 on the RG35XX H, the size these apps always opened at."""
+    try:
+        from gi.repository import Gdk
+        if "/usr/local/lib/handtop-profile" not in sys.path:
+            sys.path.append("/usr/local/lib/handtop-profile")
+        from handtop_profile.display import internal_output
+        name = internal_output()
+        display = Gdk.Display.get_default()
+        screen = display.get_default_screen()
+        for i in range(display.get_n_monitors()):
+            if screen.get_monitor_plug_name(i) == name:
+                geometry = display.get_monitor(i).get_geometry()
+                return geometry.width, max(1, geometry.height - 40)
+    except Exception:  # noqa: BLE001 - a window size is never worth failing to open the app
+        pass
+    return 640, 440

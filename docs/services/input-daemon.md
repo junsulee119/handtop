@@ -12,19 +12,19 @@ The table shows the defaults. Every button can be remapped in the Controls app; 
 
 | Control | Desktop mode | Gamepad mode |
 |---|---|---|
-| D-pad | Mouse pointer. With on-screen keyboard open: move between keys | Passed through |
+| D-pad | Mouse pointer. Hold the scroll modifier to scroll. With on-screen keyboard open, move between keys | Passed through |
 | Left stick | Mouse pointer, any direction, speed follows tilt | Left stick |
 | Right stick | Scroll in any direction (vertical + horizontal) | Right stick |
 | A | Left click (hold = drag). With keyboard open: type selected key (typing follows whichever button is bound to `click_left`) | Passed through |
 | B | Right click | Passed through |
 | X | Show/hide on-screen keyboard | Passed through |
-| Y | — | Passed through |
+| Y | Hold to scroll with the D-pad on models without sticks | Passed through |
 | L1 | Esc | Passed through |
 | R1 | Enter | Passed through |
 | L2 | — | L2 trigger |
 | R2 | Backspace | R2 trigger |
-| L3 (left stick click) | Copy | Passed through |
-| R3 (right stick click) | Paste | Passed through |
+| L3 (left stick click) | Copy on models with sticks | Passed through |
+| R3 (right stick click) | Paste on models with sticks | Passed through |
 | Start (tap) | Switch to gamepad mode | Passed through |
 | Start (hold 1 s) | — | Switch to desktop mode |
 | Select + Start + L1 + R1 | — | External Controller modes only: back to desktop mode (ends the mode). Holding Start does not exit there |
@@ -43,14 +43,26 @@ The table shows the defaults. Every button can be remapped in the Controls app; 
 - **Left stick:** dead zone against drift; power curve — slow/precise on small tilt, fast at the edge. Max 450 px/s (halved from 900 after device testing).
 - **Right stick:** logarithmic curve (`log(1+9x)/log(10)`) — a small push already scrolls at a useful rate, levelling off at 8.4 notches/s at full tilt (0.7× of the original 12 after device testing).
 - **D-pad pointer:** digital, half of the left stick's top speed (`dpad_speed_ratio = 0.5`, so 225 px/s with the default 450); it follows if `pointer_max_speed` is changed. The pointer has no libinput acceleration (labwc `rc.xml`), so these are real px/s. On an HDMI display both are scaled by its size (`display_speed_scale`).
+- **D-pad scrolling:** hold the button bound to `scroll_modifier` and press a D-pad direction that normally moves the pointer. This scrolls at the full-tilt `scroll_speed` and follows `natural_scroll`. Release the modifier to move the pointer again. The on-screen keyboard keeps D-pad navigation. Any model can use this binding.
 - **Vol / F + Vol held:** repeats after 0.4 s, then every 0.12 s (works in desktop and gamepad mode). A pop-up bar ([osd.md](osd.md)) shows the level on the left edge of the screen, vertically, with the number on top: blue for volume, amber for brightness. Brightness steps 10% and never goes below 5%.
 - **On-screen keyboard:** custom ([on-screen-keyboard.md](on-screen-keyboard.md)), part of the input daemon, so the daemon always knows whether it is open (its window runs in the daemon's display process, see below). Left stick still moves the pointer while it is open.
 - **Copy/paste:** daemon checks the focused app. Terminals get Ctrl+Shift+C / Ctrl+Shift+V; other apps Ctrl+C / Ctrl+V (Ctrl+C in a terminal would kill the running program). Bash bracketed paste must stay enabled so an accidental R3 paste cannot execute a command. Hold-to-paste can be added later if accidental stick clicks are a problem.
 - **Gamepad mode:** virtual controller uses standard Xbox layout **by position** (bottom button = Xbox A). F is not forwarded (would open Xbox Game Bar on Windows). Rumble from Moonlight can be forwarded to the motor. Leaving gamepad mode also drops a game's vibration still waiting for the motor gate (up to 0.1 s), so nothing of the game's plays afterwards; before, it was uploaded and played after the mode ended and then stayed on the gamepad until the daemon exited (codebase audit 2026-10-30, M02; a game's endless effect was already capped at 1 s, so the motor did not run on).
-- **External controller modes, Battery saver:** Vol, F + Vol and Power write `$XDG_RUNTIME_DIR/rg35xxh-extpad-wake` (the status screen's wake signal); Power on a dark screen (`rg35xxh-extpad-dark`) only wakes it. When the mode ends and the display is still off, the daemon runs `wlopm --on DSI-1` ([../apps/external-controller.md](../apps/external-controller.md#battery-saver)).
+- **External controller modes, Battery saver:** Vol, F + Vol and Power write `$XDG_RUNTIME_DIR/rg35xxh-extpad-wake` (the status screen's wake signal); Power on a dark screen (`rg35xxh-extpad-dark`) only wakes it. When the mode ends and the display is still off, the daemon turns on the internal output named by the device profile. [External Controller Battery saver](../apps/external-controller.md#battery-saver)
 - **Switch Controller mode only** (`request_gamepad(f_buttons=True)`, when the service says `hello switch` or `hello switch-bt`): F gives the two buttons the handheld lacks. **F tap = Home** (pressed for 0.1 s, so the Switch sees it), **F held 0.6 s = Home held** until F is released (quick settings), **F + Select = Capture** (held as long as Select). F + Vol stays brightness: once Vol or Select is pressed with F, F's release sends nothing. Not in BT / Wired Controller mode, where Home would be Xbox Guide (Game Bar). Codes sent to the service: `BTN_MODE` (Home), `KEY_RECORD` (Capture).
 - **Start in gamepad mode:** short tap is sent to the PC as Start; only a 1 s hold switches back.
 - Brightness moved off F-tap to avoid colliding with the F + Vol combo.
+
+## Lid
+
+On models whose profile declares a lid, the daemon watches the built-in `gpio-keys-lid` switch for `SW_LID` state changes. Set `lid_action` in `[settings]` to choose what happens on close. [Linux switch events](https://docs.kernel.org/input/event-codes.html#ev-sw)
+
+| Setting | Close | Open |
+|---|---|---|
+| `sleep` (default) | Run the power menu's Sleep command | The lid's wake source resumes the handheld |
+| `screen_off` | Run Screen off in its music-preserving mode | Restore the display and leave Screen off |
+
+The daemon waits for a stable edge and uses the current lid position as its baseline at startup. Gamepad and External Controller modes ignore lid actions. If Screen off is already active, closing the lid leaves that power state in effect. [Power menu and sleep](../apps/power-menu.md)
 
 ## Remappable fixed controls, combinations, macros (Controls app, 2026-11-17)
 
@@ -72,14 +84,16 @@ The table shows the defaults. Every button can be remapped in the Controls app; 
 - Mode flags in `$XDG_RUNTIME_DIR`: `rg35xxh-gamepad-mode`, `rg35xxh-bt-mode` (read by autosleep and the taskbar input-mode icon: Waybar `image#inputmode` runs `rg35xxh-inputmode`, which prints the icon path from `/usr/local/share/rg35xxh/icons/`; refreshed with `SIGRTMIN+8`).
 
 - Daemon `rg35xxh-inputd` runs inside the labwc session as the desktop user (restarted automatically if it exits); log: `~/.local/state/session/inputd.log`.
-- Access: user is in group `input`; udev rule gives that group `/dev/uinput` and the red status LED.
+- The desktop user belongs to the `input` group. The udev rule grants that group access to `/dev/uinput` and the H700's red status LED. The shutdown blink uses the status LED resolved from the profile when one is available.
 - Gamepad mode presents **"Microsoft X-Box 360 pad"** (045e:028e) so SDL/Moonlight use the standard Xbox mapping. Mapping by position: bottom (B) → A, right (A) → B, left (Y) → X, top (X) → Y; L2/R2 → full-scale triggers; D-pad → hat. `pad_layout = label` maps by the printed letters instead (A → A, B → B, X → X, Y → Y), for the local gamepad mode only: the External Controller services translate the same events by position, so their modes keep it. Switching the layout while a face button is down releases it under the old layout first.
 - Screen off (`$XDG_RUNTIME_DIR/rg35xxh-screen-off`): any button turns the screen back on and is not acted on. When the flag's first line is `music` (the Music app's Screen off, [../apps/music.md](../apps/music.md)), Vol + / − set the volume instead, whatever Vol is bound to, and the screen stays off. After a waking press the daemon moves the pointer one pixel and back (`_idle_nudge`): the press itself is swallowed, so otherwise the compositor would see no input and swayidle would not count from there.
 - Sleep (power menu or 10 min idle): tap Power to wake; see [../apps/power-menu.md](../apps/power-menu.md).
 - Power held 1–3 s and released: cancelled (no menu, no shutdown).
 - Copy/paste: Ctrl+Shift+C/V when the active window is a terminal (foot, xterm, …), else Ctrl+C/V.
 - On-screen keyboard: US layout, 5 rows (`~ 1–0 ⌫ / Tab q–p - / a–l ; ' \ / ⇧ z–m , . / ↑ / Ctrl Alt Space = [ ] ← ↓ → Hide`). Physical L1/R1/R2 still give Esc/Enter/Backspace while it is open.
-- Config (`input.conf`): `[settings]` speeds, dead zone, scroll curve (`scroll_log_k`), Vol repeat timing, hold times; `natural_scroll`, `swap_sticks` (yes / no) and `pad_layout` (`position` / `label`); `[desktop]` button actions (`none, click_left/right/middle/back/forward, key:KEY_*, combo:KEY_*+KEY_* (2–4 keys, pressed in order, released in reverse), launch:<app id> (its `.desktop` file, started with `gio launch`), copy, paste, osk_toggle, mode_gamepad, power_menu`); `[hardware]` axis inversion. See "Settings layers" below for where the values come from.
+- In `input.conf`, `[settings]` holds pointer and scroll speeds, dead zone, scroll curve (`scroll_log_k`), Vol repeat timing and hold times. It also holds `natural_scroll` and `swap_sticks` (yes / no), `pad_layout` (`position` / `label`) and `lid_action` (`sleep` / `screen_off`).
+  - `[desktop]` maps buttons to `none`, `click_left/right/middle/back/forward`, `key:KEY_*`, `combo:KEY_*+KEY_*` (2–4 keys, pressed in order and released in reverse), `launch:<app id>` (a `.desktop` file started with `gio launch`), `copy`, `paste`, `osk_toggle`, `mode_gamepad`, `power_menu` or `scroll_modifier`.
+  - `[hardware]` holds the stick axis inversion settings. See "Settings layers" below for file locations and precedence.
   - **A bad value is ignored, not fatal** (`config.py`): a number that doesn't parse, isn't finite or lies outside its range (`SETTING_RANGES`, for example `deadzone` 0–0.9, `pointer_max_speed` 1–5000, `haptic_strength` 0–1), a `[hardware]` value that isn't yes/no, and a `key:` whose name evdev doesn't know all keep the default and log one warning line in `~/.local/state/session/inputd.log` (`/etc/rg35xxh/input.conf: settings.deadzone: '1' outside 0.0..0.9 (ignored)`; the value from a lower layer, or the default, stays). Before, `invert_lx = maybe` stopped the daemon at every start, and `deadzone = 1` or `pointer_max_speed = inf` crashed it on the first stick move, so one typo on the FAT partition left the handheld without buttons (codebase audit 2026-10-30, M04). Not shown on screen: that is for the planned dependency checks.
 
 ## Settings layers and live reload
@@ -87,7 +101,7 @@ The table shows the defaults. Every button can be remapped in the Controls app; 
 Per key, the last layer that sets it wins (`config.py`, `load_layers()`):
 
 1. built-in defaults (`core.py`)
-2. `/etc/rg35xxh/input.conf` (system)
+2. `/etc/rg35xxh/input.conf` (system). On models without sticks, the model defaults take precedence over the stock system values `y = none`, `l3 = copy` and `r3 = paste`. The Controls and boot-partition layers can set any of these values explicitly.
 3. the active profile, `~/.config/rg35xxh/controls/<name>.conf`; the name is the first line of `~/.config/rg35xxh/controls/active` (`default` if the file is missing or the name is not valid), **unless the app in front is linked to a profile** (auto-switch, below). Written by the Controls app
 4. a trial, `$XDG_RUNTIME_DIR/rg35xxh-controls-trial.conf`, while the Controls app asks "Keep these controls?". It must carry `[trial] expires = <time>`, in seconds since boot including suspend (`config.trial_clock()`, `CLOCK_BOOTTIME`: setting the wall clock can't stretch a trial, and one running when the handheld sleeps has ended when it wakes; an end more than 600 s away counts as ended). After that time the daemon ignores and **deletes** it itself, so the change is undone even if the app is gone or the button to confirm was the one mapped away. The trial holds the whole candidate profile (every key), so while it runs it **replaces** layer 3 instead of sitting on top of it: a combination the candidate leaves out is gone during the trial too (controls audit 2026-11-17, H01)
 5. `/boot/firmware/rg35xxh-input.conf` (boot partition, editable from Windows): **wins**, the rescue path. Images ship it with every setting commented out (`tools/boot-input-conf.py` → `config.boot_template()`), so it locks nothing until a line is uncommented; a key set there is shown locked in the Controls app. `[rescue] use_app_settings = no` there ignores layers 3 and 4 (kept on disk) until the line is commented again
@@ -108,7 +122,7 @@ Before 2026-11 the boot-partition file replaced `/etc/rg35xxh/input.conf` as a w
 
 **Live reload:** the 100 ms housekeeping compares `config.stamp()` (inode, mtime and size of every layer file and of `active`) and the trial's end time; on a change it reads all layers again and calls `Core.reconfigure()`. That releases what a held button's old binding holds, for the buttons whose binding changes (keys, clicks, the on-screen keyboard key), swallows their physical release, and swaps the tables; a held button whose binding stays is left alone (dragging the Controls app's vibration slider holds A while it saves; releasing every held button there cut the drag, 2026-11-17); in gamepad mode the pad is left alone. A held button holding a combination's action, or a combination's first button, whose binding (or combination) changes lets go of the combination too, and a held Vol stops repeating its old action (controls audit 2026-11-17, M02, M12). It is data only: no device is reopened. One exception, `haptic_strength`: the mode-change pulses are uploaded at a fixed strength, so after a change they are stopped, erased and uploaded again (`_haptics_rescale()`), like the stick re-centre does, and only in desktop mode with no feedback running.
 
-**Stick view** (Controls app): while `$XDG_RUNTIME_DIR/rg35xxh-controls-sticks.want` is younger than 2 s (the app touches it every second), the daemon writes one JSON line to `rg35xxh-controls-sticks` about 30 times a second (every 3rd tick, written to a temporary file and renamed): `lx ly rx ry` as the pointer and scroll logic see them (−1..1 after re-centre offsets and inversion, y down = +), `deadzone`, `mode`. When the flag goes stale the file is removed; nothing is written otherwise. The app can't read the gamepad itself: the daemon holds it exclusively.
+**Stick view** (Controls app): while `$XDG_RUNTIME_DIR/rg35xxh-controls-sticks.want` is younger than 2 s (the app touches it every second), the daemon writes one JSON line to `rg35xxh-controls-sticks` about 30 times a second (every 3rd tick, written to a temporary file and renamed): `lx ly rx ry` as the pointer and scroll logic see them (−1..1 after re-centre offsets and inversion, y down = +), `deadzone`, `mode`. When the flag goes stale the file is removed. A gamepad without stick axes produces no stick data. The app gets the data from the daemon because it holds the gamepad exclusively.
 
 **Minimal controls** (`config.minimal_problems()`): the pointer must still move (stick: dead zone ≤ 0.6 and speed ≥ 60 px/s, or D-pad ≥ 60 px/s) and some button must give a left click. The Controls app warns before a change that breaks either, then starts the usual countdown.
 
@@ -142,4 +156,4 @@ A session change made each new autostart stop the previous session's process gro
 
 ## Stick re-centring
 
-`SIGUSR1` makes the daemon reopen the stick device and re-measure the centre; see [../apps/recenter-sticks.md](../apps/recenter-sticks.md).
+`SIGUSR1` makes the daemon reopen a gamepad with stick axes and re-measure the centre. [Re-center sticks](../apps/recenter-sticks.md)

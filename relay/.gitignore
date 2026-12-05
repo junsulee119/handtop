@@ -1,0 +1,6 @@
+/.wrangler/
+/.dev.vars*
+/.env*
+/node_modules/
+*.pem
+*.pk8

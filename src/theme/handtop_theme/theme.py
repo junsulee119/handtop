@@ -23,7 +23,10 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}\Z")    # font / GTK / cur
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 TOP_KEYS = ("schema", "id", "name", "base", "author", "description", "palette", "colors",
             "wallpaper", "gtk", "cursor", "fonts", "borders", "icons", "names",
-            "version", "license", "tags")        # the last three: for sharing (docs/theme-store)
+            "version", "license", "tags",        # these three: for sharing (docs/theme-store)
+            "effects")
+# Optional desktop effects a theme can switch on (drawn by handtop-seasonal, docs/apps/seasonal.md).
+EFFECTS = ("snow",)
 _TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,19}\Z")
 MAX_TAGS = 8
 
@@ -53,8 +56,10 @@ class Theme:
         self.author = self.description = self.license = ""
         self.version = None         # optional whole number, raised by the author on every change
         self.tags = []
+        self.effects = []           # optional desktop effects (EFFECTS)
         self.palette, self.colors, self.images, self.names = {}, {}, {}, {}
         self.wallpaper = {"color": None, "image": None, "mode": "center"}
+        self.wallpaper_variants = {}
         self.borders = 1
         self.gtk, self.cursor, self.fonts = {}, {}, {}
         self.cursor_images = {}     # shape -> path (the theme's own pointer, 48 px art)
@@ -66,6 +71,9 @@ class Theme:
     @property
     def errors(self):
         return [p for p in self.problems if p.level == "error"]
+
+    def wallpaper_for(self, size):
+        return self.wallpaper_variants.get(size, self.wallpaper["image"])
 
     def is_builtin(self):
         return self.id.startswith(S.RESERVED_PREFIX)
@@ -122,6 +130,11 @@ def _tags(v):
             and all(isinstance(x, str) and _TAG.match(x) for x in v) and len(set(v)) == len(v))
 
 
+def _effects(v):
+    return isinstance(v, list) and len(v) <= len(EFFECTS) and len(set(map(str, v))) == len(v) \
+        and all(isinstance(x, str) for x in v)
+
+
 def validate(data):
     """Check theme.json's content against the contract. Returns a list of Problems."""
     P = []
@@ -161,6 +174,13 @@ def validate(data):
         warn("version", "a whole number from 1; ignored")
     if "tags" in data and not _tags(data["tags"]):
         warn("tags", f"a list of up to {MAX_TAGS} tags (1-20 characters: a-z, 0-9 and -); ignored")
+    if "effects" in data:
+        if not _effects(data["effects"]):
+            warn("effects", f"a list of effects ({', '.join(EFFECTS)}); ignored")
+        else:
+            for x in data["effects"]:
+                if x not in EFFECTS:
+                    warn("effects", f"unknown effect \"{x}\", ignored (this Handtop knows: {', '.join(EFFECTS)})")
 
     for k, v in section("palette").items():
         if k not in S.PALETTE:
@@ -258,7 +278,7 @@ def check_image(path, rel, want, max_bytes, decode=False):
         with open(path, "rb") as f:
             data = f.read()
         # icons: anything up to 1024 px is read so a wrong size gets a clear message
-        limit = (1024, 1024) if want else S.MAX_WALLPAPER_SIZE
+        limit = S.MAX_WALLPAPER_SIZE if max_bytes == S.MAX_WALLPAPER_BYTES else (1024, 1024)
         w, h = pngcheck.check(data, limit)
         if want and (w, h) != tuple(want):
             return [Problem("error", rel, f"is {w}x{h}, must be {want[0]}x{want[1]}")]
@@ -271,9 +291,24 @@ def check_image(path, rel, want, max_bytes, decode=False):
     return []
 
 
-def stray_files(path):
+def wallpaper_files(path):
+    """The size-specific wallpaper slots present in a theme folder."""
+    try:
+        files = os.listdir(os.path.join(path, "images"))
+    except OSError:
+        return {}
+    out = {}
+    for name in sorted(files):
+        rel = f"images/{name}"
+        size = S.wallpaper_size(rel)
+        if size:
+            out[rel] = size
+    return out
+
+
+def stray_files(path, variants=()):
     """Files in a theme folder that are not part of the contract (relative paths)."""
-    allowed = set(S.allowed_files()) | {S.GUIDE_FILE}
+    allowed = set(S.allowed_files(variants)) | {S.GUIDE_FILE}
     out = []
     for root, dirs, files in os.walk(path):
         for f in files:
@@ -316,6 +351,7 @@ def load(path, builtin_dir=BUILTIN_DIR, decode=False, _stack=()):
                                           for k in ("author", "description", "license"))
     t.version = data["version"] if _version(data.get("version")) else None
     t.tags = list(data["tags"]) if _tags(data.get("tags")) else []
+    t.effects = [x for x in data["effects"] if x in EFFECTS] if _effects(data.get("effects")) else []
     base_id = S.RESERVED_PREFIX + t.base
     is_base = t.id == base_id
     base = None
@@ -354,6 +390,16 @@ def load(path, builtin_dir=BUILTIN_DIR, decode=False, _stack=()):
         else:
             P.extend(check_image(f, S.WALLPAPER_FILE, None, S.MAX_WALLPAPER_BYTES, decode))
             t.wallpaper["image"] = f
+    variants = wallpaper_files(path)
+    for rel, size in variants.items():
+        f = os.path.join(path, rel)
+        problems = check_image(f, rel, size, S.MAX_WALLPAPER_BYTES, decode)
+        if not problems:
+            t.wallpaper_variants[size] = f
+        elif t.is_builtin():
+            P.extend(Problem("warning", rel, p.message) for p in problems)
+        else:
+            P.extend(problems)
     t.borders = data.get("borders", base.borders if base else 1)
     for attr, defaults in (("gtk", {"color_scheme": "prefer-dark" if t.base == "dark" else "default",
                                     "theme": "Adwaita", "icon_theme": "Adwaita"}),
@@ -394,7 +440,7 @@ def load(path, builtin_dir=BUILTIN_DIR, decode=False, _stack=()):
     if os.path.exists(os.path.join(path, S.PREVIEW_FILE)):
         P.extend(check_image(os.path.join(path, S.PREVIEW_FILE), S.PREVIEW_FILE, S.PREVIEW_SIZE,
                              S.MAX_ICON_BYTES, decode))
-    for rel in stray_files(path):
+    for rel in stray_files(path, variants):
         P.append(Problem("warning", rel, "not part of a theme, ignored"))
     return t
 

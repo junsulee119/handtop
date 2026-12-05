@@ -30,7 +30,8 @@ import os
 import re
 import time
 
-from .core import DEFAULT_BINDINGS, DEFAULT_SETTINGS
+from . import device_profile
+from .core import DEFAULT_BINDINGS, DEFAULT_SETTINGS, STICKLESS_BINDINGS
 
 SYSTEM = "/etc/rg35xxh/input.conf"
 BOOT = "/boot/firmware/rg35xxh-input.conf"
@@ -45,7 +46,7 @@ BUTTON_NAMES = tuple(DEFAULT_BINDINGS)
 HARDWARE_KEYS = ("invert_lx", "invert_ly", "invert_rx", "invert_ry")
 _ACTION_RE = re.compile(r"^(none|click_(left|right|middle|back|forward)|key:KEY_[A-Z0-9_]+"
                         r"|combo:KEY_[A-Z0-9_]+(\+KEY_[A-Z0-9_]+){1,3}|launch:[A-Za-z0-9][A-Za-z0-9._-]{0,99}"
-                        r"|copy|paste|osk_toggle|mode_gamepad|power_menu|pointer"
+                        r"|copy|paste|osk_toggle|mode_gamepad|power_menu|pointer|scroll_modifier"
                         r"|volume_up|volume_down|brightness_up|brightness_down"
                         r"|macro:[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}|macro_record)$")
 DPAD_NAMES = ("up", "down", "left", "right")
@@ -54,7 +55,7 @@ DPAD_NAMES = ("up", "down", "left", "right")
 COMBO_FIRST = ("a", "b", "x", "y", "l1", "r1", "l2", "r2", "l3", "r3", "select", "start", "f")
 COMBO_SECOND = COMBO_FIRST[:-1] + DPAD_NAMES
 BOOL_SETTINGS = ("natural_scroll", "swap_sticks")
-CHOICE_SETTINGS = {"pad_layout": ("position", "label")}
+CHOICE_SETTINGS = {"pad_layout": ("position", "label"), "lid_action": ("sleep", "screen_off")}
 
 log = logging.getLogger("rg35xxh-inputd")
 
@@ -131,11 +132,13 @@ def minimal_problems(settings=None, bindings=None):
     b = dict(DEFAULT_BINDINGS)
     b.update(bindings or {})
     out = []
-    stick = s["deadzone"] <= MAX_USABLE_DEADZONE and s["pointer_max_speed"] >= MIN_POINTER_SPEED
+    has_sticks = device_profile.current().has_sticks
+    stick = has_sticks and s["deadzone"] <= MAX_USABLE_DEADZONE and s["pointer_max_speed"] >= MIN_POINTER_SPEED
     dpad = (s["dpad_speed_ratio"] * s["pointer_max_speed"] >= MIN_POINTER_SPEED
             and all(b[d] == "pointer" for d in DPAD_NAMES))
     if not (stick or dpad):
-        out.append("The pointer would hardly move, with the stick or the D-pad.")
+        out.append("The pointer would hardly move, with the stick or the D-pad." if has_sticks
+                   else "The D-pad would hardly move the pointer.")
     if "click_left" not in b.values():
         out.append("No button would give a left click.")
     return out
@@ -398,6 +401,8 @@ class Layered:
 def load_layers(layers=None, now=None, profile=None):
     now = trial_clock() if now is None else now
     out = Layered()
+    model_defaults = {} if device_profile.current().has_sticks else STICKLESS_BINDINGS
+    out.bindings.update(model_defaults)
     layers = layer_paths(profile) if layers is None else layers
     files = {path: _read(path) for _, path in layers}
     boot = next((files[p] for k, p in layers if k == "boot" and files[p] is not None), None)
@@ -421,6 +426,12 @@ def load_layers(layers=None, now=None, profile=None):
             continue            # the trial holds the whole candidate profile and replaces this one
 
         s, b, h = parse(cp, path)
+        if kind == "system":
+            # The shipped system file spells out the old defaults. Let the model replace those
+            # values while still applying custom system values and every higher-layer override.
+            for button in model_defaults:
+                if b.get(button) == DEFAULT_BINDINGS[button]:
+                    del b[button]
         out.settings.update(s)
         out.bindings.update(b)
         out.hardware.update(h)

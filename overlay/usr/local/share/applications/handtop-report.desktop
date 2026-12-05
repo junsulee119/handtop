@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Reporter
+Comment=Review problem reports and feature suggestions for Handtop
+Exec=handtop-report
+Icon=handtop-report
+Terminal=false
+Categories=Utility;

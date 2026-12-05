@@ -17,7 +17,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq dash shellcheck python3-gi gir1.2-gdkpixbuf-2.0 python3-pytest
+          sudo apt-get install -y -qq dash shellcheck python3-gi gir1.2-gdkpixbuf-2.0 gir1.2-gtk-3.0 xvfb xauth python3-pytest fdisk e2fsprogs dosfstools mtools xz-utils libwayland-dev wayland-protocols libwayland-bin pkg-config   # last four: src/seasonal tests
           python3 -m pip install -q pytest pillow   # pillow: the pointer-hotspot test reads the theme PNGs
       - name: Run checks
         run: bash tools/ci-checks.sh

@@ -1,0 +1,70 @@
+{
+  "format": 2,
+  "report_id": "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+  "created": "2026-12-04T05:20:00Z",
+  "device": {
+    "model": "rg35xx-h",
+    "ram": "ddr4",
+    "variant": "regular",
+    "platform": "h700",
+    "handtop": "0.6.0",
+    "image": "20261204"
+  },
+  "kind": "problem",
+  "area": "sound",
+  "title": "No sound after waking",
+  "text": "Speaker silent after sleep.",
+  "failed_units": [
+    "alsa-restore.service"
+  ],
+  "events": [
+    {
+      "source": "kernel",
+      "line": "mmc0: error -110 whilst initialising SD card",
+      "boot": -1,
+      "time": "23:58:01",
+      "level": "error",
+      "group": "kernel"
+    },
+    {
+      "source": "kernel",
+      "line": "mmc0: card claims to support voltages below defined range",
+      "boot": -1,
+      "time": "23:58:01",
+      "level": "warning",
+      "group": "kernel"
+    },
+    {
+      "source": "journal",
+      "line": "wp-node: failed to create node from factory 'spa-node-factory' (repeated 2 times)",
+      "boot": 0,
+      "time": "05:00:12",
+      "level": "warning",
+      "group": "wireplumber"
+    },
+    {
+      "source": "journal",
+      "line": "pw.resource: can't create node: No such file or directory",
+      "boot": 0,
+      "time": "05:00:12",
+      "level": "warning",
+      "group": "wireplumber"
+    },
+    {
+      "source": "handtop",
+      "line": "rg35xxh-panel: dtb.img matches the screen panel (regular; board pin PE6 = 1 (regular panel))",
+      "boot": 0,
+      "time": "05:00:13",
+      "level": "info",
+      "group": "rg35xxh-panel"
+    },
+    {
+      "source": "session",
+      "line": "DSI-1 was removed",
+      "boot": 0,
+      "time": null,
+      "level": "info",
+      "group": "waybar"
+    }
+  ]
+}

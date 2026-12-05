@@ -17,6 +17,8 @@ import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from wallpapers import save_variants
+
 SS = 8          # supersampling
 
 INK = (28, 34, 51)              # line icons on the light glass
@@ -470,6 +472,15 @@ def app_glyph(name, c=INK, w=3):
         v.line([(13, 30), (13, 43), (43, 43), (43, 30)], w, c)
         v.line([(28, 10), (28, 34)], w, c)
         v.line([(19, 25), (28, 34), (37, 25)], w, c)
+    elif name == "reporter":
+        # a light bulb with a "!" inside: round glass, a neck, two base lines
+        v.arc(28, 22, 12, 140, 400, w, c)
+        v.line([(18.8, 29.7), (22, 36), (22, 39)], w, c)
+        v.line([(37.2, 29.7), (34, 36), (34, 39)], w, c)
+        v.line([(22, 39), (34, 39)], w, c)
+        v.line([(23, 44), (33, 44)], w, c)
+        v.line([(28, 15), (28, 25)], w, c)
+        v.ellipse(26.2, 29, 29.8, 32.6, fill=c)
     elif name == "music":
         # two beamed eighth notes
         v.ellipse(14, 34, 24, 42, fill=c)
@@ -762,6 +773,7 @@ def main(out):
     for shape in S.CURSOR_SHAPES:
         save(pointer(shape), out, f"cursors/{shape}.png")
     save(wallpaper(), out, "images/wallpaper.png")
+    save_variants(out, wallpaper)
     for part, css in CSS.items():
         p = os.path.join(out, "css", f"{part}.css")
         os.makedirs(os.path.dirname(p), exist_ok=True)

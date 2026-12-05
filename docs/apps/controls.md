@@ -4,14 +4,18 @@
 
 ## Main page
 
-Two tabs (640×480, everything reachable with the pointer and A; L1 (Esc) or ‹ Back goes back from a sub-page). The tab row also holds the **Profile** picker and **Advanced ›**.
+The window fills the available desktop space. Both tabs work with the pointer and A. L1 (Esc) or ‹ Back goes back from a sub-page. The tab row also holds the **Profile** picker and **Advanced ›**.
 
-- **Buttons:** the External Controller status screen's pixel-art handheld at 2×, in the current theme's handheld colours (the drawing is shared: `handtop_controls/art.py`, also used by `rg35xxh-controller-screen`). The button under the pointer lights up as pressed when it can be changed (not when the boot partition file locks it, nor in rescue mode); click it to pick its action:
+- **Buttons:** the External Controller status screen's pixel-art handheld at 2×, in the current theme's handheld colours (`handtop_controls/art.py`). On wider windows the drawing spreads out while keeping the buttons the same size. Unlocked buttons light up under the pointer when editing is enabled. Click one to pick its action:
   - Left / right / middle click, Back / Forward (mouse), Copy, Paste, On-screen keyboard, Gamepad mode, Power menu, Nothing
   - **A key…** (Esc, Enter, arrows, F1–F12, letters, digits …), **Key combination…** (tick Ctrl / Alt / Shift / Super, pick the key), **Open an app…** (the app drawer's apps), **Run a macro…**, **Record macro (start / pause)**
 - **Pointer & more:** pointer speed, acceleration (Off / Normal / Precise), scroll speed (**Try…** opens the scroll test page), natural scrolling, gamepad buttons (by position: bottom = Xbox A, as before / by label: A = A, local gamepad mode only), vibration (buzzes at each value as you set it, also while dragging), Re-center sticks.
 - **Every slider** has a number box with − / + beside it: drag, step, or type a value (X opens the on-screen keyboard). Sliders and number boxes ignore the right stick's scrolling, so scrolling a page can't change a value by accident.
 - **Scroll test page:** scroll speed and natural scrolling at the top; below, left an article that scrolls up and down only (headings, paragraphs, drawn pictures, a list), right a 2200×2200 px plan (lettered / numbered blocks and pins) that scrolls every way (`scrolltest.py`). Scroll speed applies while its slider is dragged.
+
+On models without sticks, the drawing, combination pickers and settings show the available controls. Hold Y by default and use the D-pad to scroll. Pick **Hold: D-pad scrolls** to move that action to another button. Copy and Paste are still available to bind.
+
+On models with a lid, **Pointer & more** has a **Closing the lid** choice. **Sleep** is the default. **Screen off** leaves music, SSH and downloads running. Opening the lid wakes the handheld or turns the screen back on. The lid action is suspended while an External Controller mode is active. Controls saves the choice as `lid_action = sleep` or `lid_action = screen_off` under `[settings]`, using the same profiles and boot-file overrides as other settings.
 
 ## Advanced
 
@@ -40,7 +44,7 @@ Sections on the left:
 
 Hold the first button, press the second: the combination's action runs instead of the second button's (decision 2026-11-17, "hold-modifier style"). The first button's own action then runs only when it is **tapped alone, on release**, so it can no longer be held down (a drag with A, a held key); the app warns the first time a button with a click or key becomes a first button.
 
-- First: A B X Y, L1 R1 L2 R2, L3 R3, Select, Start, F. Second: the same without F, plus the D-pad directions. Power and Volume can't be part of one; F + Volume stays brightness.
+- First: A B X Y, L1 R1 L2 R2, L3 R3 (on models with sticks), Select, Start, F. Second: the same without F, plus the D-pad directions. Power and Volume can't be part of one; F + Volume stays brightness.
 - Desktop mode only; off while the on-screen keyboard is open.
 - Stored as `first+second = action` lines in the profile's `[desktop]` section (e.g. `select+start = macro_record`).
 

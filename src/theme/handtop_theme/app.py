@@ -1,5 +1,5 @@
-"""The Theme app's window (rg35xxh-theme with no arguments). 640x480, every control reachable
-with the D-pad / pointer and A; Escape (B) goes back from a sub-screen.
+"""The Theme app's window (rg35xxh-theme with no arguments).
+Every control is reachable with the D-pad / pointer and A. Escape (B) goes back from a sub-screen.
 
   Main       the installed themes (built-in first, then "Yours") on the left, with Import and
              Export icon buttons above them; the selected theme's preview, name and description
@@ -22,12 +22,14 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 from . import customize as Z  # noqa: E402
 from . import package, preview  # noqa: E402
 from . import theme as T  # noqa: E402
+from .display import DEFAULT_SIZE, screen_size  # noqa: E402
 
 ICONS = "/usr/local/share/rg35xxh/icons"
 ORDER = ("handtop-dark", "handtop-light", "handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal",
+         "handtop-christmas",
          "handtop-debian", "handtop-high-contrast", "handtop-grayscale")
-PW, PH = 352, 264          # main preview
-SW, SH = 208, 156          # Duplicate's live preview
+PW = 352                   # main preview width on a 640 px screen
+SW = 208                   # Duplicate's live preview width on a 640 px screen
 CSS = b"""
 .rg-swatch { min-width: 24px; min-height: 24px; padding: 0; border-radius: 6px; background-image: none;
              border: 1px solid rgba(128, 128, 128, 0.7); }
@@ -70,6 +72,34 @@ def _label(text="", markup=None, **kw):
     return lab
 
 
+# The Christmas easter egg's off switch (handtop-seasonal reads it within a second).
+SEASONAL_SWITCH = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                               "rg35xxh", "seasonal")
+
+
+def seasonal_on():
+    try:
+        with open(SEASONAL_SWITCH, encoding="utf-8") as f:
+            return f.read().strip() != "off"
+    except OSError:
+        return True
+
+
+def set_seasonal(on):
+    os.makedirs(os.path.dirname(SEASONAL_SWITCH), exist_ok=True)
+    tmp = SEASONAL_SWITCH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("on\n" if on else "off\n")
+    os.replace(tmp, SEASONAL_SWITCH)
+
+
+def seasonal_month(today=None):
+    """The switch is shown in December up to the 27th, when the snow can be on its way or falling."""
+    import datetime
+    d = today or datetime.date.today()
+    return d.month == 12 and d.day <= 27
+
+
 def _title(text):
     return _label(markup=f"<span size='large' weight='bold'>{GLib.markup_escape_text(text)}</span>")
 
@@ -110,6 +140,7 @@ class App:
     def __init__(self, apply_fn, current_fn):
         self.apply_fn, self.current_fn = apply_fn, current_fn
         self.themes, self.selected = {}, None
+        self.screen = screen_size()
         self.loop = GLib.MainLoop()
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
@@ -119,7 +150,7 @@ class App:
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.Window(title="Theme")
-        self.win.set_default_size(640, 440)
+        self.win.set_default_size(self.screen[0], self.screen[1] - 40)
         self.win.connect("destroy", lambda *a: self.loop.quit())
         self.win.connect("key-press-event", self._key)
         self.stack = Gtk.Stack()
@@ -136,6 +167,11 @@ class App:
         self.logout.hide()
         self.stack.set_visible_child_name("main")
         self.loop.run()
+
+    def _preview_size(self, width):
+        w, h = self.screen
+        preview_width = round(width * w / DEFAULT_SIZE[0])
+        return preview_width, round(h * preview_width / w)
 
     def _key(self, _w, ev):
         if ev.keyval == Gdk.KEY_Escape and self.stack.get_visible_child_name() != "main":
@@ -243,7 +279,7 @@ class App:
             return
         self.selected = row.theme_id
         t = self.themes[self.selected]
-        self.preview.set_from_pixbuf(_pixbuf(preview.draw(t, PW, PH)))
+        self.preview.set_from_pixbuf(_pixbuf(preview.draw(t, *self._preview_size(PW), screen=self.screen)))
         self.name.set_markup(f"<b>{GLib.markup_escape_text(t.name)}</b>")
         desc = t.description or ("Built in." if t.is_builtin() else "")
         if t.author and not t.is_builtin():
@@ -277,7 +313,7 @@ class App:
 
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.preview = Gtk.Image()
-        self.preview.set_size_request(PW, PH)
+        self.preview.set_size_request(*self._preview_size(PW))
         right.pack_start(self.preview, False, False, 0)
         self.name = _label(margin_top=4)
         right.pack_start(self.name, False, False, 0)
@@ -296,6 +332,13 @@ class App:
         for b in (self.apply_btn, dup, self.delete_btn):
             buttons.pack_start(b, False, False, 0)
         right.pack_start(buttons, False, False, 0)
+        if seasonal_month():
+            row = Gtk.Box(spacing=8, margin_top=4)
+            row.pack_start(_label("Christmas snow on the desktop (Dec 20–27)"), True, True, 0)
+            self.seasonal = Gtk.Switch(active=seasonal_on(), valign=Gtk.Align.CENTER)
+            self.seasonal.connect("notify::active", self._seasonal_switched)
+            row.pack_end(self.seasonal, False, False, 0)
+            right.pack_start(row, False, False, 0)
         st = Gtk.Box(spacing=8)
         self.status = _label(wrap=True, max_width_chars=40)
         st.pack_start(self.status, True, True, 0)
@@ -305,6 +348,12 @@ class App:
         right.pack_start(st, False, False, 0)
         box.pack_start(right, True, True, 0)
         return box
+
+    def _seasonal_switched(self, switch, _param):
+        try:
+            set_seasonal(switch.get_active())
+        except OSError as e:
+            self.status.set_text(f"Could not save the setting: {e}")
 
     # ---- apply / delete / log out --------------------------------------------------------------
     def on_apply(self, _b):
@@ -378,7 +427,7 @@ class App:
         body.pack_start(grid, False, False, 0)
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.dup_preview = Gtk.Image()
-        self.dup_preview.set_size_request(SW, SH)
+        self.dup_preview.set_size_request(*self._preview_size(SW))
         side.pack_start(self.dup_preview, False, False, 0)
         side.pack_start(_label("Everything else is copied. Export the theme to edit it further "
                                "(GUIDE.md inside explains every part).", wrap=True, max_width_chars=28),
@@ -449,7 +498,8 @@ class App:
 
     def _dup_preview(self):
         t = Z.preview_theme(self.dup_src, {k: v for k, v in self.bases.items() if v}, **self._dup_choices())
-        self.dup_preview.set_from_pixbuf(_pixbuf(preview.draw(t, SW, SH, own_picture=False)))
+        self.dup_preview.set_from_pixbuf(_pixbuf(preview.draw(
+            t, *self._preview_size(SW), own_picture=False, screen=self.screen)))
 
     def on_create(self, _b):
         name = " ".join(self.dup_name.get_text().split())[:32] or "My theme"
@@ -468,7 +518,7 @@ class App:
         d = Gtk.FileChooserDialog(title=title, transient_for=self.win, modal=True, action=action)
         d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, ok, Gtk.ResponseType.OK)
         d.set_default_response(Gtk.ResponseType.OK)
-        d.set_default_size(640, 420)
+        d.set_default_size(self.screen[0], self.screen[1] - 60)
         themes = os.path.join(os.path.expanduser("~"), "Themes")
         os.makedirs(themes, exist_ok=True)
         for f in (themes, Z.BOOT):                     # sidebar shortcuts; drives show by themselves

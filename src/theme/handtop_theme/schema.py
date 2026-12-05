@@ -3,6 +3,7 @@
 theme.json carries the data; images sit at fixed paths in the theme folder (IMAGE_SLOTS). This
 module is the single source for the checks (theme.py), the renderer (render.py) and GUIDE.md
 (guide.py), so they cannot disagree."""
+import re
 from collections import OrderedDict
 
 SCHEMA = 1
@@ -184,7 +185,7 @@ BORDERS = (1, 3)                 # line width multiplier (taskbar line, notifica
 INPUT_MODES = ("desktop", "gamepad", "bt", "wired")
 SHAKES = (-2, -1, 1, 2)
 HANDTOP_APPS = ("theme", "external-controller", "display", "enable-ssh", "recenter-sticks", "controls",
-                "videos", "music", "update")
+                "videos", "music", "update", "reporter")
 DEFAULT_APPS = ("foot", "thunar", "mousepad", "chromium", "htop", "micro", "qpdfview", "xarchiver",
                 "blueman", "ristretto")
 APP_ICON_NAMES = {            # slot -> icon name looked up by GTK / labwc / Waybar
@@ -192,6 +193,7 @@ APP_ICON_NAMES = {            # slot -> icon name looked up by GTK / labwc / Way
     "display": "rg35xxh-display", "enable-ssh": "rg35xxh-enable-ssh",
     "recenter-sticks": "rg35xxh-recenter-sticks", "controls": "rg35xxh-controls",
     "videos": "rg35xxh-videos", "music": "rg35xxh-music", "update": "rg35xxh-update",
+    "reporter": "handtop-report",
     "foot": "foot", "thunar": "org.xfce.thunar", "mousepad": "org.xfce.mousepad",
     "chromium": "chromium", "htop": "htop", "micro": "micro", "qpdfview": "qpdfview",
     "xarchiver": "xarchiver", "blueman": "blueman", "ristretto": "org.xfce.ristretto",
@@ -262,6 +264,20 @@ def slot_file(slot):
 
 
 WALLPAPER_FILE = "images/wallpaper.png"
+_WALLPAPER_VARIANT = re.compile(r"images/wallpaper-([1-9][0-9]{0,3})x([1-9][0-9]{0,3})\.png")
+
+
+def wallpaper_file(size):
+    return f"images/wallpaper-{size[0]}x{size[1]}.png"
+
+
+def wallpaper_size(rel):
+    match = _WALLPAPER_VARIANT.fullmatch(rel)
+    if match:
+        width, height = map(int, match.groups())
+        if width <= MAX_WALLPAPER_SIZE[0] and height <= MAX_WALLPAPER_SIZE[1]:
+            return width, height
+    return None
 
 # ---- the theme's own pointer, fonts and CSS (all optional) ------------------------------------------
 # Pointer: drawn at 48x48 (2x); Handtop makes a 24 px size from it and writes an Xcursor set.
@@ -331,10 +347,14 @@ MAX_JSON_DEPTH = 16              # theme.json nests 4 deep; deeper is refused, n
 MAX_GUIDE_BYTES = 256 * 1024
 
 
-def allowed_files():
-    """Every path a theme folder may hold -> (max bytes, (w, h) or None for 'up to')."""
+def allowed_files(candidates=()):
+    """Allowed paths -> (max bytes, exact size or None), including named wallpaper variants."""
     files = {THEME_FILE: (MAX_JSON_BYTES, None), PREVIEW_FILE: (MAX_ICON_BYTES, PREVIEW_SIZE),
              WALLPAPER_FILE: (MAX_WALLPAPER_BYTES, None)}
+    for rel in candidates:
+        size = wallpaper_size(rel)
+        if size:
+            files[rel] = (MAX_WALLPAPER_BYTES, size)
     for slot, (w, h, _kind) in IMAGE_SLOTS.items():
         files[slot_file(slot)] = (MAX_ICON_BYTES, (w, h))
     for shape in CURSOR_SHAPES:

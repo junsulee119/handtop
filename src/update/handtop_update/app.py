@@ -1,4 +1,4 @@
-"""The Update app's window (rg35xxh-update). 640x480, everything reachable with the D-pad / pointer
+"""The Update app's window (rg35xxh-update). Everything is reachable with the D-pad / pointer
 and A; Escape (B) goes back to the main page.
 
   Main       the installed release and channel, the last result (failed / stopped / kept settings
@@ -101,6 +101,27 @@ def _scrolled(child):
     return sw
 
 
+
+def initial_size():
+    """(width, height) for a new main window: the internal screen less the taskbar. labwc maximizes
+    normal windows only after they map, so without this the window shows at its small natural size
+    first. 640x440 on the RG35XX H, the size these apps always opened at."""
+    try:
+        from gi.repository import Gdk
+        if "/usr/local/lib/handtop-profile" not in sys.path:
+            sys.path.append("/usr/local/lib/handtop-profile")
+        from handtop_profile.display import internal_output
+        name = internal_output()
+        display = Gdk.Display.get_default()
+        screen = display.get_default_screen()
+        for i in range(display.get_n_monitors()):
+            if screen.get_monitor_plug_name(i) == name:
+                geometry = display.get_monitor(i).get_geometry()
+                return geometry.width, max(1, geometry.height - 40)
+    except Exception:  # noqa: BLE001 - a window size is never worth failing to open the app
+        pass
+    return 640, 440
+
 class App:
     def __init__(self, start_page=None):
         self.loop = GLib.MainLoop()
@@ -109,8 +130,8 @@ class App:
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.Window(title="Update")
+        self.win.set_default_size(*initial_size())
         self.win.set_icon_name("rg35xxh-update")
-        self.win.set_default_size(640, 440)
         self.win.connect("destroy", lambda *a: self.loop.quit())
         # While the worker is busy (scheduling, then the restart request) the window stays: closing it
         # would end the thread that asks for the restart (review 2026-11-26 #53).
@@ -185,6 +206,10 @@ class App:
         sp.start()
         p.pack_start(sp, False, False, 0)
         self.busy_label = _label(text)
+        # A wrapping label's minimum width is one character, so GTK sizes a new window for the label
+        # broken into a column of letters: with large text (High contrast) that made the window taller
+        # than the screen before labwc maximized it. A sensible minimum width keeps it within the screen.
+        self.busy_label.set_width_chars(20)
         self.busy_label.set_xalign(0.5)
         self.busy_label.set_justify(Gtk.Justification.CENTER)
         p.pack_start(self.busy_label, False, False, 0)

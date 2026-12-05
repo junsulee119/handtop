@@ -1,6 +1,7 @@
 """Unit tests for handtop_controls.store (profiles, trials) against the input daemon's layers."""
 import os
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -33,6 +34,25 @@ def test_profile_holds_only_what_differs_and_the_daemon_reads_it():
     assert "scroll_speed = 12" in text and "y = copy" in text and "pointer_max_speed" not in text
     eff, cfg = store.effective()
     assert eff.settings["scroll_speed"] == 12 and eff.bindings["y"] == "copy" and not cfg.locked
+
+
+def test_lid_choice_round_trips_with_the_normal_layers(monkeypatch):
+    # Use the daemon's lid setting contract when running against an older input daemon.
+    monkeypatch.setitem(config.CHOICE_SETTINGS, "lid_action", ("sleep", "screen_off"))
+    monkeypatch.setitem(config.DEFAULT_SETTINGS, "lid_action", "sleep")
+    values, _ = store.effective()
+    assert values.get("settings", "lid_action") == "sleep"
+    values.set("settings", "lid_action", "screen_off")
+    store.write_profile("default", values)
+    assert Path(config.profile_path("default")).read_text().splitlines()[1:3] == [
+        "[settings]", "lid_action = screen_off",
+    ]
+    Path(config.BOOT).write_bytes(b"\xef\xbb\xbf[settings]\r\nlid_action = Sleep\r\n")
+    effective, layered = store.effective()
+    assert effective.get("settings", "lid_action") == "sleep"
+    assert "settings.lid_action" in layered.locked
+    store.write_profile("default", effective)
+    assert store.profile_values("default").get("settings", "lid_action") == "screen_off"
 
 
 def test_trial_writes_every_key_so_a_value_set_back_wins_over_the_profile():

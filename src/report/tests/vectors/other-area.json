@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "report_id": "79c95d90-7c59-4a1a-b3b4-32c8f2a00004",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "suggestion",
+  "area": "other",
+  "title": "Add a help page",
+  "text": "Describe the boot options.",
+  "device": {"model": "rg35xx-sp", "ram": "ddr4", "variant": "regular", "platform": "h700", "handtop": "0.6.0", "image": "20261201"}
+}

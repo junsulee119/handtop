@@ -1,22 +1,30 @@
 #!/bin/bash
-# Download the ROCKNIX H700 release image and verify its SHA-256 checksum.
+# Download and verify the platform's ROCKNIX images. The other RAM type's image lets us
+# check that it boots the same kernel and that its SPL matches the one in the shared SYSTEM.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
+lock_work
 
 mkdir -p "$ROCKNIX_DL"
 cd "$ROCKNIX_DL"
 
-curl -fsSL -o "$ROCKNIX_IMAGE.sha256" "$ROCKNIX_URL.sha256"
-if [ ! -f "$ROCKNIX_IMAGE" ]; then
-  echo "Downloading $ROCKNIX_IMAGE ..."
-  curl -fL --retry 3 -o "$ROCKNIX_IMAGE.part" "$ROCKNIX_URL"
-  mv "$ROCKNIX_IMAGE.part" "$ROCKNIX_IMAGE"
-fi
+for ram in "${ROCKNIX_RAM_TYPES[@]}"; do
+  image="$(rocknix_image_name "$ram")"
+  url="$ROCKNIX_RELEASE_URL/$image"
+  curl -fsSL -o "$image.sha256.part" "$url.sha256"
+  expected="$(awk 'NR == 1 {print $1}' "$image.sha256.part")"
+  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "invalid SHA-256 for $image"
 
-expected="$(awk '{print $1}' "$ROCKNIX_IMAGE.sha256")"
-actual="$(sha256sum "$ROCKNIX_IMAGE" | awk '{print $1}')"
-if [ "$expected" != "$actual" ]; then
-  echo "Checksum mismatch: expected $expected, got $actual" >&2
-  exit 1
-fi
-echo "OK: $ROCKNIX_IMAGE ($actual)"
+  candidate="$image"
+  if [ ! -f "$image" ]; then
+    echo "Downloading $image ..."
+    candidate="$image.part"
+    curl -fL --retry 3 -o "$candidate" "$url"
+  fi
+  actual="$(sha256sum < "$candidate")"
+  actual="${actual%% *}"
+  [ "$expected" = "$actual" ] || die "checksum mismatch for $candidate: expected $expected, got $actual"
+  [ "$candidate" = "$image" ] || mv -T "$candidate" "$image"
+  mv -T "$image.sha256.part" "$image.sha256"
+  echo "OK: $image ($actual)"
+done

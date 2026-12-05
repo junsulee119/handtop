@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "report_id": "0b7cafe0-7253-45eb-97d6-191fb1756e43",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "problem",
+  "area": "display",
+  "title": "A&B <Panel> @team",
+  "text": "A & B <tag>\n@-team @_name @1 @. 🧪",
+  "device": {
+    "model": "rg35xx-sp",
+    "ram": "ddr3",
+    "variant": "a|b & c",
+    "platform": "h700",
+    "handtop": "<test> @nick",
+    "image": null
+  },
+  "failed_units": [
+    "screen@local.service"
+  ],
+  "events": [
+    {
+      "source": "handtop",
+      "line": "literal ```` and @mention <redacted>"
+    }
+  ]
+}

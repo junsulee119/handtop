@@ -1,0 +1,78 @@
+schema = 2
+id = "rg40xx-v"
+name = "Anbernic RG40XX V"
+platform = "h700"
+ram = ["DDR4", "DDR3"]
+
+[display]
+width = 640
+height = 480
+rotation = 0
+size_mm = [81, 61]
+
+[boot]
+default = "regular"
+
+[boot.variants.regular]
+dtb = "sun50i-h700-anbernic-rg40xx-v.dtb"
+
+[boot.variants.v2]
+dtb = "sun50i-h700-anbernic-rg40xx-v-v2-panel.dtb"
+
+[boot.check]
+kind = "gpio"
+pin = "PE6"
+pull = "none"
+high = "regular"
+low = "v2"
+
+[input]
+sticks = 0
+l3_r3 = false
+lid = false
+volume_keys = true
+
+[outputs]
+hdmi = true
+motor = true
+leds = ["power", "status", "kbd_backlight"]
+rgb_leds = true
+
+[radios]
+wifi = true
+bluetooth = true
+
+[usb]
+ports = [
+  { name = "otg", role = "otg", host_mode = "off" },
+]
+
+[sources]
+ram = "evidence/h700.md#ram-type"
+"display.width" = "evidence/rg40xx-v.md#from-the-device-tree"
+"display.height" = "evidence/rg40xx-v.md#from-the-device-tree"
+"display.rotation" = "evidence/h700-20261001-facts.json"
+"display.size_mm" = "evidence/rg40xx-v.md#from-the-device-tree"
+"boot.default" = "evidence/h700.md#panel-variants-the-open-problem"
+"boot.variants.regular.dtb" = "evidence/rg40xx-v.md#sources"
+"boot.variants.v2.dtb" = "evidence/rg40xx-v.md#sources"
+"boot.check.kind" = "evidence/stock-firmware.md#result"
+"boot.check.pin" = "evidence/stock-firmware.md#result"
+"boot.check.pull" = "evidence/stock-firmware.md#result"
+"boot.check.high" = "evidence/stock-firmware.md#result"
+"boot.check.low" = "evidence/stock-firmware.md#result"
+"input.lid" = "evidence/h700.md#what-differs"
+"input.volume_keys" = "evidence/rg40xx-v.md#from-the-device-tree"
+"outputs.hdmi" = "evidence/rg40xx-v.md#from-the-device-tree"
+"outputs.motor" = "evidence/rg40xx-v.md#from-the-device-tree"
+"outputs.leds" = "evidence/rg40xx-v.md#from-the-device-tree"
+"outputs.rgb_leds" = "evidence/rg40xx-v.md#from-the-device-tree"
+"radios.wifi" = "evidence/rg40xx-v.md#from-the-device-tree"
+"radios.bluetooth" = "evidence/rg40xx-v.md#from-the-device-tree"
+"usb.ports[0].name" = "evidence/h700.md#usb"
+"usb.ports[0].role" = "evidence/h700.md#usb"
+
+[unconfirmed]
+"input.sticks" = "The device tree declares four axes regardless of physical stick count (evidence/rg40xx-v.md#not-confirmed)."
+"input.l3_r3" = "Shared H700 button codes include L3/R3 even on models without sticks (evidence/h700.md#the-same-on-every-model)."
+"usb.ports[0].host_mode" = "Handtop OTG host mode and 5 V VBUS are untested on this model (evidence/h700.md#usb)."

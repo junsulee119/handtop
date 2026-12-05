@@ -2,6 +2,8 @@
 
 **Apps → External Controller** (`rg35xxh-external-controller`): use the handheld as a game controller for a PC, phone or Nintendo Switch. **Bluetooth: Xbox** (BT Controller mode, `rg35xxh-btpad`; v0.2.0, an Xbox Wireless Controller since v0.3.0), **Bluetooth: Switch** (Switch Controller mode over Bluetooth, `rg35xxh-switchbt`, experimental), **USB cable: Xbox** (Wired Controller mode, `rg35xxh-usbpad`) or **USB cable: Switch** (Switch Controller mode, `rg35xxh-usbpad --switch`), with a status screen (`rg35xxh-controller-screen`) while it runs. The app shows two cards, Bluetooth and USB cable (each with its icon on top), each split into two halves to pick from: Xbox above (a monitor and keyboard) and Switch below (a TV and a gamepad); those two icons are generic on purpose, no brand logos (`tools/icons/gen_usb_target_icons.py`). Icons and the status screen's colours come from the current theme ([theme.md](theme.md)). The status screen's pixel-art handheld lives in `src/controls/handtop_controls/art.py` since 2026-11-17, shared with the Controls app's Buttons tab (moved unchanged: every built-in theme rendered pixel-identical before and after, idle and with buttons pressed). Picking Bluetooth: Switch while Bluetooth devices are connected to the handheld first lists them and asks (they disconnect, see below). Above the cards, a **Battery saver** switch (off by default; see "Battery saver" below).
 
+The chooser uses the handheld panel's width and leaves 40 pixels of its height for the desktop. It uses the profile size when that output is unavailable. The default window on the RG35XX H is 640×440.
+
 > **Disclaimer.** These modes present the USB or Bluetooth identity of compatible controllers (Microsoft Xbox, HORI, Nintendo Pro Controller) for interoperability only. Handtop is not affiliated with or endorsed by those companies; the names are their trademarks. A console, driver or firmware update may stop a mode working; check the terms of online services you use it with. See the [README](../../README.md#disclaimer).
 
 ## Bluetooth: BT Controller mode
@@ -73,7 +75,7 @@ Tested 2026-10-21 with Windows 11: pairing, all controls in `joy.cpl`, automatic
 A switch above the cards in the app, **off by default** (Standard: the status screen stays on), remembered in `~/.config/rg35xxh/external-controller` (`power = standard | saver`). Switching it on shows a pop-up explaining how to get the screen back. It applies to all four modes.
 
 With Battery saver on:
-- **The handheld's display switches off 30 s after the other device connects** (`wlopm --off DSI-1`; an HDMI monitor stays on). **Vol+ / Vol−** (also F + Vol) and **Power** show it for 10 s: they are the only presses not sent to the other device. Vol still changes the volume; Power on a dark screen only wakes it (tap again for the power menu). It also comes back by itself when the connection drops (state "waiting" / "pairing" / "cable") and whenever the mode ends.
+- **The handheld's display switches off 30 s after the other device connects** (`wlopm` targets the internal output from the display profile, and an HDMI monitor stays on). **Vol+ / Vol−** (also F + Vol) and **Power** show it for 10 s: they are the only presses not sent to the other device. Vol still changes the volume; Power on a dark screen only wakes it (tap again for the power menu). It also comes back by itself when the connection drops (state "waiting" / "pairing" / "cable") and whenever the mode ends.
 - **The status screen redraws only when the picture changes**, at most 15 times a second (`visual_key`: stick caps by whole pixels, buttons, triggers, link info).
 
 How: the app starts `rg35xxh-controller-screen --saver`. The input daemon writes `$XDG_RUNTIME_DIR/rg35xxh-extpad-wake` on Vol / F + Vol / Power while an external mode is on; the screen watches that file (GIO file monitor, no polling). `rg35xxh-extpad-dark` exists while the display is off; the screen switches it back on when it ends (also on SIGTERM), and if it died meanwhile, the input daemon does when the mode ends.
@@ -93,7 +95,7 @@ With the display off, a mode costs about 5 % above the idle desktop. Not done (s
 
 ## Status screen
 
-While the mode is on, the handheld's screen shows a full-screen status page (`rg35xxh-controller-screen`, opened by the External Controller app, closed when the mode ends):
+While the mode is on, the status page (`rg35xxh-controller-screen`) fills the handheld output when it is enabled. The battery and exit hint follow the screen edges, with the 2× pixel artwork centred between them. In Monitor only layout, with the panel disabled, the page opens on the monitor. The External Controller app opens the page, which closes when the mode ends.
 
 - **Connection:** "Ready to pair" (with how to pair), "Waiting for <PC>" (a paired PC that is not connected yet; it reconnects by itself) or "Connected to <PC>".
 - **Live input:** a pixel-art drawing of the RG35XX H, proportioned from Anbernic's product photo (large centred screen, D-pad upper left, left stick lower left, X/A/B/Y upper right with their printed colours, right stick lower right, round Select/Start above the D-pad and face buttons, power LED, L1/L2 and R1/R2 on the top edge). Pressed buttons light up, the stick caps move, and L2/R2 fill.

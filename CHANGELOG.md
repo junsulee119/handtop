@@ -1,5 +1,19 @@
 # Handtop changelog
 
+## v0.6.0
+Handtop starts running on other handhelds: the RG35XX SP, RG40XX V and RG CubeXX get their first images, waiting for testers. Plus the Reporter app, and a Christmas theme with snow.
+
+- **New: other handhelds, "Test required".** One image per model and RAM type, each set up from its own profile: screen size, buttons, sticks (or none), a lid, LEDs, which outputs to use. The RG35XX SP, RG40XX V and RG CubeXX images are built from the same code and packages as the RG35XX H release and passed every build check and a virtual test of their screens, but nobody has run them on the real hardware yet. They are in a separate "Test required" pre-release; how to test and report: [docs/testing.md](docs/testing.md), where each model stands: [ports/README.md](ports/README.md).
+- **Every part of the desktop follows the real screen size.** Apps, the app drawer, the power menu, the on-screen keyboard, the boot screen and the wallpapers fit the built-in screen (640×480, 720×480 or the CubeXX's square 720×720) instead of a 640×480 area. On the RG35XX H nothing changes.
+- **New: Reporter** (Apps → Reporter). Report a problem or suggest a feature from the handheld, with the D-pad and A: a title and a description (or neither, for a problem), an optional category, and the system logs of this boot and the previous one with the model, RAM type, panel and Handtop version filled in. Untick any log line to send it as `[REDACTED]`; the issue preview shows exactly what becomes a public GitHub issue, and nothing is sent before **Submit as public issue**. Offline, the report waits on the handheld and is sent once Wi-Fi is back (with a notice); the posted issue opens in Chromium or on your phone by QR code. If the report service is down, the Reporter helps you post it yourself, or tries again later. Network names, addresses and file names are never collected.
+- **New theme: Christmas Eve.** A snowy village with lit windows and a Christmas tree under the moon; night blue with candle gold, holly red and fir green, its own icons (a bauble, a gift box, a candle for the power button), a red mitten pointer and a candy-cane busy pointer. Ten themes are now built in.
+- **Christmas snow.** From Dec 20 snow falls on the desktop and piles up on the taskbar a little more each day until Christmas, with a sleigh crossing the sky now and then; it melts away on Dec 26 and 27. One "Merry Christmas" notice on Christmas Day, and a few flakes around the boot logo on Dec 24 and 25. It pauses under a maximized window, with the screen off and in Battery saver, and turns off in Apps → Theme. A theme can switch it on any day (the Christmas Eve theme does).
+- **Fixes:** the power menu and the Update app fit 640×480 with High contrast's large text; Controls, Music, Videos and Update open at the screen's size without flashing a small window first.
+- **Known limits.**
+  - *Test required models:* untested on real hardware; something may not work. Keep your stock firmware card. A model becomes supported once two testers confirm it ([ports/README.md](ports/README.md)).
+  - *Reporter:* needs Wi-Fi to send (reports wait until then); a handheld that doesn't reach the desktop can be reported from a phone with the issue forms.
+- **For builders:** the build makes one root filesystem per platform and one image per model and RAM type (`build/10-image.sh`); model and platform profiles are TOML in `ports/profiles/`, shipped as the `handtop-profiles` package and read at run time (`handtop-profile`). The virtual test runs every model in parallel in all themes. `tools/image-diff.py --package-updates` sets aside files of non-Handtop packages whose version changed. The Reporter's relay is a Cloudflare Worker in `relay/`.
+
 ## v0.5.1
 Fixes for the update system, and the first update you can get without reflashing.
 

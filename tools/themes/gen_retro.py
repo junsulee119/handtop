@@ -12,6 +12,8 @@ import sys
 
 from PIL import Image
 
+from wallpapers import save_variants
+
 # ---- the 16 colours ---------------------------------------------------------------------------------
 PAL = {
     "K": (0, 0, 0), "W": (255, 255, 255), "S": (192, 192, 192), "G": (128, 128, 128),
@@ -602,6 +604,21 @@ def app(name):
             n.hline(8 + i, 18 - i, 8 + i, "V")
         n.vline(11, 0, 7, "E")
         a.paste(n.outlined("K"), 0, 0)
+    elif name == "reporter":
+        # a light bulb with a black "!": yellow glass with a white glint, a grey screw base
+        n = Art(28, 28)
+        for y in range(1, 19):
+            for x in range(4, 24):
+                if (x - 13.5) ** 2 + (y - 9.5) ** 2 <= 9.5 ** 2 and y <= 17:
+                    n.px(x, y, "Y")
+        n.rect(9, 17, 18, 19, "Y")
+        n.rect(8, 4, 9, 5, "W"); n.px(7, 6, "W")
+        for i, y in enumerate(range(20, 25)):
+            n.hline(9, 18, y, "G" if i % 2 else "S")
+        n.hline(11, 16, 25, "G")
+        n.rect(13, 4, 14, 11, "K")
+        n.rect(13, 14, 14, 15, "K")
+        a = n.outlined("K")
     elif name == "music":
         # two beamed notes, navy with a black outline
         n = Art(28, 28)
@@ -936,6 +953,15 @@ def wallpaper_tile():
     return im.resize((32, 32), Image.NEAREST)
 
 
+def wallpaper(w, h):
+    tile = wallpaper_tile()
+    im = Image.new("RGB", (w, h))
+    for y in range(0, h, tile.height):
+        for x in range(0, w, tile.width):
+            im.paste(tile, (x, y))
+    return im
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     data = dict(THEME)
@@ -950,6 +976,7 @@ def main(out):
 
     os.makedirs(os.path.join(out, "images"), exist_ok=True)
     wallpaper_tile().save(os.path.join(out, "images", "wallpaper.png"))
+    save_variants(out, wallpaper)
     save(panel_apps(), "icons/taskbar/apps.png")
     save(panel_power(), "icons/taskbar/power.png")
     for m in ("desktop", "gamepad", "bt", "wired"):

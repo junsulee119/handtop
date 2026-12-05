@@ -7,9 +7,10 @@ the bytes the image build produced, and installing it back into the image change
 
     sudo python3 build/pkg/build-debs.py <rootfs> <outdir> <version> [package ...]
 
-Packages built by default: handtop-core, handtop-desktop, handtop-keyring and handtop-video (the VA driver; it
-depends on the exact FFmpeg packages of the same build, version in HANDTOP_FFMPEG_VERSION). FFmpeg
-itself is packaged under Debian's names by build-ffmpeg-debs.py (04c). Writes <outdir>/<name>_<version>_arm64.deb and a manifest.
+Packages built by default: handtop-core, handtop-desktop, handtop-keyring, handtop-profiles and
+handtop-video (the VA driver; it depends on the exact FFmpeg packages of the same build, version in
+HANDTOP_FFMPEG_VERSION). FFmpeg itself is packaged under Debian's names by build-ffmpeg-debs.py (04c).
+Writes <outdir>/<name>_<version>_<architecture>.deb and a manifest.
 """
 import fnmatch
 import hashlib
@@ -41,6 +42,9 @@ DESCRIPTIONS = {
     "handtop-video": ("Handtop: hardware video decoding",
                       "The VA-API driver for Allwinner's video engine (v4l2-request) and the exact\n"
                       " FFmpeg build with the V4L2 request API decoders that Handtop was tested with."),
+    "handtop-profiles": ("Handtop: platform and model profiles",
+                         "Platform and model descriptions for Handtop handhelds, with the Python\n"
+                         " profile reader and command-line interface."),
     "handtop-keyring": ("Handtop: archive key, package source and FFmpeg pin",
                         "The public key Handtop's package archive is signed with, the source entry for\n"
                         " https://junsulee119.github.io/handtop-apt and the pin that keeps Handtop's FFmpeg\n"
@@ -54,6 +58,8 @@ FFMPEG_FAMILY = ("libavcodec61", "libavdevice61", "libavfilter10", "libavformat6
 def list_depends(name):
     if name == "handtop-keyring":
         return []
+    if name == "handtop-profiles":
+        return ["python3 (>= 3.11)"]
     if name == "handtop-video":
         ffv = os.environ.get("HANDTOP_FFMPEG_VERSION")
         if not ffv:
@@ -176,6 +182,14 @@ def divert_script(pkg, divs, actions, part):
     return body + "    ;;\nesac\n"
 
 
+# Groups the desktop user (uid 1000, made by the image build with the groups in
+# build/05-configure-base.sh) joins once, so cards made before a group was added get it by update.
+# Recorded in the units ledger as group:<name>, so a user who later leaves a group stays out.
+USER_GROUPS = {
+    "handtop-desktop": ["systemd-journal"],   # the Reporter reads this boot's system and kernel log
+}
+
+
 def maintainer_scripts(pkg, paths, unit_policy):
     owners = audit.diversion_owners()
     divs = [(p, owners[p]) for p, k in audit.diversions().items() if k == pkg]
@@ -184,6 +198,7 @@ def maintainer_scripts(pkg, paths, unit_policy):
         out["preinst"] = script(divert_script(pkg, divs, "install|upgrade", DIVERT_PRE))
         out["postrm"] = script(divert_script(pkg, divs, "purge|abort-install|disappear", DIVERT_POST))
     mine = [u for u, pol in unit_policy.items() if pol == "enable" and "/etc/systemd/system/" + u in paths]
+    user = [u for u, pol in unit_policy.items() if pol == "enable-user" and "/etc/systemd/user/" + u in paths]
     sudoers = [p for p in paths if p.startswith("/etc/sudoers.d/")]
     body = 'if [ "$1" = configure ]; then\n'
     for s in sudoers:
@@ -198,6 +213,23 @@ def maintainer_scripts(pkg, paths, unit_policy):
         # Remembered only when enabling worked, so a failure is retried by the next version.
         body += '        if systemctl enable "$u" >/dev/null 2>&1; then echo "$u" >> "$seen"; '
         body += 'else echo "handtop: could not enable $u (tried again by the next update)" >&2; fi\n    done\n'
+    if user:
+        # The same once-only rule for user units, enabled for every user (systemctl --global);
+        # recorded as user:<unit> so a system unit of the same name stays separate.
+        body += "    mkdir -p /var/lib/handtop\n    seen=/var/lib/handtop/units-enabled\n    touch \"$seen\"\n"
+        body += "    for u in %s; do\n" % " ".join(user)
+        body += '        grep -qx "user:$u" "$seen" && continue\n'
+        body += '        if systemctl --global enable "$u" >/dev/null 2>&1; then echo "user:$u" >> "$seen"; '
+        body += 'else echo "handtop: could not enable user unit $u (tried again by the next update)" >&2; fi\n    done\n'
+    if USER_GROUPS.get(pkg):
+        body += "    user=$(getent passwd 1000 | cut -d: -f1)\n"
+        body += '    if [ -n "$user" ]; then\n'
+        body += "        mkdir -p /var/lib/handtop\n        seen=/var/lib/handtop/units-enabled\n        touch \"$seen\"\n"
+        body += "        for g in %s; do\n" % " ".join(USER_GROUPS[pkg])
+        body += '            grep -qx "group:$g" "$seen" && continue\n'
+        body += '            if getent group "$g" >/dev/null && usermod -aG "$g" "$user"; then echo "group:$g" >> "$seen"; '
+        body += 'else echo "handtop: could not add $user to $g (tried again by the next update)" >&2; fi\n'
+        body += "        done\n    fi\n"
     if any(p.startswith("/etc/systemd/") for p in paths):
         body += "    [ -d /run/systemd/system ] && systemctl daemon-reload || true\n"
     if any(p.startswith("/etc/udev/") for p in paths):
@@ -241,9 +273,10 @@ def build(root, outdir, version, pkg, paths, unit_policy):
     if pkg == "handtop-desktop":
         deps.insert(0, "handtop-core (= %s)" % version)
     short, long_ = DESCRIPTIONS[pkg]
-    control = ("Package: %s\nVersion: %s\nArchitecture: arm64\nMaintainer: %s\nSection: misc\n"
+    arch = "all" if pkg == "handtop-profiles" else "arm64"
+    control = ("Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: %s\nSection: misc\n"
                "Priority: optional\nInstalled-Size: %d\n%sHomepage: https://github.com/junsulee119/handtop\n"
-               "Description: %s\n %s\n") % (pkg, version, MAINTAINER, size // 1024 + 1,
+               "Description: %s\n %s\n") % (pkg, version, arch, MAINTAINER, size // 1024 + 1,
                                             ("Depends: %s\n" % ", ".join(deps)) if deps else "", short, long_)
     d = os.path.join(tree, "DEBIAN")
     with open(os.path.join(d, "control"), "w") as f:
@@ -257,7 +290,7 @@ def build(root, outdir, version, pkg, paths, unit_policy):
         with open(os.path.join(d, name), "w") as f:
             f.write(body)
         os.chmod(os.path.join(d, name), 0o755)
-    deb = os.path.join(outdir, "%s_%s_arm64.deb" % (pkg, version))
+    deb = os.path.join(outdir, "%s_%s_%s.deb" % (pkg, version, arch))
     subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", tree, deb], check=True,
                    stdout=subprocess.DEVNULL, timeout=600)
     with open(os.path.join(outdir, "%s.manifest" % pkg), "w") as f:
@@ -270,7 +303,7 @@ def main():
     if len(sys.argv) < 4:
         raise SystemExit(__doc__)
     root, outdir, version = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3]
-    want = sys.argv[4:] or ["handtop-core", "handtop-desktop", "handtop-video", "handtop-keyring"]
+    want = sys.argv[4:] or list(DESCRIPTIONS)
     # Every tracked overlay file a package gets must be in it: an empty or partial package would
     # make dpkg delete the missing files from the card on upgrade.
     result = subprocess.run(["git", "-C", TOP, "ls-files", "-z", "--", "overlay/"],

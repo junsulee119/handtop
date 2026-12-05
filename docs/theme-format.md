@@ -20,6 +20,7 @@ This file is written by Handtop's Theme app and ignored when the theme is import
 | `version` | optional whole number from 1; raise it whenever you share a changed theme |
 | `license` | optional, one line: the licence of the theme and of its fonts and images, e.g. `CC BY 4.0; fonts OFL 1.1` |
 | `tags` | optional, up to 8 short words (`a-z`, `0-9`, `-`) to find the theme by, e.g. `["pixel", "retro"]` |
+| `effects` | optional list of desktop effects the theme switches on: `["snow"]` (falling snow, a pile on the taskbar and a sleigh now and then). Ignored by Handtop versions without them |
 | `palette` | the shared colours (below) |
 | `colors` | optional per-part colours (below), `"<part>.<key>": "#rrggbb"` |
 | `wallpaper` | `color` (an alpha part is dropped: the wallpaper is opaque), `image` (`"images/wallpaper.png"` or `null`), `mode` (center, fill, fit, stretch, tile) |
@@ -324,6 +325,9 @@ PNG only, exact pixel size, at the path shown (relative to the theme folder). Pi
 | `icons/apps/update.png` | 56×56 | base theme's |
 | `icons/apps/update@22.png` | 22×22 | made from `icons/apps/update.png` (smooth downscale; draw it for crisp pixel art) if that one is yours, else the base theme's |
 | `icons/apps/update@20.png` | 20×20 | made from `icons/apps/update.png` (smooth downscale; draw it for crisp pixel art) if that one is yours, else the base theme's |
+| `icons/apps/reporter.png` | 56×56 | base theme's |
+| `icons/apps/reporter@22.png` | 22×22 | made from `icons/apps/reporter.png` (smooth downscale; draw it for crisp pixel art) if that one is yours, else the base theme's |
+| `icons/apps/reporter@20.png` | 20×20 | made from `icons/apps/reporter.png` (smooth downscale; draw it for crisp pixel art) if that one is yours, else the base theme's |
 | `icons/apps/foot.png` | 56×56 | base theme's, *system ok* |
 | `icons/apps/foot@22.png` | 22×22 | made from `icons/apps/foot.png` (smooth downscale; draw it for crisp pixel art) if that one is yours, else the base theme's, *system ok* |
 | `icons/apps/foot@20.png` | 20×20 | made from `icons/apps/foot.png` (smooth downscale; draw it for crisp pixel art) if that one is yours, else the base theme's, *system ok* |
@@ -367,7 +371,10 @@ PNG only, exact pixel size, at the path shown (relative to the theme folder). Pi
 | `icons/controller/usbtarget-pc.png` | 23×23 | base theme's |
 | `icons/controller/usbtarget-console.png` | 23×23 | base theme's |
 | `images/wallpaper.png` | up to 3840×2160, 4 MB | no image (colour only) |
+| `images/wallpaper-<width>x<height>.png` | dimensions in the filename, same limits as `images/wallpaper.png` | usual wallpaper image or colour |
 | `preview.png` | 256×192 | drawn by the Theme app |
+
+Handtop chooses a wallpaper variant whose dimensions match the internal output. The same `wallpaper.mode` applies to each image. Leave the variants out to use one wallpaper at every size. A `wallpaper.image` of `null` gives a solid colour at sizes without a variant.
 
 Input-mode icons shake on a mode change: `…-shake-2`, `-shake-1`, `-shake1`, `-shake2` are the frames (the drawing moved that many pixels). Handtop moves only the drawing inside its glass frame; without your own frames the whole icon moves.
 
@@ -389,7 +396,7 @@ Draw any of these at 48×48 (twice the 24 px size; pixel art drawn at 2× stays 
 
 ## CSS (optional)
 
-GTK CSS added after Handtop's own rules for a part, so yours wins. Plain UTF-8 text, at most 64 KB; `@import`, `url()` and backslash escapes are refused. Keep the taskbar 32 px high and the power menu's three columns within 640 px. GTK reads `css/apps.css` in every GTK 3 program, the taskbar, app drawer and power menu included, and it wins over their own rules: test those too.
+GTK CSS added after Handtop's own rules for a part, so yours wins. Plain UTF-8 text, at most 64 KB; `@import`, `url()` and backslash escapes are refused. Keep the taskbar 32 px high and keep the power menu's three columns within the screen width. GTK reads `css/apps.css` in every GTK 3 program, the taskbar, app drawer and power menu included, and it wins over their own rules: test those too.
 
 | File | Added to |
 |---|---|

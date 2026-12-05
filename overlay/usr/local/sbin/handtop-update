@@ -62,7 +62,7 @@ NO_PREDECESSOR = STATE + "/no-predecessor"   # a plan whose installed release ca
 RELEASES = "/usr/local/share/handtop/releases.tsv"   # files Handtop put on v0.4.x cards (tools/release-data.py)
 BOOT_TEMPLATES = "/usr/local/share/handtop/boot"     # recovery.txt, rg35xxh-input.conf as images write them
 BACKUP = "/var/backups/handtop-migrate"              # files the user changed that the migration replaced
-MIGRATE_TARGETS = ("handtop", "handtop-platform-h700")
+PLATFORM_PREFIX = "handtop-platform-"
 MODEL = "/etc/handtop/model"
 BOOT_PENDING = STATE + "/boot-files-pending.json"    # a migration's FAT files not written yet
 UNITS_SEEN = "/var/lib/handtop/units-enabled"         # the packages' postinst enables a unit once
@@ -517,6 +517,52 @@ def boot_abi():
     return res
 
 
+def platform_from_abi(abi):
+    values = [line.partition("=")[2] for line in abi.splitlines() if line.startswith("platform=")]
+    if len(values) != 1 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", values[0]):
+        raise Drift("missing, invalid or repeated platform= in %s: nothing changed" % BOOT_ABI)
+    return PLATFORM_PREFIX + values[0]
+
+
+def card_platform(legacy_abi=None):
+    try:
+        with open(BOOT_ABI, encoding="utf-8") as f:
+            abi = f.read()
+    except (OSError, UnicodeError) as e:
+        # A verified v0.4.x card has no boot-abi yet. Use the release's descriptor that the
+        # migration will write after consent. An existing unreadable file (even a broken link) fails.
+        if isinstance(e, FileNotFoundError) and legacy_abi is not None and not os.path.lexists(BOOT_ABI):
+            return platform_from_abi(legacy_abi)
+        raise Drift("can't read platform= from %s: nothing changed" % BOOT_ABI) from e
+    platform = platform_from_abi(abi)
+    if legacy_abi is not None and platform != platform_from_abi(legacy_abi):
+        raise Drift("%s names %s, which doesn't match the identified release: nothing changed"
+                    % (BOOT_ABI, platform))
+    return platform
+
+
+def check_platform(packages, remove=(), expected=None):
+    names = {n.partition(":")[0] for n in [p["name"] for p in packages] + list(remove)}
+    platforms = {n for n in names if n.startswith(PLATFORM_PREFIX)}
+    if not platforms:
+        return
+    expected = expected or card_platform()
+    wrong = sorted(platforms - {expected})
+    if wrong:
+        raise Drift("the plan names %s but %s requires %s: nothing changed"
+                    % (", ".join(wrong), BOOT_ABI, expected))
+
+
+def check_plan_platform(plan):
+    if plan_changed(plan):
+        return  # Resume the frozen operations after the first change.
+    expected = None
+    if plan["kind"] == "migrate":
+        src = plan["from"]
+        expected = card_platform(identity_files(release_data(), src["release"], src["variant"])[BOOT_ABI])
+    check_platform(plan["packages"], plan.get("remove", ()), expected)
+
+
 def our_marker():
     """True: the marker is ours. None: no marker. False: someone else's offline update (either of
     systemd's two marker paths)."""
@@ -679,6 +725,7 @@ def modules_mismatch(inst, opts, want=None):
 def plan_transaction(frozen):
     """(updates, handtop_held, new_image_packages)."""
     inst = simulate(apt_opts(frozen))
+    check_platform(inst)
     bad = modules_mismatch(inst, apt_opts(frozen))
     if not bad:
         return inst, False, []
@@ -1934,6 +1981,8 @@ def cmd_migrate():
         ksha = re.search(r"^kernel_sha256=(\S+)$", ids[BOOT_ABI], re.M).group(1)
         if card_value(FAT + "/KERNEL") != ("f", ksha):
             raise Fail("this card's kernel is not %s's: flash the new image instead" % rel)
+        platform = card_platform(ids[BOOT_ABI])
+        targets = ("handtop", platform)
         p = run(["apt-get", "update", "-q", "--error-on=any"], timeout=600, check=False)
         if p.returncode != 0:
             raise Fail("could not refresh every package list: %s" % "; ".join(
@@ -1943,8 +1992,14 @@ def cmd_migrate():
         write_json(CHECKED, {"ok": True, "time": int(time.time())})
         freeze_lists()
         opts = apt_opts(True)
-        what = ("install",) + MIGRATE_TARGETS
+        what = ("install",) + targets
         inst = simulate(opts, what=what)
+        try:
+            check_platform(inst, expected=platform)
+        except Drift as e:
+            if not restore_legacy_holds():
+                raise Fail("%s. Could not restore FFmpeg's holds: run sudo handtop-update cancel." % e) from e
+            raise
         if not any(i["name"] == "handtop" for i in inst):
             raise Fail("Handtop's packages are not in the package lists (is Handtop's source set up?)")
         bad = modules_mismatch(inst, opts, want=ksha)
@@ -1959,7 +2014,7 @@ def cmd_migrate():
                 "kernel_sha256": ksha,
                 "fat_uuid": fat_uuid(),           # boot files go to this partition only (#105)
                 # the two targets stay manually installed; new dependencies and upgraded auto ones are auto
-                "auto": sorted(p["name"] for p in pkgs if p["name"] not in MIGRATE_TARGETS
+                "auto": sorted(p["name"] for p in pkgs if p["name"] not in targets
                                and (p["name"] in autos or not p["old"])),
                 # nothing packaged to go back to: the release before is the image's copied files
                 "rollback": {"needed": False, "possible": True, "reason": None, "no_predecessor": True}}
@@ -2003,6 +2058,7 @@ def cmd_schedule(after="restart", expected=None):
         mk = our_marker()
         if mk is False:
             raise Fail("another offline update is scheduled (/system-update); not touching it")
+        check_plan_platform(plan)
         sched = read_json(SCHEDULE) or {}
         if mk and sched.get("plan") == plan["id"]:
             if sched.get("after") != after:
@@ -2564,12 +2620,13 @@ def cmd_apply():
                 finish(plan, None, "%s: switching off. Charge, then switch on: the update continues." % why,
                        log, resume=True)
                 return 1
-            write_json(SCHEDULE, dict(sched, attempts=attempts + 1, deferrals=0))
-            prog_start = int(time.time())
-            write_json(INPROGRESS, {"plan": plan["id"], "attempt": attempts + 1, "started": prog_start,
-                                    "gen": sched.get("gen")})
-            budget = Budget(APPLY_BUDGET)
             try:
+                check_plan_platform(plan)
+                write_json(SCHEDULE, dict(sched, attempts=attempts + 1, deferrals=0))
+                prog_start = int(time.time())
+                write_json(INPROGRESS, {"plan": plan["id"], "attempt": attempts + 1, "started": prog_start,
+                                        "gen": sched.get("gen")})
+                budget = Budget(APPLY_BUDGET)
                 if plan["kind"] in ("update", "migrate"):
                     verify_files(plan["packages"], CACHE)
                     mb, inodes = free_space(STATE)

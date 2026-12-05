@@ -1,0 +1,12 @@
+[Unit]
+Description=Send queued Handtop reports that are due
+ConditionUser=!root
+ConditionDirectoryNotEmpty=%h/.local/state/handtop-report/queue
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/handtop-report-send
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+UMask=0077

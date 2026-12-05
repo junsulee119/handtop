@@ -1,61 +1,75 @@
 #!/bin/bash
-# Extract the hardware layer from the ROCKNIX image into $ROCKNIX_EX:
-#   boot/        KERNEL, extlinux.conf, device_trees/, overlays/
-#   bootloader/  u-boot-sunxi-with-spl.bin (DDR4 or DDR3, see RAM_TYPE), bl31.bin
-#   modules/     lib/modules/<kver>
-#   firmware/    lib/firmware (Wi-Fi/BT, panels, regulatory.db)
-#   quirks/      ROCKNIX H700 platform quirk scripts (reference for porting)
-#   system/      selected reference files (alsa, udev, controller DB)
+# Extract the platform hardware layer once. ROCKNIX H700 20261001 ships both SPLs in
+# SYSTEM:/usr/share/bootloader. Use the other image to verify its kernel and raw SPL.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
+lock_work
 
-IMG_GZ="$ROCKNIX_DL/$ROCKNIX_IMAGE"
 TMP="$WORK/tmp-extract"
-for d in "$ROCKNIX_EX" "$TMP"; do [ -e "$d" ] && safe_rm -r "$d"; done
-mkdir -p "$ROCKNIX_EX"/{boot,bootloader,modules,firmware,quirks,system} "$TMP"
-
-echo "Decompressing image..."
-gunzip -c "$IMG_GZ" > "$TMP/rocknix.img"
-
-# Partition 1 (FAT boot) offset from the partition table.
-P1_START=$(sfdisk -d "$TMP/rocknix.img" | awk -F'[=,]' '/img1/ {gsub(/ /,"",$2); print $2}')
-FAT="$TMP/rocknix.img@@$((P1_START * 512))"
+STAGE="$TMP/rocknix"
+RAW="$TMP/rocknix.img"
+assert_no_mounts "$TMP" "$ROCKNIX_EX"
+safe_rm -r "$TMP"
+mkdir -p "$STAGE"/{boot,bootloader,modules,firmware,quirks,system}
+trap 'safe_rm -r "$TMP"' EXIT
 export MTOOLS_SKIP_CHECK=1
 
-echo "Copying boot files..."
-mcopy -s -n -i "$FAT" ::/KERNEL ::/extlinux ::/device_trees ::/overlays "$ROCKNIX_EX/boot/"
-mcopy -n -i "$FAT" ::/SYSTEM "$TMP/SYSTEM"
+primary="${ROCKNIX_RAM_TYPES[0]}"
+for ram in "${ROCKNIX_RAM_TYPES[@]}"; do
+  image="$ROCKNIX_DL/$(rocknix_image_name "$ram")"
+  [ -s "$image" ] || die "$image is missing; run 01-fetch-rocknix.sh first"
+  echo "Decompressing $ram image..."
+  gunzip -c "$image" | dd of="$RAW" bs=1M iflag=fullblock conv=sparse status=none
+  start=$(sfdisk -d "$RAW" | awk -F'[=,]' '/img1[[:space:]]*:/ {print $2+0}')
+  [ -n "$start" ] || die "no boot partition in $image"
+  FAT="$RAW@@$((start * 512))"
 
-echo "Extracting from SYSTEM squashfs..."
-unsquashfs -q -n -d "$TMP/sys" "$TMP/SYSTEM" \
-  usr/share/bootloader \
-  usr/lib/kernel-overlays/base/lib \
-  usr/lib/autostart/quirks/platforms/H700 \
-  usr/share/alsa usr/lib/udev/rules.d etc/asound.conf \
-  usr/config/SDL-GameControllerDB \
-  usr/lib/autostart/common/050-audio usr/lib/autostart/common/020-rumble \
-  usr/lib/autostart/common/055-hdmi-check usr/bin/rocknix-fake-suspend >/dev/null || true
+  if [ "$ram" = "$primary" ]; then
+    mcopy -s -n -i "$FAT" ::/KERNEL ::/extlinux ::/device_trees ::/overlays "$STAGE/boot/"
+    mcopy -n -i "$FAT" ::/SYSTEM "$TMP/SYSTEM"
 
-cp "$TMP/sys/usr/share/bootloader/H700_${RAM_TYPE}_u-boot-sunxi-with-spl.bin" "$ROCKNIX_EX/bootloader/u-boot-sunxi-with-spl.bin"
-cp "$TMP/sys/usr/share/bootloader/bl31.bin" "$ROCKNIX_EX/bootloader/" 2>/dev/null || true
-cp -a "$TMP/sys/usr/lib/kernel-overlays/base/lib/modules/." "$ROCKNIX_EX/modules/"
-cp -a "$TMP/sys/usr/lib/kernel-overlays/base/lib/firmware/." "$ROCKNIX_EX/firmware/"
-cp -a "$TMP/sys/usr/lib/autostart/quirks/platforms/H700/." "$ROCKNIX_EX/quirks/"
-for p in usr/share/alsa usr/lib/udev/rules.d etc/asound.conf usr/config/SDL-GameControllerDB \
-         usr/lib/autostart/common usr/bin/rocknix-fake-suspend; do
-  [ -e "$TMP/sys/$p" ] && mkdir -p "$ROCKNIX_EX/system/$(dirname "$p")" && cp -a "$TMP/sys/$p" "$ROCKNIX_EX/system/$p"
+    echo "Extracting shared files from SYSTEM squashfs..."
+    unsquashfs -q -n -d "$TMP/sys" "$TMP/SYSTEM" \
+      usr/share/bootloader \
+      usr/lib/kernel-overlays/base/lib \
+      "$ROCKNIX_QUIRKS_PATH" \
+      usr/share/alsa usr/lib/udev/rules.d etc/asound.conf \
+      usr/config/SDL-GameControllerDB \
+      usr/lib/autostart/common/050-audio usr/lib/autostart/common/020-rumble \
+      usr/lib/autostart/common/055-hdmi-check usr/bin/rocknix-fake-suspend >/dev/null
+
+    for type in "${ROCKNIX_RAM_TYPES[@]}"; do
+      name="$(bootloader_name "$type")"
+      cp "$TMP/sys/usr/share/bootloader/$name" "$STAGE/bootloader/"
+    done
+    if [ -f "$TMP/sys/usr/share/bootloader/bl31.bin" ]; then
+      cp "$TMP/sys/usr/share/bootloader/bl31.bin" "$STAGE/bootloader/"
+    fi
+    cp -a "$TMP/sys/usr/lib/kernel-overlays/base/lib/modules/." "$STAGE/modules/"
+    cp -a "$TMP/sys/usr/lib/kernel-overlays/base/lib/firmware/." "$STAGE/firmware/"
+    cp -a "$TMP/sys/$ROCKNIX_QUIRKS_PATH/." "$STAGE/quirks/"
+    for p in usr/share/alsa usr/lib/udev/rules.d etc/asound.conf usr/config/SDL-GameControllerDB \
+             usr/lib/autostart/common usr/bin/rocknix-fake-suspend; do
+      if [ -e "$TMP/sys/$p" ]; then
+        mkdir -p "$STAGE/system/$(dirname "$p")"
+        cp -a "$TMP/sys/$p" "$STAGE/system/$p"
+      fi
+    done
+  else
+    mcopy -n -i "$FAT" ::/KERNEL "$TMP/KERNEL-$ram"
+    cmp -s "$STAGE/boot/KERNEL" "$TMP/KERNEL-$ram" \
+      || die "ROCKNIX $ram KERNEL differs from $primary; a shared rootfs needs one kernel"
+    echo "ROCKNIX $ram KERNEL matches $primary."
+  fi
+
+  loader="$STAGE/bootloader/$(bootloader_name "$ram")"
+  [ -s "$loader" ] || die "$ram bootloader is empty"
+  cmp -s -n "$(stat -c %s "$loader")" -i "0:$((BOOTLOADER_OFFSET_KIB * 1024))" "$loader" "$RAW" \
+    || die "$ram bootloader differs from the bytes at ${BOOTLOADER_OFFSET_KIB} KiB in $image"
+  echo "ROCKNIX $ram bootloader matches the image at ${BOOTLOADER_OFFSET_KIB} KiB."
 done
 
-# Sanity check: the bootloader file must match what the image has at 8 KiB.
-BL="$ROCKNIX_EX/bootloader/u-boot-sunxi-with-spl.bin"
-if cmp -s "$BL" <(dd if="$TMP/rocknix.img" bs=1024 skip=8 count=$(( ($(stat -c%s "$BL") + 1023) / 1024 )) 2>/dev/null | head -c "$(stat -c%s "$BL")"); then
-  echo "Bootloader matches image at 8 KiB offset."
-else
-  echo "WARNING: bootloader file differs from image's 8 KiB area; saving raw copy." >&2
-  dd if="$TMP/rocknix.img" of="$ROCKNIX_EX/bootloader/raw-8k-16m.bin" bs=1024 skip=8 count=$((16*1024-8)) 2>/dev/null
-fi
-
-KVER=$(ls "$ROCKNIX_EX/modules")
-echo "Kernel modules version: $KVER"
-safe_rm -r "$TMP"
-echo "Done: $ROCKNIX_EX"
+[ -d "$STAGE/modules/$KVER" ] || die "ROCKNIX modules are missing for $KVER"
+safe_rm -r "$ROCKNIX_EX"
+mv -T "$STAGE" "$ROCKNIX_EX"
+echo "Done: $ROCKNIX_EX (kernel modules $KVER)"

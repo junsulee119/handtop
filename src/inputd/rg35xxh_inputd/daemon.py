@@ -5,6 +5,7 @@ Devices (grabbed exclusively while running):
   "H700 Gamepad"              buttons + sticks (+ rumble motor)
   device with KEY_VOLUMEUP    volume keys (gpio-keys)
   device with KEY_POWER       power button (AXP717)
+  "gpio-keys-lid"             lid switch on models with a lid
 Virtual devices (uinput): mouse, keyboard, and in gamepad mode an Xbox 360 pad.
 External controller modes (BT Controller: rg35xxh-btpad, wired: rg35xxh-usbpad, Switch:
 rg35xxh-usbpad --switch over USB, rg35xxh-switchbt over Bluetooth) use the gamepad mapping too, but send the pad events over a Unix socket to
@@ -30,6 +31,7 @@ from evdev import ff
 from gi.repository import GLib
 
 from . import config
+from . import device_profile
 from . import focus
 from . import macros
 from .core import PAD_AXES, Core, PointerLayout
@@ -38,6 +40,14 @@ log = logging.getLogger("rg35xxh-inputd")
 
 GAMEPAD_NAME = "H700 Gamepad"
 BUILTIN = {GAMEPAD_NAME: "gamepad", "gpio-keys-volume": "volume", "axp20x-pek": "power"}
+LID_DEVICE = "gpio-keys-lid"
+LID_DEBOUNCE_S = 0.15
+LID_COMMANDS = {
+    "sleep": ("rg35xxh-sleep",),
+    "screen_off": ("rg35xxh-screen-off", "--music"),
+    "screen_on": ("rg35xxh-screen-on",),
+}
+LOWPOWER_STATE = "/run/rg35xxh-lowpower"
 GRAB_TRIES = 5                 # a device busy at start-up (usually the previous daemon still
 GRAB_RETRY_S = 0.5             # letting go) is tried again for ~2 s before giving up
 # Physical codes (rocknix-singleadc-joypad, see docs/hardware.md) -> button names.
@@ -50,7 +60,6 @@ HW_BUTTONS = {
 }
 HW_AXES = {E.ABS_X: "lx", E.ABS_Y: "ly", E.ABS_RX: "rx", E.ABS_RY: "ry"}
 TERMINALS = ("foot", "footclient", "org.codeberg.dnkl.foot", "xterm", "uxterm", "kitty", "alacritty")
-STATUS_LED = "/sys/class/leds/red:status"
 EXT_SOCKET = "/run/rg35xxh-extpad.sock"        # created by rg35xxh-btpad / -usbpad (root, group input)
 # Messages from the service: b"hello bt" | b"hello usb" | b"hello switch" | b"hello switch-bt"
 # first, later b"rumble <big> <small>" (0-255).
@@ -73,7 +82,7 @@ SWITCH_EXTS = ("switch", "switch-bt")           # F gives Home / Capture there
 # only presses not sent to the other device, so they wake it: the daemon writes EXT_WAKE, which
 # the screen watches. EXT_DARK exists while the display is off; if the screen died meanwhile,
 # the daemon switches the display back on when the mode ends.
-EXT_WAKE, EXT_DARK, EXT_OUTPUT = "rg35xxh-extpad-wake", "rg35xxh-extpad-dark", "DSI-1"
+EXT_WAKE, EXT_DARK = "rg35xxh-extpad-wake", "rg35xxh-extpad-dark"
 BT_EVENT = struct.Struct("<HHi")               # evdev type, code, value
 # Mode-change feedback: the taskbar icon shakes and the motor wobbles with it, both driven from
 # here on one clock and one damped-spring model, x(t) = A e^(-DECAY t) sin(2 pi FREQ t):
@@ -176,19 +185,35 @@ def spawn(*argv):
     return p
 
 
+def _input_device_name(path):
+    # Discover names without opening event nodes for devices we do not own.
+    try:
+        with open(os.path.join("/sys/class/input", os.path.basename(path), "device", "name"),
+                  encoding="utf-8") as f:
+            return f.read().rstrip("\n")
+    except (OSError, UnicodeError):
+        return None
+
+
 class Daemon:
     def __init__(self):
         self._loop = None
+        self.model = device_profile.current()
         self.cfg_stamp = config.stamp()
         cfg = config.load_layers()
         self.trial_until = cfg.trial_until
         self.hw = cfg.hardware
-        self.core = Core(cfg.settings, cfg.bindings)
+        self.core = Core(cfg.settings, cfg.bindings, stick_axes=())
         self.haptic_scale = self.core.s["haptic_strength"]   # strength step_ids were uploaded at
         self.layout = PointerLayout()   # per-screen pointer speed (rg35xxh-display writes the layout)
         self.layout_mtime = None
         self.devices = []          # grabbed physical devices
         self.gamepad = None
+        self.lid = None
+        self.lid_closed = None     # last stable switch state
+        self.lid_pending = None    # (candidate state, due time, desktop allowed)
+        self.lid_request = None    # action from a stable edge, waiting for the previous helper
+        self.lid_job = None        # (action, process)
         self.absinfo = {}
         self.dropped = set()       # paths of devices whose events are being dropped until SYN_REPORT
         self.pad = None            # virtual Xbox pad (gamepad mode only)
@@ -244,54 +269,72 @@ class Daemon:
     # ------------------------------------------------------------ devices
     def _open_devices(self, wait=15.0):
         deadline = time.monotonic() + wait
+        builtin = dict(BUILTIN)
+        if self.model.has_lid:
+            builtin[LID_DEVICE] = "lid"
         found = {}
-        while time.monotonic() < deadline:
-            for path in evdev.list_devices():
-                try:
-                    d = evdev.InputDevice(path)
-                except OSError:
-                    continue
-                # Match the built-in devices by name: USB/BT keyboards also report
-                # KEY_VOLUMEUP / KEY_POWER and must not be grabbed.
-                role = BUILTIN.get(d.name)
-                if role and role not in found:
-                    found[role] = d
-                else:
-                    d.close()
-            if len(found) == len(BUILTIN):
-                break
-            time.sleep(0.5)
-        # Only a device we hold exclusively is used. One whose grab fails is closed: kept, it
-        # would be set up as the gamepad (motor included) without its input ever being read
-        # (codebase audit 2026-10-30, M07). Without the gamepad the daemon is useless, so that
-        # case ends the start-up and the session's restart loop tries again.
         owned = {}
-        for role, d in found.items():
-            for attempt in range(1, GRAB_TRIES + 1):
-                try:
-                    d.grab()
+        try:
+            while time.monotonic() < deadline:
+                for path in evdev.list_devices():
+                    role = builtin.get(_input_device_name(path))
+                    if role is None or role in found:
+                        continue
+                    try:
+                        d = evdev.InputDevice(path)
+                    except OSError:
+                        continue
+                    try:
+                        if builtin.get(d.name) == role and (
+                                role != "lid" or E.SW_LID in d.capabilities().get(E.EV_SW, [])):
+                            found[role] = d
+                    finally:
+                        if role not in found:
+                            d.close()
+                # A missing optional lid should not hold up the desktop.
+                if all(role in found for role in BUILTIN.values()):
                     break
-                except OSError as e:
-                    log.warning("cannot grab %s (%s), try %d/%d: %s", role, d.path, attempt, GRAB_TRIES, e)
-                    if attempt < GRAB_TRIES:
-                        time.sleep(GRAB_RETRY_S)
-            else:
-                d.close()
-                if role == "gamepad":
-                    for other in found.values():
-                        if other is not d and other not in owned.values():
-                            other.close()
-                    raise RuntimeError(f"cannot grab the gamepad ({d.path}); restarting")
-                log.error("%s (%s) not used: cannot grab it", role, d.path)
-                continue
-            log.info("%s: %s (%s)", role, d.name, d.path)
-            owned[role] = d
-            self.devices.append(d)
+                time.sleep(0.5)
+            # A device that cannot be grabbed may still belong to the previous daemon. Only
+            # use devices held exclusively, and restart if the gamepad is still busy.
+            for role, d in found.items():
+                for attempt in range(1, GRAB_TRIES + 1):
+                    try:
+                        d.grab()
+                        break
+                    except OSError as e:
+                        log.warning("cannot grab %s (%s), try %d/%d: %s", role, d.path, attempt, GRAB_TRIES, e)
+                        if attempt < GRAB_TRIES:
+                            time.sleep(GRAB_RETRY_S)
+                else:
+                    if role == "gamepad":
+                        raise RuntimeError(f"cannot grab the gamepad ({d.path}); restarting")
+                    log.error("%s (%s) not used: cannot grab it", role, d.path)
+                    continue
+                self.devices.append(d)
+                owned[role] = d
+                log.info("%s: %s (%s)", role, d.name, d.path)
+        finally:
+            for d in found.values():
+                if d not in self.devices:
+                    try:
+                        d.close()
+                    except OSError as e:
+                        log.warning("close %s: %s", d.path, e)
         self.gamepad = owned.get("gamepad")
         if not self.gamepad:
             log.error("gamepad '%s' not found", GAMEPAD_NAME)
         else:
             self._setup_gamepad()
+        self.lid = owned.get("lid")
+        if self.lid is not None:
+            try:
+                # Use the current state as the baseline so a restart with the lid shut never sleeps again.
+                self.lid_closed = self._read_lid()
+            except OSError as e:
+                log.warning("lid state at startup: %s", e)
+        elif self.model.has_lid:
+            log.warning("lid switch %r unavailable", LID_DEVICE)
         for d in self.devices:
             self._watch(d)
 
@@ -300,13 +343,15 @@ class Daemon:
                                                self._on_device, d)
 
     def _setup_gamepad(self):
-        self.absinfo = {}
-        for code, info in self.gamepad.capabilities().get(E.EV_ABS, []):
-            self.absinfo[code] = info
+        caps = self.gamepad.capabilities()
+        axes = caps.get(E.EV_ABS, ()) if self.model.has_sticks else ()
+        self.absinfo = {code: info for code, info in axes if code in HW_AXES}
+        self.core.axes = {name: self.core.axes.get(name, 0.0)
+                          for code, name in HW_AXES.items() if code in self.absinfo}
         self.haptic_id = None
         self.step_ids = {}     # (magnitude, ms) -> uploaded effect id, for SPRING_PULSES
         self.haptic_scale = self.core.s["haptic_strength"]
-        if E.EV_FF in self.gamepad.capabilities():
+        if E.EV_FF in caps:
             try:
                 self.haptic_id = self._upload_rumble(0xFFFF, 450)   # shutdown, re-centre
                 for strength in SPRING_PULSES:
@@ -376,6 +421,8 @@ class Daemon:
         if g is None:
             spawn("notify-send", "-t", "4000", "Re-center sticks", "Gamepad not found")
             return True
+        if not self.absinfo:
+            return True
         log.info("re-centre: reopening %s", g.path)
         path = g.path
         self._release_effects()    # effects live on this file handle: stop + erase them first
@@ -390,10 +437,13 @@ class Daemon:
         self.devices.remove(g)
         self.gamepad = None
         time.sleep(0.2)
+        g = None
         try:
             g = evdev.InputDevice(path)
             g.grab()
         except OSError as e:
+            if g is not None:
+                g.close()
             log.error("re-centre: cannot reopen %s: %s; restarting", path, e)
             GLib.idle_add(self._quit)
             return True
@@ -405,12 +455,19 @@ class Daemon:
             self._motor_kick()
 
         # Verify: sample the axes for ~0.5 s and correct what is still off-centre.
-        samples = {code: [] for code in HW_AXES}
-        for _ in range(10):
-            time.sleep(0.05)
-            for code in HW_AXES:
-                samples[code].append(g.absinfo(code).value)
         self.axis_offset = {}
+        if not self.absinfo:
+            return True
+        samples = {code: [] for code in self.absinfo}
+        try:
+            for _ in range(10):
+                time.sleep(0.05)
+                for code in samples:
+                    samples[code].append(g.absinfo(code).value)
+        except OSError as e:
+            log.error("re-centre: cannot sample %s: %s; restarting", path, e)
+            GLib.idle_add(self._quit)
+            return True
         report = []
         for code, vals in samples.items():
             info = self.absinfo.get(code)
@@ -423,7 +480,7 @@ class Daemon:
                 self.axis_offset[code] = int(round(avg))
             report.append("%s %+d%%" % (HW_AXES[code], round(100 * avg / half)))
         now = time.monotonic()
-        for name in HW_AXES.values():
+        for name in self.core.axes:
             self._run(self.core.axis(name, 0.0, now))
         log.info("re-centre: driver centre re-measured; rest %s; software offsets %s",
                  ", ".join(report), self.axis_offset or "none")
@@ -679,12 +736,16 @@ class Daemon:
                         self.dropped.discard(dev.path)
                         self._resync(dev, now)
                     continue
+                if dev is self.lid:
+                    if ev.type == E.EV_SW and ev.code == E.SW_LID and ev.value in (0, 1):
+                        self._queue_lid(bool(ev.value), now)
+                    continue
                 if ev.type == E.EV_KEY and ev.value in (0, 1):
                     log.debug("key 0x%x %s -> %s", ev.code, "down" if ev.value else "up",
                               HW_BUTTONS.get(ev.code))
                 if ev.type == E.EV_KEY and ev.code in HW_BUTTONS and ev.value in (0, 1):
                     self._run(self.core.button(HW_BUTTONS[ev.code], ev.value == 1, now))
-                elif ev.type == E.EV_ABS and ev.code in HW_AXES:
+                elif ev.type == E.EV_ABS and dev is self.gamepad and ev.code in self.absinfo:
                     self._run(self.core.axis(HW_AXES[ev.code], self._norm(ev.code, ev.value), now))
         except BlockingIOError:
             pass
@@ -695,6 +756,9 @@ class Daemon:
     def _resync(self, dev, now):
         """Bring the core in line with what dev reports now: buttons that changed while events
         were dropped are pressed or released, and the sticks get their current position."""
+        if dev is self.lid:
+            self._queue_lid(self._read_lid(), now)
+            return
         down = set(dev.active_keys())
         keys = set(dev.capabilities().get(E.EV_KEY, []))
         changed = []
@@ -702,10 +766,9 @@ class Daemon:
             if code in keys and (code in down) != (name in self.core.held):
                 changed.append(name)
                 self._run(self.core.button(name, code in down, now))
-        if self.gamepad is not None and dev.path == self.gamepad.path:
-            for code, name in HW_AXES.items():
-                if code in self.absinfo:
-                    self._run(self.core.axis(name, self._norm(code, dev.absinfo(code).value), now))
+        if dev is self.gamepad:
+            for code in self.absinfo:
+                self._run(self.core.axis(HW_AXES[code], self._norm(code, dev.absinfo(code).value), now))
         log.warning("input events dropped on %s; state read again (changed: %s)",
                     dev.path, ", ".join(changed) or "no buttons")
 
@@ -719,6 +782,93 @@ class Daemon:
         if self.hw.get("invert_" + HW_AXES[code]):
             v = -v
         return v
+
+    # ---------------------------------------------------------------- lid
+    def _read_lid(self):
+        import fcntl
+
+        # EVIOCGSW(1) = _IOR('E', 0x1b, 1) on Linux arm64. SW_LID is in the first byte.
+        state = fcntl.ioctl(self.lid.fd, 0x8001451B, b"\0")
+        return bool(state[0] & (1 << E.SW_LID))
+
+    def _queue_lid(self, closed, now):
+        if closed == self.lid_closed:
+            self.lid_pending = None
+        elif self.lid_pending is None or closed != self.lid_pending[0]:
+            allowed = self.core.mode == "desktop" and self.bt is None and not self.core.power_fired
+            self.lid_pending = (closed, now + LID_DEBOUNCE_S, allowed)
+
+    def _cancel_lid_sleep(self):
+        if self.lid_job and self.lid_job[0] == "sleep":
+            try:
+                # The Sleep helper waits before suspending. An open lid or a mode change can
+                # cancel it during that delay. Signal only our own child's timeout monitor.
+                self.lid_job[1].terminate()
+            except ProcessLookupError:
+                pass
+
+    def _suppress_lid(self):
+        self.lid_request = None
+        if self.lid_pending is not None:
+            closed, due, _ = self.lid_pending
+            self.lid_pending = (closed, due, False)
+        self._cancel_lid_sleep()
+
+    def _lid_tick(self, now):
+        if self.lid_job is not None:
+            action, child = self.lid_job
+            result = child.poll()
+            if result is not None:
+                self.lid_job = None
+                if result not in (0, -signal.SIGTERM, 128 + signal.SIGTERM):
+                    log.warning("lid: %s exited with status %d", LID_COMMANDS[action][0], result)
+        can_act = self.core.mode == "desktop" and self.bt is None and not self.core.power_fired
+        if self.lid_pending is not None and self.lid.path not in self.dropped:
+            closed, due, allowed = self.lid_pending
+            if now >= due:
+                self.lid_pending = None
+                try:
+                    current = self._read_lid()
+                except OSError as e:
+                    log.warning("lid state: %s", e)
+                else:
+                    if current == closed:
+                        known = self.lid_closed is not None
+                        self.lid_closed = closed
+                        if known and allowed and can_act:
+                            self.lid_request = self.core.s["lid_action"] if closed else "screen_on"
+                            if not closed:
+                                self._cancel_lid_sleep()
+                    else:
+                        self._queue_lid(current, now)
+            elif not can_act and allowed:
+                self.lid_pending = (closed, due, False)
+        if not can_act:
+            self.lid_request = None
+        if self.lid_request is not None and self.lid_job is None:
+            action, self.lid_request = self.lid_request, None
+            # Keep Screen off and suspend separate, including while the Music app owns Screen off.
+            screen_off = self._screen_off_flag()[0] or os.path.exists(LOWPOWER_STATE)
+            if action == "screen_on" and not screen_off:
+                return
+            if action != "screen_on" and screen_off:
+                return
+            self._run_lid_action(action)
+
+    def _run_lid_action(self, action):
+        args = LID_COMMANDS[action]
+        try:
+            # Keep helpers in the session's process group. Poll instead of waiting in the input
+            # loop, so Screen on can wait for Screen off to finish without stalling the controls.
+            child = subprocess.Popen(("timeout", "--foreground", "--kill-after=1s", "10s", *args),
+                                     stdin=subprocess.DEVNULL)
+        except OSError as e:
+            log.warning("lid: cannot start %s: %s", args[0], e)
+            return
+        self.lid_job = (action, child)
+        log.info("lid: %s", args[0])
+        if action == "screen_on":
+            self._idle_nudge()
 
     def _tick(self):
         try:
@@ -740,17 +890,20 @@ class Daemon:
     def _tick_body(self):
         self.ticks += 1
         now = time.monotonic()
+        if self.lid is not None:
+            self._lid_tick(now)
         if self.ticks % 10 == 0:
             self.core.set_screen_off(*self._screen_off_flag())
             self._layout_reload()
             self._config_reload()          # before the requests: a preview plays the new strength
             self._haptic_requests()
             self._haptic_preview()
-            self._stick_feed_check()
+            if self.absinfo or self.stick_feed:
+                self._stick_feed_check()
             self._rec_check()
             self.core.set_osk_visible(self.osk_visible)
             self._focus_check(now)
-        if self.stick_feed and self.ticks % STICK_FEED_TICKS == 0:
+        if self.absinfo and self.stick_feed and self.ticks % STICK_FEED_TICKS == 0:
             self._stick_feed_write()
         self._run(self.core.tick(now))
         return True
@@ -1015,6 +1168,8 @@ class Daemon:
                     self._ui_send("osk", a[1])
             elif kind == "mode":
                 if a[1] == "gamepad":
+                    if self.lid is not None:
+                        self._suppress_lid()
                     self._macro_stop("gamepad mode")          # nothing a macro holds stays down
                     self._release_owned()                     # ... nor anything else
                     if self.osk_visible:
@@ -1050,8 +1205,11 @@ class Daemon:
             elif kind == "cmd":
                 self._command(a[1])
             elif kind == "screen_wake":
-                spawn("rg35xxh-screen-on")
-                self._idle_nudge()
+                if self.lid_job and self.lid_job[0] == "screen_off":
+                    self.lid_request = "screen_on"
+                elif not self.lid_job or self.lid_job[0] != "screen_on":
+                    spawn("rg35xxh-screen-on")
+                    self._idle_nudge()
             elif kind == "shutdown":
                 self._shutdown()
         if mouse_dirty:
@@ -1200,12 +1358,15 @@ class Daemon:
 
     def _shutdown(self):
         log.info("power held: shutting down")
+        if self.lid is not None:
+            self._suppress_lid()
         self._haptic()
-        try:
-            with open(os.path.join(STATUS_LED, "trigger"), "w") as f:
-                f.write("timer")
-        except OSError as e:
-            log.warning("status LED: %s", e)
+        if self.model.status_led is not None:
+            try:
+                with open(os.path.join(self.model.status_led, "trigger"), "w") as f:
+                    f.write("timer")
+            except OSError as e:
+                log.warning("status LED: %s", e)
         spawn("notify-send", "-u", "critical", "-t", "10000", "Shutting down…")
         GLib.timeout_add(600, lambda: spawn("systemctl", "poweroff") or False)
 
@@ -1460,7 +1621,7 @@ class Daemon:
         is fresh (the app touches it every second; older than 2 s = the app is gone), write the
         sticks to rg35xxh-controls-sticks about 30 times a second. Nothing is written otherwise."""
         try:
-            fresh = time.time() - os.stat(runtime_flag(STICK_WANT)).st_mtime < STICK_WANT_MAX_AGE
+            fresh = bool(self.absinfo) and time.time() - os.stat(runtime_flag(STICK_WANT)).st_mtime < STICK_WANT_MAX_AGE
         except OSError:
             fresh = False
         if fresh != self.stick_feed:
@@ -1477,7 +1638,7 @@ class Daemon:
         re-centre offset and axis inversion, y down = +), the dead zone and the mode. Written to a
         temporary file and renamed, so the app never reads half a line."""
         c = self.core
-        data = {k: round(v, 3) for k, v in c.axes.items()}
+        data = {k: round(c.axes.get(k, 0.0), 3) for k in PAD_AXES}
         data.update(deadzone=c.s["deadzone"], mode=c.mode)
         path = runtime_flag(STICK_FEED)
         try:
@@ -1867,7 +2028,7 @@ class Daemon:
             set_flag(flag, False)
         if os.path.exists(runtime_flag(EXT_DARK)):      # battery saver left the display off
             log.info("%s: display was still off, switching it on", EXT_MODES[self.ext][1])
-            spawn("wlopm", "--on", EXT_OUTPUT)
+            spawn("wlopm", "--on", self.model.internal_output)
             set_flag(EXT_DARK, False)
 
     def run(self):
@@ -1951,11 +2112,18 @@ class Daemon:
             step("close %s" % d.path, d.close)
         self.devices = []
         self.gamepad = None
+        self.lid = None
         for name in ("mouse", "keyboard"):
             if get(name) is not None:
                 step(name, get(name).close)
         for flag in ("rg35xxh-gamepad-mode", "rg35xxh-bt-mode", "rg35xxh-wired-mode", INPUTMODE_FRAME):
             step(flag, set_flag, flag, False)
+        if get("lid_job"):
+            # A sleeping request should not outlive this daemon. Let Screen off/on finish its
+            # existing power helper; session startup also restores any Screen off state.
+            step("lid sleep", self._cancel_lid_sleep)
+            step("lid command", self.lid_job[1].wait, 1.0)
+            self.lid_job = None
         log.info("clean exit: gamepad, vibration and virtual devices released")
 
 

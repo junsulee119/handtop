@@ -100,6 +100,7 @@ Each one with where it's enforced. "Test" names a check in the root harnesses.
 | I18 | `handtop-recovery` doesn't use the worker, and `handtop-run` falls back to the last copy that passed its self-test | `handtop-run`, `lkg/` | update-test |
 | I19 | Published bytes are the tested bytes: one version, one set of bytes, forever | `09b` `packages.txt`, `client-test.sh`, `verify-tree.py` | repo-test, release checklist |
 | I20 | Every released Handtop version stays in the archive's index | retention decision, `repo.sh` | release checklist |
+| I21 | Before the first package change, a plan's platform package must match the card's boot ABI | `card_platform`, `check_platform`, `check_plan_platform` | update-test, migrate-test |
 
 ## Power cuts: where each step can stop
 
@@ -157,6 +158,12 @@ How each part of an update ends when it's cut at each point.
 9. `dpkg -i` of the kept files, then `--configure -a`, then `apt-get check`;
 10. verifies the **whole** kept release.
 
+The first release with `handtop-profiles` can go back to v0.5.1. The projected trial and the live
+trial account for removing `handtop-profiles` because it is absent from the kept release. The old
+metapackage again depends directly on the kept `handtop-platform-h700`. Rollbacks between releases
+with profiles can resolve the versioned virtual platform, whose provider only conflicts with
+other providers.
+
 **After a cut part-way:** the packages still to remove only need to be part of the planned list (#121).
 
 **Known false refusal (#124):** an unchanged kept package can veto an OR alternative that's satisfied elsewhere. It's safe, but it refuses a rollback that would work.
@@ -191,6 +198,11 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
   - `rootfix.cpio` matches one of its variants.
 
   Anything else is refused as "mixed".
+- **Platform:** apt is asked for `handtop` and the concrete platform package named by
+  `/etc/handtop/boot-abi`. A stock v0.4.x card has no such file. Its platform comes from the
+  identified release's `@boot-abi` record, which supplies the file the worker writes after consent.
+  An existing descriptor must be readable and agree with that record's platform. This is checked
+  before releasing FFmpeg's holds.
 - **`adoption`:** stock files, files the user changed (backed up to `/var/backups/handtop-migrate`), deleted config files, mode changes, legacy FFmpeg files (`x` rows).
 - **`later_edits` before every attempt:** a stock file the user changed after approving keeps the user's version. A deleted config file stays deleted, and one the user made again stays.
 
@@ -212,7 +224,17 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 
 **Packages** (`build/09b-packages.sh`, `build/pkg/`):
 
-- `handtop-core`, `-desktop`, `-video`, `-keyring`, `-modules-h700-<kernel>`, `-platform-h700`, the `handtop` metapackage, and FFmpeg's 17 Debian-named packages `+handtop<rev>` (`04c`).
+- `handtop-core`, `-desktop`, `-video`, `-keyring`, `-profiles`, `-modules-h700-<kernel>`,
+  `-platform-h700`, the `handtop` metapackage, and FFmpeg's 17 Debian-named packages
+  `+handtop<rev>` (`04c`).
+- `handtop-profiles` (Architecture all) owns the profile reader, its Python module, and all
+  platform and model TOML files. The metapackage requires the matching release's version.
+- `handtop-platform-h700` provides `handtop-platform (= <version>)` and conflicts with that
+  virtual name so only one platform provider can be installed. The `handtop` metapackage
+  requires the virtual name at its own version. The worker checks concrete platform names
+  against the card's `platform=` when planning and before the first package change. A missing,
+  unreadable, invalid or mismatched value refuses the transaction. The modules package still
+  checks the exact KERNEL hash. Debian-only plans need no platform check.
 - Every file the build adds outside Debian's packages is classified in `classes.txt`; 09b stops on an unclassified file. A **clean** build found the SSH host keys this way: they existed only on a fresh rootfs.
 - Files Handtop replaces in Debian packages use `dpkg-divert --no-rename`, with Debian's copy kept as `<path>.debian` (`diversions.txt`; #8, #62). `tools/divert-test.sh` covers the transitions.
 - A file dropped on purpose must be listed in `removed-files.txt`, or `repo.sh add` refuses.

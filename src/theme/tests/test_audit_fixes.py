@@ -174,6 +174,14 @@ def test_r04_missing_output_is_rendered_again(cli):
     assert os.path.exists(css)
 
 
+def test_stamp_follows_display_size(cli, monkeypatch):
+    path = cli.audit_themes["audit-a"]
+    monkeypatch.setattr(render, "screen_size", lambda: (640, 480))
+    before = cli._stamp(path)
+    monkeypatch.setattr(render, "screen_size", lambda: (720, 720))
+    assert cli._stamp(path) != before
+
+
 def test_r04_stamp_follows_removed_files(cli):
     path = cli.audit_themes["audit-a"]
     f = os.path.join(path, "icons", "taskbar", "battery-3.png")
@@ -323,7 +331,7 @@ def test_r12_stuck_command_counts_as_failed(cli):
 
 # ---- review of the extra themes (D01-D04, 2026-11-11) --------------------------------------------
 EXTRA = os.path.join(REPO, "src", "theme", "themes")      # the four looks are built-ins since v0.4.0
-EXTRA_IDS = ["handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal"]
+EXTRA_IDS = ["handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal", "handtop-christmas"]
 
 
 @pytest.mark.parametrize("tid", EXTRA_IDS)

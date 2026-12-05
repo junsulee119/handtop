@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from rg35xxh_inputd.core import Core, PointerLayout  # noqa: E402
+from rg35xxh_inputd.core import Core, PointerLayout, STICKLESS_BINDINGS  # noqa: E402
 
 
 def kinds(actions):
@@ -906,6 +906,99 @@ def test_screen_off_plain_volume_wakes():
     assert c.button("vol_up", False, 0.1) == []
     c.set_screen_off(False, music=True)
     assert not c.screen_off_music
+
+
+def test_stickless_scroll_modifier_redirects_the_held_dpad():
+    c = Core(bindings=STICKLESS_BINDINGS, stick_axes=())
+    c.tick(0.0)
+    c.button("up", True, 0.0)
+    out, t = run_ticks(c, 0.0, 0.1)
+    assert set(kinds(out)) == {"rel"} and sum(a[2] for a in out) < 0
+    c.button("y", True, t)
+    out, t = run_ticks(c, t, 1.0)
+    assert set(kinds(out)) == {"wheel"}
+    assert abs(sum(a[1] for a in out) - 8.4 * 120) <= 1
+    c.button("y", False, t)
+    out, t = run_ticks(c, t, 0.1)
+    assert set(kinds(out)) == {"rel"} and sum(a[2] for a in out) < 0
+    assert c.button("l3", True, t) == c.button("r3", True, t) == []
+
+
+def test_remapped_scroll_modifier_uses_full_stick_speed_and_natural_scroll():
+    settings = {"scroll_speed": 3.0, "natural_scroll": True}
+    c = Core(settings, {"select": "scroll_modifier"})
+    c.tick(0.0)
+    c.button("select", True, 0.0)
+    c.button("right", True, 0.0)
+    out, _ = run_ticks(c, 0.0, 1.0)
+    assert set(kinds(out)) == {"wheel"}
+    stick = Core(settings)
+    stick.tick(0.0)
+    stick.axis("rx", 1.0, 0.0)
+    analog, _ = run_ticks(stick, 0.0, 1.0)
+    assert out == analog and abs(sum(a[2] for a in out) + 3 * 120) <= 1
+
+
+def test_scroll_modifier_respects_osk_and_remapped_directions():
+    c = Core(bindings=dict(STICKLESS_BINDINGS, down="key:KEY_DOWN"), stick_axes=())
+    c.tick(0.0)
+    c.button("y", True, 0.0)
+    assert c.button("down", True, 0.0) == [("key", "KEY_DOWN", True)]
+    assert c.tick(0.1) == []
+    c.button("down", False, 0.1)
+    c.set_osk_visible(True)
+    assert c.button("down", True, 0.2) == [("osk", "move", 0, 1)]
+    assert c.tick(0.3) == []
+    assert c.tick(0.61) == [("osk", "move", 0, 1)]
+
+
+def test_scroll_modifier_releases_on_remap_combo_removal_and_mode_switch():
+    bindings = {"y": "scroll_modifier", "l1+b": "scroll_modifier"}
+    c = Core(bindings=bindings)
+    c.tick(0.0)
+    for name in ("y", "l1", "b", "up"):
+        c.button(name, True, 0.0)
+    assert kinds(c.tick(0.1)) == ["wheel"]
+    c.reconfigure(bindings={"l1+b": "scroll_modifier"})
+    assert kinds(c.tick(0.2)) == ["wheel"]   # the combination still holds a modifier
+    c.reconfigure(bindings={})
+    assert kinds(c.tick(0.3)) == ["rel"]
+    c.button("y", False, 0.4)
+    c.reconfigure(bindings=bindings)
+    c.button("y", True, 0.5)
+    assert kinds(c.tick(0.5)) == ["wheel"]
+    c.request_gamepad()
+    c.request_desktop()
+    c.button("down", True, 0.6)
+    assert kinds(c.tick(0.7)) == ["rel"]
+
+
+def test_scroll_modifier_on_f_and_power_keeps_brightness_and_shutdown():
+    c = Core(bindings={"f": "scroll_modifier", "power": "scroll_modifier"})
+    c.tick(0.0)
+    c.button("up", True, 0.0)
+    c.button("f", True, 0.0)
+    assert kinds(c.tick(0.1)) == ["wheel"]
+    assert c.button("vol_up", True, 0.1) == [("cmd", "brightness_up")]
+    c.button("vol_up", False, 0.2)
+    c.button("f", False, 0.2)
+    assert kinds(c.tick(0.3)) == ["rel"]
+    c.button("power", True, 0.4)
+    assert kinds(c.tick(0.5)) == ["wheel"]
+    assert ("shutdown",) in c.tick(3.5)
+
+
+def test_scroll_modifier_and_lid_action_are_validated():
+    from rg35xxh_inputd import config
+    bindings = "\n".join(f"{button} = scroll_modifier" for button in config.BUTTON_NAMES)
+    s, b, _, _ = _load_conf(f"[settings]\nlid_action = Screen_Off\n[desktop]\n{bindings}\n")
+    assert s == {"lid_action": "screen_off"}
+    assert b == dict.fromkeys(config.BUTTON_NAMES, "scroll_modifier")
+    cfg = _layers({"system": "[settings]\nlid_action = screen_off\n",
+                   "boot": "[settings]\nlid_action = reboot\n"})
+    assert cfg.settings["lid_action"] == "screen_off"
+    s, _, _, _ = _load_conf("[settings]\nlid_action = reboot\n")
+    assert Core(s).s["lid_action"] == "sleep"
 
 
 if __name__ == "__main__":

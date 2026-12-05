@@ -9,7 +9,7 @@ Updates are checked only when the app is opened (decision 2026-11-18); nothing r
 
 ## Pages
 
-640x480, everything reachable with the pointer (stick / D-pad) and A; B (Escape) goes back.
+The app fills the available desktop space. Every page works with the pointer (stick / D-pad) and A. B (Escape) goes back.
 
 - **Main:** the installed release (`0.5.0`, or `0.5.0 (dev build)`) and the channel; the last result when
   there is one: the update failed or was stopped (red, with a pointer to `recovery.txt`), or which edited
@@ -62,5 +62,5 @@ Debian and High contrast use Handtop's.
 - `src/update/tests` (pytest): what the pages show, from the worker's JSON.
 - `HANDTOP_UPDATE_FAKE=<scenario> rg35xxh-update [--page results|list|advanced]`: canned worker answers
   (`idle`, `updates`, `uptodate`, `newimage`, `offline`, `ready`, `scheduled`, `failed`, `done`, `advanced`,
-  `battery`, `clock`). `tools/update-app-shots.sh` takes them in all nine themes.
+  `battery`, `clock`). `tools/update-app-shots.sh` takes them in all ten themes.
 - The real path: [../services/update.md](../services/update.md), "Tests".

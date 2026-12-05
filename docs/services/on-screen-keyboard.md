@@ -46,14 +46,14 @@ Character keys (letters, digits, symbols, Space) are brighter; special keys (Esc
 
 ## Placement
 
-The keyboard always lives on the **handheld screen** (found as the GDK monitor narrower than 100 mm; the panel is 70×53 mm).
+The keyboard fills the width of the **handheld screen**. It looks for the profile's internal output name in GDK's connector names. When GDK has no connector name for a monitor, the keyboard checks its model name and then falls back to the old rule (a reported width under 100 mm).
 
 | Situation | Behaviour |
 |---|---|
 | Handheld only | Bottom of the screen, about 5 × 30 px rows. Windows shrink to sit above it (exclusive zone). |
-| HDMI, **monitor only** (default) | Handheld screen is off. X turns it on and the keyboard **fills the whole 640×480 screen** as a keyboard panel (overlay layer, covers the taskbar). Hiding it turns the handheld screen off again. The panel is placed far from the monitor in the output layout (x = 4000), so the pointer cannot wander onto it; use the D-pad + A. |
+| HDMI, **monitor only** (default) | Handheld screen is off. X turns it on and the keyboard **fills the whole handheld screen** as a keyboard panel (overlay layer, covers the taskbar). Hiding it turns the handheld screen off again. The panel is placed far from the monitor in the output layout (x = 4000), so the pointer cannot wander onto it; use the D-pad + A. |
 | HDMI, extend | Bottom of the handheld screen (right of the monitor), same as handheld-only. |
-| HDMI, mirror | Bottom of the shared 640×480 picture. |
+| HDMI, mirror | Bottom of the mirrored picture. |
 
 Switching is done by `rg35xxh-display osk on|off` (see `desktop.md` → External display; not while the Display app is open, which keeps the handheld screen on by itself).
 
@@ -61,9 +61,9 @@ Switching is done by `rg35xxh-display osk on|off` (see `desktop.md` → External
 
 | | Handheld (strip) | Keyboard panel (monitor-only) |
 |---|---|---|
-| Key height | 30 px min (strip ~170 px) | ~92 px (5 rows fill 480 px) |
-| Letters / symbols | 17 px Noto Sans | 30 px Noto Sans semi-bold |
-| Word keys (Esc, Tab, Enter, Ctrl, Alt, Space, Hide) | 12 px semi-bold | 12 px semi-bold (15 keys must fit 640 px; ⌫ is 22 px on the panel for the same reason) |
+| Key height | 30 px min (strip ~170 px) | Five rows fill the screen height (~92 px per key at 480 px) |
+| Letters / symbols | 17 px Noto Sans | 30 px Noto Sans semi-bold (22 px for ⌫ below 720 px wide) |
+| Word keys (Esc, Tab, Enter, Ctrl, Alt, Space, Hide) | 12 px semi-bold | 12 px semi-bold |
 | Shoulder badges | 8 px semi-bold, top-right | 12 px |
 | Corners / gaps | 5 px / 1 px | 8 px / 2 px |
 
@@ -84,7 +84,7 @@ Blue and amber match the volume and brightness pop-up bars.
 ## Implementation notes
 
 - GTK 3 window with gtk-layer-shell, namespace `rg35xxh-osk`, keyboard interactivity **none**, **overlay** layer. On the top layer it was hidden under the app launcher (nwg-drawer runs with `-ovl`, an overlay surface). Trade-off: with both open, the keyboard covers the launcher's bottom rows (fine: close the keyboard to reach them).
-- Layer-shell properties (monitor, layer, anchors, exclusive zone) only apply when the window is mapped, so the window is re-mapped on every show. In panel mode it waits (up to 1.5 s) for the handheld output to appear before mapping.
+- Layer-shell properties (monitor, layer, anchors, exclusive zone) only apply when the window is mapped, so the window is re-mapped on every show. In panel mode it waits (up to 1.5 s) for the handheld output to appear before mapping. The compositor stretches the window between its left and right anchors, and the panel uses the resulting width to size the Backspace glyph.
 - `visible` is tracked by the keyboard itself (`shown`), not by GTK, because in panel mode the window appears a moment after X is pressed and the D-pad must already be routed to the keyboard.
 - Keys are emitted as complete taps (press + release) with the latched modifiers held around them.
 

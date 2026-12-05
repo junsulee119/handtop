@@ -266,7 +266,8 @@ static void show(void)
     layer_surface = zwlr_layer_shell_v1_get_layer_surface(layer_shell, surface, NULL,
                         ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "rg35xxh-osd");
     zwlr_layer_surface_v1_set_size(layer_surface, W, H);
-    zwlr_layer_surface_v1_set_anchor(layer_surface, ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);   /* centred vertically */
+    /* Leave the vertical axis unanchored and use the full output, even with a taskbar. */
+    zwlr_layer_surface_v1_set_anchor(layer_surface, ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
     zwlr_layer_surface_v1_set_margin(layer_surface, 0, 0, 0, MARGIN);
     zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, -1);
     zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface, 0);

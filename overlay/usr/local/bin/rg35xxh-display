@@ -15,7 +15,7 @@
 Modes (only matter while an external display is connected):
   monitor  handheld screen off; it turns on as a keyboard panel when X shows the keyboard
   extend   two screens, handheld below the monitor (centred): move the pointer off its bottom edge
-  mirror   monitor switches to 640x480 and shows the same picture as the handheld
+  mirror   monitor uses the handheld panel's resolution and shares its position
 
 While the picker is open only the handheld screen is on (the external display is off), so the
 pointer cannot end up on the monitor (flag file rg35xxh-display-picker in $XDG_RUNTIME_DIR); the
@@ -45,7 +45,20 @@ import subprocess
 import sys
 import time
 
-INTERNAL = "DSI-1"
+sys.path.insert(0, "/usr/local/lib/handtop-profile")
+try:
+    from handtop_profile.display import internal_output, internal_size
+except ImportError:
+    print("rg35xxh-display: display profile helper unavailable, using panel defaults", file=sys.stderr)
+
+    def internal_output():
+        return os.environ.get("HANDTOP_INTERNAL_OUTPUT") or "DSI-1"
+
+    def internal_size(outputs=None):
+        return 640, 480
+
+
+INTERNAL = internal_output()
 MODES = ("monitor", "extend", "mirror")
 THEME_LIB = "/usr/local/lib/rg35xxh-theme"                     # rg35xxh-theme's code (colours)
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "rg35xxh")
@@ -65,7 +78,7 @@ COUNTDOWN = 5.0
 NAMES = {"monitor": "Monitor only", "extend": "Extend", "mirror": "Mirror"}
 TEXTS = {"monitor": "Handheld screen off.\nX wakes it as a keyboard.",
          "extend": "Two screens. Handheld\nbelow the monitor.",
-         "mirror": "Same picture on both.\nMonitor runs at 640x480."}
+         "mirror": "Same picture on both.\nMonitor runs at {size}."}
 
 
 # ---------------------------------------------------------------------------------- layout
@@ -104,12 +117,16 @@ def current_mode(o):
     return next((md for md in o.get("modes", []) if md.get("current")), None)
 
 
+def preferred_mode(o):
+    return next((md for md in o.get("modes", []) if md.get("preferred")), None)
+
+
 def summary(outs):
     """One line per output: name on/off, current mode, number of modes, preferred mode."""
     parts = []
     for n, o in outs.items():
         cur = current_mode(o)
-        pref = next((md for md in o.get("modes", []) if md.get("preferred")), None)
+        pref = preferred_mode(o)
         parts.append(f"{n} {'on' if o.get('enabled') else 'off'} "
                      f"cur={mode_spec(cur) if cur else '-'} modes={len(o.get('modes', []))} "
                      f"pref={mode_spec(pref) if pref else '-'}")
@@ -121,7 +138,7 @@ def outputs(timeout=5):
         out = subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True, check=True,
                              timeout=timeout).stdout
         return {o["name"]: o for o in json.loads(out)}
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
         return {}
 
 
@@ -183,7 +200,7 @@ def save_spec(ext, spec):
 
 def preferred_spec(ext):
     """The mode the monitor marks as preferred, if the handheld lists it (None otherwise)."""
-    md = next((md for md in ext.get("modes", []) if md.get("preferred")), None)
+    md = preferred_mode(ext)
     return mode_spec(md) if md else None
 
 
@@ -239,6 +256,28 @@ def logical_size(o, md):
     if str(o.get("transform") or "normal").endswith(("90", "270")):
         w, h = h, w
     return w, h
+
+
+def panel_mode(outs, *, native=False):
+    panel = outs.get(INTERNAL, {})
+    current, preferred = current_mode(panel), preferred_mode(panel)
+    md = (preferred or current) if native else (current or preferred)
+    if md:
+        return md
+    w, h = internal_size(list(outs.values()))
+    return {"width": w, "height": h}
+
+
+def enable_panel(outs, pos="0,0"):
+    spec = preferred_spec(outs.get(INTERNAL, {}))
+    # Without a reported preferred mode, the compositor picks or keeps a usable mode.
+    args = ["--mode", spec + "Hz"] if spec else []
+    randr("--output", INTERNAL, "--on", *args, "--pos", pos)
+
+
+def mirror_size(outs):
+    md = panel_mode(outs, native=True)
+    return f"{md['width']}x{md['height']}"
 
 
 # Both run in the picker's UI loop, which also counts down a mode test: each has a time limit,
@@ -312,13 +351,13 @@ def check(why):
     log(f"{why}: mode={mode()} picker={'yes' if os.path.exists(PICKER_FLAG) else 'no'} | {summary(outs)}")
     if ext is None or os.path.exists(PICKER_FLAG):
         if not (outs.get(INTERNAL) or {}).get("enabled") and outs:
-            randr("--output", INTERNAL, "--on", "--mode", "640x480", "--pos", "0,0")
+            enable_panel(outs)
             log("  handheld screen was off with no monitor: turned on")
         return
     name = ext["name"]
     if ext_ok(outs, name):
         return
-    spec = "640x480@60.000" if mode() == "mirror" else default_spec(ext)
+    spec = f"{mirror_size(outs)}@60.000" if mode() == "mirror" else default_spec(ext)
     log(f"  {name} not on in a listed mode; trying {spec}")
     if spec:
         randr("--output", name, "--on", *mode_args(ext, spec))
@@ -326,7 +365,7 @@ def check(why):
         if ext_ok(outs, name):
             log(f"  ok: {summary(outs)}")
             return
-    randr("--output", INTERNAL, "--on", "--mode", "640x480", "--pos", "0,0")
+    enable_panel(outs)
     log(f"  still not: handheld screen kept on | {summary(outputs())}")
     notify_later("The monitor did not accept a mode. Handheld screen stays on; pick another "
                  "resolution in the Display app.", delay=1, ms=8000)
@@ -343,8 +382,8 @@ def mako_reload():
 
 
 def write_pointer_layout():
-    """The enabled outputs and a pointer speed factor for each (its diagonal vs. the handheld's
-    640x480), so the input daemon moves the pointer across a big screen in about the same time."""
+    """The enabled outputs and a pointer speed factor for each (its diagonal vs. the handheld's),
+    so the input daemon moves the pointer across a big screen in about the same time."""
     for attempt in range(10):
         rects = _rects(outputs())
         if rects:
@@ -365,15 +404,19 @@ def write_pointer_layout():
 
 
 def _rects(outs):
+    if not outs:
+        return []
     rects = []
+    panel = panel_mode(outs)
+    panel_diagonal = (panel["width"] ** 2 + panel["height"] ** 2) ** 0.5
     for name, o in outs.items():
         if not o.get("enabled"):
             continue
-        cur = next((md for md in o.get("modes", []) if md.get("current")), None)
+        cur = current_mode(o)
         if not cur:
             continue
         w, h = logical_size(o, cur)
-        factor = 1.0 if name == INTERNAL else max(1.0, (w * w + h * h) ** 0.5 / 800.0)
+        factor = 1.0 if name == INTERNAL else max(1.0, (w * w + h * h) ** 0.5 / panel_diagonal)
         pos = o.get("position") or {}
         rects.append({"name": name, "x": pos.get("x", 0), "y": pos.get("y", 0), "w": w, "h": h,
                       "scale": round(factor, 3)})
@@ -384,7 +427,7 @@ def _apply(osk=None):
     outs = outputs()
     ext = external(outs)
     if ext is None:            # handheld only: kanshi already enabled the panel
-        randr("--output", INTERNAL, "--on", "--mode", "640x480", "--pos", "0,0")
+        enable_panel(outs)
         return
     name = ext["name"]
     m = mode()
@@ -392,24 +435,25 @@ def _apply(osk=None):
         osk = os.path.exists(OSK_FLAG)
     if os.path.exists(PICKER_FLAG):
         # picker open: handheld only, so the pointer stays on it
-        randr("--output", INTERNAL, "--on", "--mode", "640x480", "--pos", "0,0")
+        enable_panel(outs)
         randr("--output", name, "--off")
     elif m == "monitor":
         randr("--output", name, "--on", *mode_args(ext), "--pos", "0,0")
         if osk:
-            randr("--output", INTERNAL, "--on", "--pos", FAR)
+            enable_panel(outs, FAR)
         else:
             randr("--output", INTERNAL, "--off")
     elif m == "extend":            # handheld below the monitor, centred (how the two usually sit)
         randr("--output", name, "--on", *mode_args(ext), "--pos", "0,0")
         # In layout coordinates: a 3840x2160 monitor at scale 2 is 1920x1080 there (audit M09)
-        o = outputs().get(name, {})
-        cur = next((md for md in o.get("modes", []) if md.get("current")), None)
+        o = outputs().get(name, ext)
+        cur = current_mode(o)
         width, height = logical_size(o, cur) if cur else (1920, 1080)
-        randr("--output", INTERNAL, "--on", "--mode", "640x480", "--pos", f"{max(0, (width - 640) // 2)},{height}")
-    else:  # mirror: same 640x480 area on both
-        randr("--output", name, "--on", "--mode", "640x480", "--pos", "0,0")
-        randr("--output", INTERNAL, "--on", "--pos", "0,0")
+        panel_width, _ = logical_size(outs.get(INTERNAL, {}), panel_mode(outs, native=True))
+        enable_panel(outs, f"{max(0, (width - panel_width) // 2)},{height}")
+    else:
+        randr("--output", name, "--on", "--mode", mirror_size(outs), "--pos", "0,0")
+        enable_panel(outs)
 
 
 def model_name(ext):
@@ -543,21 +587,26 @@ def text(cr, s, x, y, size, col, bold=False, align="left"):
         cr.show_text(line)
 
 
-W, H = 640, 480
-CARD_W, CARD_H, CARD_Y, GAP, MARGIN = 188, 150, 84, 14, 24
-CLOSE = (W - MARGIN - 104, 410, 104, 40)
-LIST_Y, ROW_H, ROWS = 262, 28, 5       # resolution / refresh lists (scroll bar when longer)
-SB_W = 12                              # scroll bar width
-RES_LIST = (MARGIN, LIST_Y, 262, ROW_H * ROWS)
-RATE_LIST = (MARGIN + 274, LIST_Y, 196, ROW_H * ROWS)
-TEST = (W - MARGIN - 110, LIST_Y, 110, 40)
-BOX = (100, 136, 440, 208)             # confirm dialog
-KEEP = (BOX[0] + BOX[2] - 24 - 120, BOX[1] + BOX[3] - 24 - 40, 120, 40)
-REVERT = (KEEP[0] - 12 - 136, KEEP[1], 136, 40)
+CARD_H, CARD_Y, GAP, MARGIN = 150, 84, 14, 24
+LIST_Y, ROW_H = 262, 28
+SB_W = 12
 
 
-def card_rect(i):
-    return MARGIN + i * (CARD_W + GAP), CARD_Y, CARD_W, CARD_H
+class PickerLayout:
+    def __init__(self, width, height):
+        self.card_width = (width - 2 * MARGIN - (len(MODES) - 1) * GAP) // len(MODES)
+        self.close = (width - MARGIN - 104, height - 70, 104, 40)
+        self.test = (width - MARGIN - 110, LIST_Y, 110, 40)
+        # Use extra width for both lists and extra height for whole rows.
+        lists_width = self.test[0] - MARGIN - 24
+        res_width = round(lists_width * 4 / 7)
+        rows = max(1, (self.close[1] - LIST_Y - 8) // ROW_H)
+        self.res_list = (MARGIN, LIST_Y, res_width, ROW_H * rows)
+        self.rate_list = (MARGIN + res_width + 12, LIST_Y, lists_width - res_width, ROW_H * rows)
+        self.box = ((width - 440) // 2, (height - 208) // 2, 440, 208)
+
+    def card_rect(self, i):
+        return MARGIN + i * (self.card_width + GAP), CARD_Y, self.card_width, CARD_H
 
 
 def button(cr, st, tid, rect, label, P, primary=False, enabled=True):
@@ -574,22 +623,23 @@ def button(cr, st, tid, rect, label, P, primary=False, enabled=True):
         st["_t"].append((tid, rect))
 
 
-def render(cr, st, P):
+def render(cr, st, P, width, height):
     """st: current, hover, info, remaining, ext (wlr-randr output or None),
     res_sel, rate_sel, confirm ({"spec", "remaining"} or None). Clickable areas -> st["_t"]."""
     st["_t"] = []
+    layout = st["layout"] = PickerLayout(width, height)
     cr.set_source_rgb(*P["bg"])
     cr.paint()
-    render_main(cr, st, P)
+    render_main(cr, st, P, layout)
     if st.get("confirm"):
-        render_confirm(cr, st, P)
+        render_confirm(cr, st, P, layout.box)
 
 
-def render_main(cr, st, P):
+def render_main(cr, st, P, layout):
     text(cr, "External display", MARGIN, 46, 22, P["text"], bold=True)
     text(cr, st["info"] or "Not connected. Your choice applies when one is.", MARGIN, 72, 13, P["dim"])
     for i, m in enumerate(MODES):
-        x, y, w, h = card_rect(i)
+        x, y, w, h = layout.card_rect(i)
         hot = st.get("hover") == ("card", i) or st.get("selected") == i
         rrect(cr, x, y, w, h, 12)
         cr.set_source_rgb(*(P["card_hi"] if hot else P["card"]))
@@ -600,7 +650,8 @@ def render_main(cr, st, P):
         cr.stroke()
         illustration(cr, m, x + w // 2, y + 14, P, z=4)
         text(cr, NAMES[m], x + w / 2, y + 104, 16, P["text"], bold=True, align="center")
-        text(cr, TEXTS[m], x + w / 2, y + 124, 11, P["dim"], align="center")
+        desc = TEXTS[m].format(size=st["mirror_size"])
+        text(cr, desc, x + w / 2, y + 124, 11, P["dim"], align="center")
         if cur:                                   # tick badge in the corner (drawn: the font may lack U+2713)
             bx, by = x + w - 26, y + 8
             cr.arc(bx + 9, by + 9, 9, 0, 6.2832)
@@ -615,12 +666,12 @@ def render_main(cr, st, P):
         st["_t"].append((("card", i), (x, y, w, h)))
     # resolution / refresh lists + Test
     ext = st.get("ext")
-    text(cr, "Resolution", RES_LIST[0] + 2, LIST_Y - 8, 12, P["dim"], bold=True)
-    text(cr, "Refresh rate", RATE_LIST[0] + 2, LIST_Y - 8, 12, P["dim"], bold=True)
+    text(cr, "Resolution", layout.res_list[0] + 2, LIST_Y - 8, 12, P["dim"], bold=True)
+    text(cr, "Refresh rate", layout.rate_list[0] + 2, LIST_Y - 8, 12, P["dim"], bold=True)
     if ext and st.get("res_sel") is not None:
         res = resolutions(ext)
         w_, h_, rates, pr = res[st["res_sel"]]
-        listbox(cr, st, "res", RES_LIST, [(f"{w} x {h}", "recommended" if p is not None else "")
+        listbox(cr, st, "res", layout.res_list, [(f"{w} x {h}", "recommended" if p is not None else "")
                                          for w, h, _r, p in res], st["res_sel"], P)
         ri = next((i for i, r in enumerate(rates) if abs(r - st["rate_sel"]) < 0.01), 0)
         rate_items = []
@@ -628,28 +679,30 @@ def render_main(cr, st, P):
             rr = round(r, 2)
             rate_items.append((f"{int(rr) if rr == int(rr) else rr} Hz",
                                "*" if pr is not None and abs(r - pr) < 0.01 else ""))
-        listbox(cr, st, "rate", RATE_LIST, rate_items, ri, P)
+        listbox(cr, st, "rate", layout.rate_list, rate_items, ri, P)
         chosen = f"{w_}x{h_}@{st['rate_sel']:.3f}"
-        button(cr, st, "test", TEST, "Test", P, primary=True, enabled=chosen != wanted_spec(ext))
+        button(cr, st, "test", layout.test, "Test", P, primary=True, enabled=chosen != wanted_spec(ext))
         pref = preferred_spec(ext)
         if pref:
-            text(cr, "* recommended:\n" + spec_text(pref), TEST[0] + 2, TEST[1] + 66, 11, P["dim"])
+            text(cr, "* recommended:\n" + spec_text(pref), layout.test[0] + 2, layout.test[1] + 66, 11, P["dim"])
     else:
-        for rect in (RES_LIST, RATE_LIST):
+        for rect in (layout.res_list, layout.rate_list):
             rrect(cr, *rect, 8)
             cr.set_source_rgb(*P["card"])
             cr.fill()
-        text(cr, "Connect a display", RES_LIST[0] + RES_LIST[2] / 2, LIST_Y + 74, 13, P["dim"], align="center")
-        button(cr, st, "test", TEST, "Test", P, enabled=False)
+        x, y, w, h = layout.res_list
+        text(cr, "Connect a display", x + w / 2, y + h / 2 + 4, 13, P["dim"], align="center")
+        button(cr, st, "test", layout.test, "Test", P, enabled=False)
     # countdown / hint
+    close_y = layout.close[1]
     rem = st.get("remaining")
     cur_name = NAMES[st["current"]]
     if rem is not None:
-        text(cr, f"Keeping {cur_name} in {max(0, int(rem + 0.999))} s", MARGIN, 424, 14, P["text"])
-        progress(cr, MARGIN, 438, 360, rem / COUNTDOWN, P)
+        text(cr, f"Keeping {cur_name} in {max(0, int(rem + 0.999))} s", MARGIN, close_y + 14, 14, P["text"])
+        progress(cr, MARGIN, close_y + 28, 360, rem / COUNTDOWN, P)
     else:
-        text(cr, "Pick a layout. Close keeps " + cur_name + ".", MARGIN, 434, 14, P["dim"])
-    button(cr, st, "close", CLOSE, "Close", P)
+        text(cr, "Pick a layout. Close keeps " + cur_name + ".", MARGIN, close_y + 24, 14, P["dim"])
+    button(cr, st, "close", layout.close, "Close", P)
 
 
 def progress(cr, x, y, w, frac, P):
@@ -709,11 +762,11 @@ def listbox(cr, st, tid, rect, items, sel, P):
         st.setdefault("_bars", {})[tid] = (y + 3, h - 6, th, n, rows)
 
 
-def render_confirm(cr, st, P):
+def render_confirm(cr, st, P, box):
     cr.set_source_rgba(0, 0, 0, 0.55)
     cr.paint()
     st["_t"] = []                                   # only the dialog is clickable
-    x, y, w, h = BOX
+    x, y, w, h = box
     rrect(cr, x, y, w, h, 14)
     cr.set_source_rgb(*P["card"])
     cr.fill_preserve()
@@ -725,8 +778,10 @@ def render_confirm(cr, st, P):
     text(cr, spec_text(c["spec"]) + " on the monitor", x + 24, y + 70, 14, P["text"])
     text(cr, f"Switching back in {max(0, int(c['remaining'] + 0.999))} s", x + 24, y + 104, 13, P["dim"])
     progress(cr, x + 24, y + 116, w - 48, c["remaining"] / CONFIRM, P)
-    button(cr, st, "revert", REVERT, "Switch back", P)
-    button(cr, st, "keep", KEEP, "Keep", P, primary=True)
+    keep = (x + w - 24 - 120, y + h - 24 - 40, 120, 40)
+    revert = (keep[0] - 12 - 136, keep[1], 136, 40)
+    button(cr, st, "revert", revert, "Switch back", P)
+    button(cr, st, "keep", keep, "Keep", P, primary=True)
 
 
 def hit(st, px, py):
@@ -757,9 +812,12 @@ def picker(auto):
         open(PICKER_FLAG, "w").close()
         apply(why="picker open")
     P = palette()
-    st = {"current": mode(), "selected": None, "hover": None, "ext": external(outputs()),
-          "info": describe(external(outputs())), "remaining": COUNTDOWN if (auto and docked) else None,
-          "deadline": time.monotonic() + COUNTDOWN, "res_sel": None, "rate_sel": None, "confirm": None, "_t": []}
+    outs = outputs()
+    ext = external(outs)
+    st = {"current": mode(), "selected": None, "hover": None, "ext": ext,
+          "info": describe(ext), "mirror_size": mirror_size(outs),
+          "remaining": COUNTDOWN if (auto and docked) else None, "deadline": time.monotonic() + COUNTDOWN,
+          "res_sel": None, "rate_sel": None, "confirm": None, "_t": []}
     moved = {"origin": None}
     done = {"v": False}
 
@@ -773,17 +831,13 @@ def picker(auto):
         GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.ON_DEMAND)
     else:
         GtkLayerShell.set_keyboard_interactivity(win, True)
-    # on the handheld's own screen: the 640x480 monitor that is not the external one
-    disp = Gdk.Display.get_default()
-    ext_model = (external(outputs()) or {}).get("model") or ""
+    disp = win.get_display()
+    screen = disp.get_default_screen()
     for i in range(disp.get_n_monitors()):
-        mon = disp.get_monitor(i)
-        g = mon.get_geometry()
-        if (g.width, g.height) == (640, 480) and (not ext_model or mon.get_model() != ext_model):
-            GtkLayerShell.set_monitor(win, mon)
+        if screen.get_monitor_plug_name(i) == INTERNAL:
+            GtkLayerShell.set_monitor(win, disp.get_monitor(i))
             break
     area = Gtk.DrawingArea()
-    area.set_size_request(W, H)
     area.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK |
                     Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.SCROLL_MASK |
                     Gdk.EventMask.SMOOTH_SCROLL_MASK)
@@ -808,18 +862,19 @@ def picker(auto):
         # One toast for what changed, after the final layout, so it shows on the screen in use (a
         # toast while the picker is open shows on the handheld for 2.5 s while you look at the
         # monitor, 2026-11-06).
-        ext = external(outputs())
+        outs = outputs()
+        ext = external(outs)
         if choice or st.get("kept"):
             m = choice or st["current"]
             if ext:
-                spec = wanted_spec(ext) if m != "mirror" else "640x480@60.000"
+                spec = wanted_spec(ext) if m != "mirror" else f"{mirror_size(outs)}@60.000"
                 notify_later(NAMES[m] + "  ·  " + spec_text(spec))
             else:
                 notify(NAMES[m] + " (applies when a display is connected)")
         Gtk.main_quit()
 
-    def on_draw(_w, cr):
-        render(cr, st, P)
+    def on_draw(w, cr):
+        render(cr, st, P, w.get_allocated_width(), w.get_allocated_height())
 
     def restart_countdown():
         if st["remaining"] is not None:
@@ -941,11 +996,14 @@ def picker(auto):
             area.queue_draw()
 
     def on_scroll(_w, ev):
+        layout = st.get("layout")
+        if layout is None or st["confirm"]:
+            return False
         tid = None                                # the list under the pointer
-        for t, (x, y, w, h) in (("res", RES_LIST), ("rate", RATE_LIST)):
+        for t, (x, y, w, h) in (("res", layout.res_list), ("rate", layout.rate_list)):
             if x <= ev.x <= x + w and y <= ev.y <= y + h:
                 tid = t
-        if not tid or st["confirm"]:
+        if not tid:
             return False
         ok, dx, dy = ev.get_scroll_deltas()
         step = (1 if dy > 0 else -1) if ok and dy else \
@@ -1021,12 +1079,15 @@ def preview(path, docked, m, confirm=False):
     ext = {"name": "HDMI-A-1", "make": "Hansung Co., Ltd", "model": "TFG24F24P", "serial": "0",
            "modes": [{"width": w, "height": h, "refresh": r, "preferred": (w, h, r) == (1920, 1080, 60)}
                      for (w, h), rs in rates.items() for r in rs]} if docked else None
-    surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
+    outs = outputs()
+    w, h = logical_size(outs.get(INTERNAL, {}), panel_mode(outs))
+    surf = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h)
     st = {"current": m, "selected": None, "hover": ("res", "row", 2) if docked else None,
+          "mirror_size": mirror_size(outs),
           "info": describe(ext), "remaining": 3.4 if docked and not confirm else None, "ext": ext,
           "res_sel": 0, "rate_sel": 120.0 if confirm else 60.0, "_t": [], "rate_scroll": 2,
           "confirm": {"spec": "1920x1080@120.000", "remaining": 11.2} if confirm else None}
-    render(cairo.Context(surf), st, palette())
+    render(cairo.Context(surf), st, palette(), w, h)
     surf.write_to_png(path)
 
 

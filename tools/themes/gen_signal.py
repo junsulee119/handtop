@@ -17,6 +17,8 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from wallpapers import save_variants
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_glass import V, VSharp, centred, centred_in  # noqa: E402  (drawing helpers only)
 
@@ -275,6 +277,12 @@ def app_glyph(name, w=3.2):
         v.line([(10, 30), (10, 46), (46, 46), (46, 30)], w, INK)
         v.rrect(25, 8, 31, 26, 0, fill=RED)
         v.poly([(17, 24), (39, 24), (28, 37)], fill=RED)
+    elif name == "reporter":                                       # a black bulb outline with a red "!"
+        v.arc(28, 22, 13, 140, 400, w, INK)
+        v.line([(18, 30.4), (21, 37), (21, 40), (35, 40), (35, 37), (38, 30.4)], w, INK)
+        v.line([(22, 46), (34, 46)], w, INK)
+        v.rrect(25.5, 13, 30.5, 26, 0, fill=RED)
+        v.rrect(25.5, 29, 30.5, 34, 0, fill=RED)
     elif name == "music":                                          # two notes on one beam, one red head
         v.rrect(12, 33, 22, 42, 0, fill=INK)
         v.rrect(32, 29, 42, 38, 0, fill=RED)
@@ -530,6 +538,7 @@ def main(out):
     for shape in S.CURSOR_SHAPES:
         save(pointer(shape), f"cursors/{shape}.png")
     save(wallpaper(), "images/wallpaper.png")
+    save_variants(out, wallpaper)
     for part, css in CSS.items():
         p = os.path.join(out, "css", f"{part}.css")
         os.makedirs(os.path.dirname(p), exist_ok=True)

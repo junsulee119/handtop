@@ -1,0 +1,21 @@
+#!/bin/sh
+# NetworkManager dispatcher hook (linked from /etc/NetworkManager/dispatcher.d/90-handtop-report):
+# when the handheld is online again, send the reports waiting in the desktop user's queue right away
+# instead of at the retry timer's next turn (docs/services/report-queue.md). Runs as root with the
+# event in $2; the sender itself runs as the user, through their own systemd manager. Never fails.
+case "${2:-}" in
+  up) ;;
+  connectivity-change) [ "${CONNECTIVITY_STATE:-}" = FULL ] || exit 0 ;;
+  *) exit 0 ;;
+esac
+entry=$(getent passwd 1000) || exit 0
+user=${entry%%:*}
+home=$(printf '%s\n' "$entry" | cut -d: -f6)
+[ -n "$user" ] && [ -n "$home" ] || exit 0
+queue="$home/.local/state/handtop-report/queue"
+# Only when something waits, and only while the user is logged in (their manager runs the sender).
+[ -d "$queue" ] && [ -n "$(ls -A "$queue" 2>/dev/null)" ] || exit 0
+[ -d /run/user/1000/systemd ] || exit 0
+timeout 10 systemctl --user --machine="$user@.host" start --no-block handtop-report-send-now.service \
+  >/dev/null 2>&1 || true
+exit 0

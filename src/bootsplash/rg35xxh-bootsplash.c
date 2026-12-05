@@ -11,11 +11,15 @@
  * the desktop owns the screen) or after MAX_SECONDS. Only changed rows are copied to the screen.
  * Plain C, libc only: the logo, layout and pre-rendered font come from assets.h
  * (tools/icons/gen_logo.py). Build: src/bootsplash/Makefile. Test without a screen:
- * rg35xxh-bootsplash --dump out.ppm <frame> < journal-lines.txt
+ * rg35xxh-bootsplash --dump out.ppm FRAME [WIDTH HEIGHT] < journal-lines.txt
+ * On Dec 24 and 25 (the clock saved at the last shutdown) a few snowflakes drift through the empty
+ * background, never over the logo, the title or the log box (handtop-seasonal's boot-time touch).
+ * HANDTOP_SEASONAL_NOW="YYYY-MM-DD HH:MM" pretends the date, for --dump.
  */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/fb.h>
 #include <poll.h>
 #include <signal.h>
@@ -35,17 +39,20 @@
 #define MAX_SECONDS 180
 #define MAX_LINES 160
 #define LINE_H 14
-#define LOG_X (BOX_X0 + 12)
-#define LOG_Y (BOX_Y0 + 40)
+#define LOG_X (layout->box_x0 + 12)
+#define LOG_Y (layout->box_y0 + 40)
 #define TEXT_X (LOG_X + 5 * GLYPH_W)
-#define LOG_ROWS ((BOX_Y1 - 8 - LOG_Y) / LINE_H)
-#define TEXT_COLS ((BOX_X1 - 12 - TEXT_X) / GLYPH_W)
+#define LOG_ROWS ((layout->box_y1 - 8 - LOG_Y) / LINE_H)
+#define TEXT_COLS ((layout->box_x1 - 12 - TEXT_X) / GLYPH_W)
 #define LIT_KEYS 3
 #define LIT_STEP 7
 
-static uint32_t canvas[SCR_W * SCR_H];
+static const struct splash_layout *layout = SPLASH_LAYOUTS;
+/* Only the selected canvas is touched, even though BSS reserves room for the largest one. */
+static uint32_t canvas[CANVAS_PIXELS];
 static uint8_t *fb;
-static int fb_stride, fb_w, fb_h, off_x, off_y;
+static size_t fb_stride;
+static int fb_w, fb_h, off_x, off_y;
 static volatile sig_atomic_t stop;
 
 enum { WAIT, OK, FAIL };
@@ -53,12 +60,31 @@ static struct line { int state; char unit[96]; char text[160]; } lines[MAX_LINES
 static int nlines;
 
 /* ---- drawing -------------------------------------------------------------------------- */
+static int select_layout(int width, int height)
+{
+	for (size_t i = 0; i < sizeof SPLASH_LAYOUTS / sizeof SPLASH_LAYOUTS[0]; i++) {
+		if (SPLASH_LAYOUTS[i].width == width && SPLASH_LAYOUTS[i].height == height) {
+			layout = &SPLASH_LAYOUTS[i];
+			return 1;
+		}
+	}
+	layout = SPLASH_LAYOUTS;
+	return 0;
+}
+
 static void fill(int x0, int y0, int w, int h, uint32_t c)
 {
-	for (int y = y0; y < y0 + h; y++)
-		for (int x = x0; x < x0 + w; x++)
-			if (x >= 0 && y >= 0 && x < SCR_W && y < SCR_H)
-				canvas[y * SCR_W + x] = c;
+	int x1 = x0 + w < layout->width ? x0 + w : layout->width;
+	int y1 = y0 + h < layout->height ? y0 + h : layout->height;
+	if (x0 < 0)
+		x0 = 0;
+	if (y0 < 0)
+		y0 = 0;
+	for (int y = y0; y < y1; y++) {
+		uint32_t *row = canvas + y * layout->width;
+		for (int x = x0; x < x1; x++)
+			row[x] = c;
+	}
 }
 
 static uint32_t mix(uint32_t bg, uint32_t fg, int a)
@@ -74,8 +100,10 @@ static void alpha_blit(const uint8_t *src, int sw, int sh, int x0, int y0, uint3
 	for (int y = 0; y < sh; y++)
 		for (int x = 0; x < sw; x++) {
 			int a = src[y * sw + x], px = x0 + x, py = y0 + y;
-			if (a && px >= 0 && py >= 0 && px < SCR_W && py < SCR_H)
-				canvas[py * SCR_W + px] = mix(canvas[py * SCR_W + px], col, a);
+			if (a && px >= 0 && py >= 0 && px < layout->width && py < layout->height) {
+				uint32_t *pixel = canvas + py * layout->width + px;
+				*pixel = mix(*pixel, col, a);
+			}
 		}
 }
 
@@ -105,41 +133,44 @@ static void rounded_box(int x0, int y0, int x1, int y1, int r, uint32_t fillc, u
 		if (!dy)
 			in = 0;
 		fill(x0 + in, y, x1 - x0 + 1 - 2 * in, 1, (y == y0 || y == y1) ? edge : fillc);
-		canvas[y * SCR_W + x0 + in] = edge;
-		canvas[y * SCR_W + x1 - in] = edge;
+		canvas[y * layout->width + x0 + in] = edge;
+		canvas[y * layout->width + x1 - in] = edge;
 	}
 }
 
 static void draw_logo(int frame)
 {
+	int x0 = layout->logo_x, y0 = layout->logo_y, z = layout->logo_scale;
 	for (int y = 0; y < LOGO_N; y++)
 		for (int x = 0; x < LOGO_N; x++) {
 			int i = LOGO_IDX[y * LOGO_N + x];
-			fill(LOGO_X + x * LOGO_Z, LOGO_Y + y * LOGO_Z, LOGO_Z, LOGO_Z, i ? LOGO_PAL[i] : COL_BG);
+			fill(x0 + x * z, y0 + y * z, z, z, i ? LOGO_PAL[i] : COL_BG);
 		}
 	for (int j = 0; j < LIT_KEYS; j++) {             /* the "typing" keys */
 		const uint8_t *k = KEYS + 4 * ((frame + j * LIT_STEP) % NKEYS);
-		fill(LOGO_X + k[0] * LOGO_Z, LOGO_Y + k[1] * LOGO_Z, k[2] * LOGO_Z, k[3] * LOGO_Z, COL_LIT);
+		fill(x0 + k[0] * z, y0 + k[1] * z, k[2] * z, k[3] * z, COL_LIT);
 	}
 }
 
 static void draw_static(void)
 {
-	fill(0, 0, SCR_W, SCR_H, COL_BG);
+	fill(0, 0, layout->width, layout->height, COL_BG);
+	int z = layout->word_scale;
 	for (int y = 0; y < WORD_H; y++)
 		for (int x = 0; x < WORD_W; x++) {
 			int i = WORD_IDX[y * WORD_W + x];
 			if (i)
-				fill(WORD_X + x * WORD_Z, WORD_Y + y * WORD_Z, WORD_Z, WORD_Z, WORD_PAL[i]);
+				fill(layout->word_x + x * z, layout->word_y + y * z, z, z, WORD_PAL[i]);
 		}
-	rounded_box(BOX_X0, BOX_Y0, BOX_X1, BOX_Y1, 8, COL_BOX, COL_BOX_EDGE);
-	alpha_blit(TITLE, TITLE_W, TITLE_H, BOX_X0 + 12, BOX_Y0 + 8, COL_TITLE);
-	fill(BOX_X0 + 1, BOX_Y0 + 31, BOX_X1 - BOX_X0 - 1, 1, COL_BOX_EDGE);
+	int x0 = layout->box_x0, y0 = layout->box_y0, x1 = layout->box_x1;
+	rounded_box(x0, y0, x1, layout->box_y1, 8, COL_BOX, COL_BOX_EDGE);
+	alpha_blit(TITLE, TITLE_W, TITLE_H, x0 + 12, y0 + 8, COL_TITLE);
+	fill(x0 + 1, y0 + 31, x1 - x0 - 1, 1, COL_BOX_EDGE);
 }
 
 static void draw_log(void)
 {
-	fill(BOX_X0 + 1, LOG_Y, BOX_X1 - BOX_X0 - 1, LOG_ROWS * LINE_H, COL_BOX);
+	fill(layout->box_x0 + 1, LOG_Y, layout->box_x1 - layout->box_x0 - 1, LOG_ROWS * LINE_H, COL_BOX);
 	int first = nlines > LOG_ROWS ? nlines - LOG_ROWS : 0;
 	for (int i = first; i < nlines; i++) {
 		int y = LOG_Y + (i - first) * LINE_H;
@@ -147,22 +178,110 @@ static void draw_log(void)
 		static const char *tag[] = { " ..", " OK", "FAIL" };
 		static const uint32_t tagc[] = { COL_WAIT, COL_OK, COL_FAIL };
 		text(tag[l->state], LOG_X, y, tagc[l->state], 4);
+		const char *message = l->text;
 		char buf[200];
-		if ((int)strlen(l->text) > TEXT_COLS) {         /* cut with an ellipsis */
-			snprintf(buf, sizeof buf, "%.*s\xe2\x80\xa6", TEXT_COLS - 1, l->text);
-		} else {
-			snprintf(buf, sizeof buf, "%s", l->text);
+		if ((int)strlen(message) > TEXT_COLS) {         /* cut with an ellipsis */
+			snprintf(buf, sizeof buf, "%.*s\xe2\x80\xa6", TEXT_COLS - 1, message);
+			message = buf;
 		}
-		text(buf, TEXT_X, y, l->state == WAIT ? COL_DIM : (l->state == FAIL ? COL_FAIL : COL_TEXT), TEXT_COLS);
+		text(message, TEXT_X, y, l->state == WAIT ? COL_DIM : (l->state == FAIL ? COL_FAIL : COL_TEXT), TEXT_COLS);
 	}
 }
 
 static void present(int y0, int y1)
 {
-	for (int y = y0; y <= y1 && y < SCR_H; y++)
-		if (y + off_y >= 0 && y + off_y < fb_h)
-			memcpy(fb + (size_t)(y + off_y) * fb_stride + (size_t)off_x * 4, canvas + y * SCR_W,
-			       (size_t)(fb_w < SCR_W ? fb_w : SCR_W) * 4);
+	size_t bytes = (size_t)(fb_w < layout->width ? fb_w : layout->width) * 4;
+	for (int y = y0; y <= y1 && y < layout->height && y + off_y < fb_h; y++)
+		memcpy(fb + (size_t)(y + off_y) * fb_stride + (size_t)off_x * 4,
+		       canvas + y * layout->width, bytes);
+}
+
+/* ---- Christmas: snow on the background (Dec 24-25) ------------------------------------ */
+#define NSNOW 36
+#define COL_SNOW 0xeaf0f8
+static struct flake { int x, y, vy, drift; } snow[NSNOW];
+static int snowing;
+static unsigned snow_seed = 7;
+
+static int snow_rand(int n)
+{
+	snow_seed = snow_seed * 1103515245u + 12345u;
+	return (int)((snow_seed >> 8) % (unsigned)n);
+}
+
+static void snow_spawn(struct flake *f, int anywhere)
+{
+	f->x = snow_rand(layout->width);
+	f->y = anywhere ? snow_rand(layout->height) : -snow_rand(40) - 2;
+	f->vy = 1 + snow_rand(3);
+	f->drift = snow_rand(3) - 1;
+}
+
+/* real_clock: 0 for --dump, which only snows for HANDTOP_SEASONAL_NOW (stable test frames). */
+static void snow_init(int real_clock)
+{
+	time_t t = time(NULL);
+	struct tm tm;
+	const char *fake = getenv("HANDTOP_SEASONAL_NOW");
+	int y, mo, d;
+	if (fake && sscanf(fake, "%d-%d-%d", &y, &mo, &d) == 3) {
+		tm.tm_mon = mo - 1;
+		tm.tm_mday = d;
+	} else if (!real_clock || !localtime_r(&t, &tm)) {
+		return;
+	}
+	snowing = tm.tm_mon == 11 && (tm.tm_mday == 24 || tm.tm_mday == 25);
+	snow_seed ^= (unsigned)t;
+	for (int i = 0; snowing && i < NSNOW; i++)
+		snow_spawn(&snow[i], 1);
+}
+
+/* Snow only on plain background: not inside the logo's square (it animates). */
+static int snow_free(int x, int y)
+{
+	int lx = layout->logo_x, ly = layout->logo_y, ls = LOGO_N * layout->logo_scale;
+	if (x < 0 || y < 0 || x >= layout->width || y >= layout->height)
+		return 0;
+	if (x >= lx && x < lx + ls && y >= ly && y < ly + ls)
+		return 0;
+	return (canvas[y * layout->width + x] & 0xffffff) == COL_BG;
+}
+
+static void snow_paint(const struct flake *f, int draw)
+{
+	for (int dy = 0; dy < 2; dy++)
+		for (int dx = 0; dx < 2; dx++) {
+			int x = f->x + dx, y = f->y + dy;
+			if (x < 0 || y < 0 || x >= layout->width || y >= layout->height)
+				continue;
+			uint32_t *p = canvas + y * layout->width + x;
+			if (!draw && (*p & 0xffffff) == COL_SNOW)
+				*p = COL_BG;
+			else if (draw && snow_free(x, y))
+				*p = COL_SNOW;
+		}
+}
+
+/* One frame of snow; present != 0 copies the touched rows to the screen. */
+static void snow_step(int present_rows)
+{
+	for (int i = 0; snowing && i < NSNOW; i++) {
+		struct flake *f = &snow[i];
+		int old = f->y;
+		snow_paint(f, 0);
+		f->y += f->vy;
+		if (snow_rand(4) == 0)
+			f->x += f->drift;
+		if (f->y >= layout->height)
+			snow_spawn(f, 0);
+		snow_paint(f, 1);
+		if (present_rows) {
+			if (old >= 0)
+				present(old, old + 1);
+			if (f->y >= 0)
+				present(f->y, f->y + 1);
+		}
+	}
 }
 
 /* ---- boot log ------------------------------------------------------------------------- */
@@ -260,7 +379,7 @@ static void on_signal(int sig)
 	stop = 1;
 }
 
-/* Test without a screen: rg35xxh-bootsplash --dump out.ppm FRAME < journal-lines.txt */
+/* Test the selected layout and animation frame without opening the framebuffer. */
 static int dump(const char *path, int frame)
 {
 	char s[512];
@@ -269,47 +388,86 @@ static int dump(const char *path, int frame)
 	draw_static();
 	draw_logo(frame);
 	draw_log();
+	snow_init(0);
+	for (int i = 0; i < frame; i++)
+		snow_step(0);
 	FILE *o = fopen(path, "wb");
 	if (!o)
 		return 1;
-	fprintf(o, "P6\n%d %d\n255\n", SCR_W, SCR_H);
-	for (int i = 0; i < SCR_W * SCR_H; i++) {
+	fprintf(o, "P6\n%d %d\n255\n", layout->width, layout->height);
+	for (int i = 0; i < layout->width * layout->height; i++) {
 		unsigned char px[3] = { canvas[i] >> 16, canvas[i] >> 8, canvas[i] };
 		fwrite(px, 1, 3, o);
 	}
 	return fclose(o) != 0;
 }
 
+static int dump_number(const char *s, int *value)
+{
+	char *end;
+	errno = 0;
+	long n = strtol(s, &end, 10);
+	if (end == s || *end || errno || n < 0 || n > INT_MAX)
+		return 0;
+	*value = (int)n;
+	return 1;
+}
+
 int main(int argc, char **argv)
 {
-	if (argc == 4 && !strcmp(argv[1], "--dump"))
-		return dump(argv[2], atoi(argv[3]));
+	if (argc > 1 && !strcmp(argv[1], "--dump")) {
+		int frame, width, height;
+		if ((argc != 4 && argc != 6) || !dump_number(argv[3], &frame) ||
+		    (argc == 6 && (!dump_number(argv[4], &width) || !dump_number(argv[5], &height)))) {
+			fprintf(stderr, "usage: %s --dump FILE FRAME [WIDTH HEIGHT]\n", argv[0]);
+			return 2;
+		}
+		if (argc == 6)
+			select_layout(width, height);
+		return dump(argv[2], frame % NKEYS);
+	}
+
+	struct sigaction sa = { .sa_handler = on_signal };
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGTERM, &sa, NULL);
+	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGHUP, &sa, NULL);
+	signal(SIGPIPE, SIG_IGN);
+
 	int fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
 	struct fb_var_screeninfo v;
 	struct fb_fix_screeninfo f;
-	if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &v) < 0 || ioctl(fd, FBIOGET_FSCREENINFO, &f) < 0
-	    || v.bits_per_pixel != 32) {
-		fprintf(stderr, "rg35xxh-bootsplash: no 32-bit framebuffer\n");
+	if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &v) < 0 || ioctl(fd, FBIOGET_FSCREENINFO, &f) < 0 ||
+	    v.bits_per_pixel != 32 || !v.xres || !v.yres || v.yres > INT_MAX ||
+	    v.xres > f.line_length / 4 || v.yres > f.smem_len / f.line_length) {
+		fprintf(stderr, "rg35xxh-bootsplash: no usable 32-bit framebuffer\n");
+		if (fd >= 0)
+			close(fd);
 		return 1;
 	}
 	fb = mmap(NULL, f.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	if (fb == MAP_FAILED)
+	if (fb == MAP_FAILED) {
+		perror("rg35xxh-bootsplash: mmap");
+		close(fd);
 		return 1;
+	}
+	close(fd);
 	fb_stride = f.line_length;
 	fb_w = v.xres;
 	fb_h = v.yres;
-	off_x = fb_w > SCR_W ? (fb_w - SCR_W) / 2 : 0;    /* centred on a bigger screen */
-	off_y = fb_h > SCR_H ? (fb_h - SCR_H) / 2 : 0;
+	if (!select_layout(fb_w, fb_h))
+		fprintf(stderr, "rg35xxh-bootsplash: no %dx%d layout, using %dx%d\n",
+		        fb_w, fb_h, layout->width, layout->height);
+	off_x = fb_w > layout->width ? (fb_w - layout->width) / 2 : 0;
+	off_y = fb_h > layout->height ? (fb_h - layout->height) / 2 : 0;
 
-	struct sigaction sa = { .sa_handler = on_signal };
-	sigaction(SIGTERM, &sa, NULL);
-	sigaction(SIGINT, &sa, NULL);
-	signal(SIGPIPE, SIG_IGN);
-
-	draw_static();
-	draw_logo(0);
-	draw_log();
-	present(0, SCR_H - 1);
+	if (!stop) {
+		draw_static();
+		draw_logo(0);
+		draw_log();
+		snow_init(1);
+		present(0, layout->height - 1);
+	}
 
 	int jfd = -1;
 	pid_t jpid = -1;
@@ -355,7 +513,8 @@ int main(int argc, char **argv)
 		}
 		if (now_ms() >= next_frame) {
 			draw_logo(++frame);
-			present(LOGO_Y, LOGO_Y + LOGO_N * LOGO_Z - 1);
+			present(layout->logo_y, layout->logo_y + LOGO_N * layout->logo_scale - 1);
+			snow_step(1);
 			next_frame += FRAME_MS;
 			if (next_frame < now_ms())
 				next_frame = now_ms() + FRAME_MS;
@@ -364,6 +523,8 @@ int main(int argc, char **argv)
 	if (jpid > 0) {
 		kill(jpid, SIGTERM);
 		waitpid(jpid, NULL, 0);
+		close(jfd);
 	}
+	munmap(fb, f.smem_len);
 	return 0;
 }

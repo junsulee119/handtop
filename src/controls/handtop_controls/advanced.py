@@ -71,6 +71,8 @@ class AdvancedMixin(ComboMacroMixin, LinksMixin):
                                   ("sticks", "Sticks", self._sec_sticks), ("scroll", "Scrolling", self._sec_scroll),
                                   ("timing", "Timing", self._sec_timing), ("profiles", "Profiles", self._sec_profiles),
                                   ("reset", "Reset", self._sec_reset)):
+            if name == "sticks" and not self.sticks:
+                continue
             sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=6)
             make(inner)
@@ -135,7 +137,7 @@ class AdvancedMixin(ComboMacroMixin, LinksMixin):
     def _change_more(self, button):
         d = Gtk.MessageDialog(transient_for=self.win, modal=True, message_type=Gtk.MessageType.WARNING,
                               buttons=Gtk.ButtonsType.NONE, text=f"Change {A.button_name(button)}?")
-        d.format_secondary_text(A.warning(button) + "\n\nThe change runs 15 s on trial, then asks to keep it.")
+        d.format_secondary_text(A.warning(button, self.sticks) + "\n\nThe change runs 15 s on trial, then asks to keep it.")
         d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Change", Gtk.ResponseType.OK)
         d.set_default_response(Gtk.ResponseType.CANCEL)
         r = d.run()
@@ -151,13 +153,15 @@ class AdvancedMixin(ComboMacroMixin, LinksMixin):
 
     # ---- Pointer -----------------------------------------------------------------------------
     def _sec_pointer(self, inner):
-        self._rows(inner, [
-            ("settings", "dpad_speed_ratio", "D-pad speed", self._scale(5, 200, 5, 0, "%", 100)),
-            ("settings", "pointer_curve", "Acceleration", self._scale(0.5, 5, 0.1, 1)),
-            ("settings", "display_speed_scale", "On a monitor", self._scale(0, 200, 5, 0, "%", 100)),
-        ], "D-pad speed is a share of the stick's top speed. Acceleration: 1 = even, higher = finer near "
-           "the centre (Off / Normal / Precise are 1 / 2 / 3). On a monitor: 100 % moves as far across a big "
-           "screen as across the handheld's, 0 % keeps the handheld's speed.")
+        rows = [("settings", "dpad_speed_ratio", "D-pad speed", self._scale(5, 200, 5, 0, "%", 100))]
+        note = "D-pad speed is a share of the pointer speed set in Pointer & more. "
+        if self.sticks:
+            rows.append(("settings", "pointer_curve", "Acceleration", self._scale(0.5, 5, 0.1, 1)))
+            note = ("D-pad speed is a share of the stick's top speed. Acceleration: 1 = even, higher = finer near "
+                    "the centre (Off / Normal / Precise are 1 / 2 / 3). ")
+        rows.append(("settings", "display_speed_scale", "On a monitor", self._scale(0, 200, 5, 0, "%", 100)))
+        self._rows(inner, rows, note + "On a monitor: 100 % moves as far across a big screen as across the "
+                   "handheld's, 0 % keeps the handheld's speed.")
         inner.pack_start(_lab("<b>Test area</b>: click the dots", markup=True), False, False, 0)
         self.targets = Gtk.DrawingArea()
         self.targets.set_size_request(-1, 150)
@@ -323,8 +327,9 @@ class AdvancedMixin(ComboMacroMixin, LinksMixin):
 
     # ---- Scrolling ---------------------------------------------------------------------------
     def _sec_scroll(self, inner):
-        self._rows(inner, [("settings", "scroll_log_k", "Scroll curve", self._scale(0, 30, 1, 0))],
-                   "Higher: a small push already scrolls quickly. 0: even all the way.")
+        if self.sticks:
+            self._rows(inner, [("settings", "scroll_log_k", "Scroll curve", self._scale(0, 30, 1, 0))],
+                       "Higher: a small push already scrolls quickly. 0: even all the way.")
         t = Gtk.Button(label="Try scrolling…", halign=Gtk.Align.START)
         t.connect("clicked", lambda *_: self.open_scroll_test("advanced"))
         inner.pack_start(t, False, False, 0)

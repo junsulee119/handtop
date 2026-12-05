@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "report_id": "79c95d90-7c59-4a1a-b3b4-32c8f2a00002",
+  "created": "2026-12-03T10:00:00Z",
+  "kind": "suggestion",
+  "area": "controls",
+  "title": "Add a left-handed mode",
+  "device": {"model": "rgcubexx", "ram": "ddr3", "variant": "regular", "platform": "h700", "handtop": "0.6.0", "image": "20261201"}
+}

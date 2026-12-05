@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry queued Handtop reports every 5 minutes
+ConditionUser=!root
+
+[Timer]
+# Started by handtop-report-send.path while a report waits, stopped by the sender when none is left.
+OnActiveSec=30s
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=handtop-report-send.service

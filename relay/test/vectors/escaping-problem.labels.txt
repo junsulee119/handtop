@@ -1,0 +1,3 @@
+bug
+area:display
+device:rg35xx-sp

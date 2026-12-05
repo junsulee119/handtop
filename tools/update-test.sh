@@ -1,7 +1,8 @@
 #!/bin/bash
 # Test the update worker (handtop-update) and handtop-recovery in a chroot copy of a finished build's
 # root filesystem, against a local test archive with a newer build of every Handtop package and of
-# Handtop's FFmpeg. Covers: check / download / schedule / apply, frozen package lists, recovery.txt
+# Handtop's FFmpeg. Covers: check / download / schedule / apply, v0.5.1-style platform dependencies,
+# going back without the profiles package, a wrong-platform refusal, frozen package lists, recovery.txt
 # both ways (FFmpeg taken back too, keyring not), damaged downloads, the attempt limit, a power cut
 # while installing, a cut after the result was written, a stopped maintenance boot, a foreign
 # /system-update, battery readings, the new-image check, the channel switch and the last-known-good
@@ -50,6 +51,8 @@ chmod 0440 "$ROOTFS"/etc/sudoers.d/rg35xxh-*
 # without them the packages would lack generated files (build-debs.py refuses that).
 "$TOP/build/07d-theme.sh" >/dev/null
 "$TOP/build/07f-update-app.sh" >/dev/null
+"$TOP/build/07g-profiles.sh" >/dev/null
+"$TOP/build/07h-reporter.sh" >/dev/null
 
 echo "== release 1: the packages 09b builds and installs"
 # 09b mounts this private rootfs too. Include any mounts it leaves on failure.
@@ -82,9 +85,26 @@ HANDTOP_FFMPEG_VERSION="$FF2" python3 "$TOP/build/pkg/build-debs.py" "$ROOTFS" "
 KSHA=$(sed -n 's/^kernel_sha256=//p' "$ROOTFS/etc/handtop/boot-abi")
 python3 "$TOP/build/pkg/build-platform-debs.py" "$ROOTFS" "$P2" "$V2" "$KVER" "$KSHA"
 cp -a "$WORK/bootlog.orig" "$ROOTFS$F"          # the card still has release 1
-# The test archive goes into the rootfs only now: build-debs.py would refuse its files.
+
+echo "== release 1 fixture: v0.5.1's direct platform dependency, without profiles"
+# Keep the matching rootfs and archive on the same fixture versions. Only the two metapackages
+# need repacking, so the test also works with a finished build from after the profile split.
 R="$ROOTFS/srv/handtop-test"; [ -e "$R" ] && safe_rm -r "$R"; mkdir -p "$R"
+for p in handtop-platform-h700 handtop; do
+  d="$WORK/pkg/${p}_${V1}_all.deb"
+  x="$WORK/legacy-$p"
+  dpkg-deb -R "$d" "$x"
+  case "$p" in
+    handtop-platform-h700) sed -i '/^Provides: handtop-platform /d; /^Conflicts: handtop-platform$/d' "$x/DEBIAN/control" ;;
+    handtop) sed -i '/^Depends: /{s/, handtop-profiles (= [^)]*)//; s/handtop-platform (/handtop-platform-h700 (/;}' "$x/DEBIAN/control" ;;
+  esac
+  dpkg-deb --root-owner-group -b "$x" "$d" >/dev/null
+  safe_rm -r "$x"
+done
+safe_rm "$WORK/pkg/handtop-profiles_${V1}_all.deb"
 cp "$WORK"/pkg/*.deb "$P2"/*.deb "$SRC_WORK"/pkg-ffmpeg/*.deb "$FFD"/*.deb "$R/"
+chroot "$ROOTFS" dpkg -i "/srv/handtop-test/handtop-platform-h700_${V1}_all.deb" "/srv/handtop-test/handtop_${V1}_all.deb"
+chroot "$ROOTFS" dpkg --purge handtop-profiles
 index() {   # index [exclude-glob]: Packages + Release of the test archive (Origin Handtop)
   local T="$ROOTFS/srv/idx-tmp" f
   [ -e "$T" ] && safe_rm -r "$T"; mkdir -p "$T"
@@ -127,7 +147,15 @@ expect_versions() {   # expect_versions <handtop version> <ffmpeg version>
     v=$(ver "$p"); [ "$v" = "$1" ] || { bad "$p is $v, expected $1"; return; }
   done
   v=$(ver libavcodec61); [ "$v" = "$2" ] || { bad "libavcodec61 is $v, expected $2"; return; }
-  ok "Handtop at $1, FFmpeg at $2"
+  v=$(ver handtop-profiles)
+  if [ "$1" = "$V1" ]; then
+    [ "$v" = none ] && [ ! -e "$ROOTFS/usr/local/bin/handtop-profile" ] ||
+      { bad "handtop-profiles ($v) or its command still on release 1"; return; }
+  else
+    [ "$v" = "$1" ] && [ -x "$ROOTFS/usr/local/bin/handtop-profile" ] ||
+      { bad "handtop-profiles ($v) or its command missing on release 2"; return; }
+  fi
+  ok "Handtop at $1, FFmpeg at $2, profiles as expected"
 }
 clean_dpkg() {
   [ -z "$(chroot "$ROOTFS" dpkg --audit)" ] && ok "dpkg --audit clean ($1)" || bad "dpkg --audit not clean ($1)"
@@ -150,11 +178,15 @@ echo "== FFmpeg holds released (09b), units"
 for u in handtop-update-apply handtop-update-boot-check handtop-recovery; do
   grep -qx "$u.service" "$ROOTFS/var/lib/handtop/units-enabled" && ok "$u enabled once" || bad "$u not in units-enabled"
 done
+grep -qx "group:systemd-journal" "$ROOTFS/var/lib/handtop/units-enabled" && ok "systemd-journal group recorded once" \
+  || bad "group:systemd-journal not in units-enabled"
+chroot "$ROOTFS" id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx systemd-journal && ok "$USER_NAME can read the system journal" \
+  || bad "$USER_NAME is not in systemd-journal"
 hu download >/dev/null 2>&1 && bad "download without a check" || ok "download needs a check first"
 
 echo "== check"
 out=$(hu check || true); echo "$out" | head -20
-for p in handtop handtop-core handtop-desktop handtop-video handtop-keyring handtop-platform-h700 "handtop-modules-h700-$KVER"; do
+for p in handtop handtop-core handtop-desktop handtop-video handtop-keyring handtop-profiles handtop-platform-h700 "handtop-modules-h700-$KVER"; do
   names=$(echo "$out" | js "[u['name'] for u in d['updates']]"); grep -q "'$p'" <<<"$names" || bad "check misses $p"
 done
 [ "$(echo "$out" | js "[u['new'] for u in d['updates'] if u['name']=='libavcodec61'][0]")" = "$FF2" ] && ok "check lists Handtop and FFmpeg $FF2" || bad "check: $out"
@@ -204,6 +236,8 @@ grep -q '^joypad=none' "$ROOTFS/boot/firmware/recovery.txt" && ok "recovery.txt 
 modpath=$(chroot "$ROOTFS" modinfo -k "$KVER" -n rocknix-singleadc-joypad || true)
 [[ "$modpath" == */updates/handtop-recovery/* ]] && ok "joypad override used" || bad "joypad resolves to $modpath"
 [ -L "$ROOTFS/system-update" ] && [ "$(hu status | js 'd["kind"]')" = recovery ] && ok "going back scheduled" || bad "no recovery plan"
+[ "$(js 'd["remove"]' < "$ROOTFS$S/plan.json")" = "['handtop-profiles']" ] &&
+  ok "going back plans to remove handtop-profiles" || bad "recovery's remove set"
 hu apply || true
 expect_versions "$V1" "$FF1"
 [ "$(ver handtop-keyring)" = "$V2" ] && ok "keyring stays at release 2" || bad "keyring is $(ver handtop-keyring)"
@@ -275,6 +309,25 @@ hr >/dev/null 2>&1 || true
 head -c 70000 /dev/zero | tr '\0' 'x' > "$ROOTFS/boot/firmware/recovery.txt"
 hr || true; no_marker && ok "oversized recovery.txt ignored" || bad "oversized recovery.txt acted on"
 fat_off
+
+echo "== the platform in the downloaded plan differs from boot-abi at apply"
+dl >/dev/null
+hu schedule >/dev/null
+abi="$ROOTFS/etc/handtop/boot-abi"
+cp -p "$abi" "$WORK/boot-abi.orig"
+sed -i 's/^platform=.*/platform=rk3566/' "$abi"
+status_before=$(sha256sum < "$ROOTFS/var/lib/dpkg/status")
+kept_before=$(sha256sum < "$ROOTFS$S/previous/manifest.json")
+fat_on; hu apply >/dev/null 2>&1 || true; fat_off
+cp -p "$WORK/boot-abi.orig" "$abi"
+st=$(hu status)
+[ "$(echo "$st" | js 'd["last_result"]["ok"]')" = False ] &&
+  grep -q 'the plan names handtop-platform-h700 but /etc/handtop/boot-abi requires handtop-platform-rk3566' <<<"$st" &&
+  no_marker && [ ! -e "$ROOTFS$S/plan-changed.json" ] &&
+  [ "$(sha256sum < "$ROOTFS/var/lib/dpkg/status")" = "$status_before" ] &&
+  [ "$(sha256sum < "$ROOTFS$S/previous/manifest.json")" = "$kept_before" ] &&
+  ok "wrong platform refused before dpkg or kept release changed" || bad "wrong-platform plan: $st"
+expect_versions "$V1" "$FF1"
 
 echo "== damaged download, same size"
 out=$(dl || true)

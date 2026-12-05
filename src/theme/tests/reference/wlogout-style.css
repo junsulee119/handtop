@@ -16,8 +16,8 @@ button {
    first button (Sleep), and the D-pad moves the pointer, never that focus, so styling :focus like
    :hover left Sleep lit next to the hovered button. Keyboard focus (a USB keyboard's arrows / Tab)
    is a thin outline, which GTK draws only once such a key has been used. */
-/* Battery saver's label is the longest ("Battery saver: Off"); 18 px keeps it inside its button. */
-#saver { font-size: 18px; }
+/* Battery saver's label is the longest ("Battery saver: Off"); 16 px keeps all three columns within 640 px. */
+#saver { font-size: 16px; }
 /* wlogout 1.2.2 fills the rest of the grid's last column with an empty button (5 buttons, 3 + 2):
    draw it as nothing. */
 button:not(#sleep):not(#reboot):not(#logout):not(#shutdown):not(#saver) {

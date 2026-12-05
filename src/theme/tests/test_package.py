@@ -193,8 +193,10 @@ def test_export_import_roundtrip(tmp_path, builtins):
                                builtins)
     names = zipfile.ZipFile(out).namelist()
     assert names[0] == "theme.json" and "GUIDE.md" in names
-    own = theme.load(os.path.join(builtins, "handtop-light"), builtins).own
-    assert len(names) == 3 + len(own)                  # theme.json, GUIDE.md, wallpaper, images
+    source = theme.load(os.path.join(builtins, "handtop-light"), builtins)
+    assert set(names) == ({S.THEME_FILE, S.GUIDE_FILE, S.WALLPAPER_FILE}
+                          | {S.slot_file(slot) for slot in source.own}
+                          | {S.wallpaper_file(size) for size in source.wallpaper_variants})
     # a built-in's export cannot be imported under the same id; a renamed copy can
     with pytest.raises(ThemeError):
         package.import_theme(out, str(tmp_path / "user"), builtins, decode=False)
@@ -206,6 +208,7 @@ def test_export_import_roundtrip(tmp_path, builtins):
     package.delete("my-light", str(tmp_path / "user"))
     t = package.import_theme(out2, str(tmp_path / "user"), builtins, decode=False)
     assert t.id == "my-light" and t.errors == []
+    assert t.wallpaper_variants.keys() == source.wallpaper_variants.keys()
     assert json.load(open(os.path.join(t.path, "theme.json")))["name"] == "My Light"
 
 
@@ -227,7 +230,7 @@ def test_list_find_delete(tmp_path, builtins):
     (user / "Bad Name").mkdir()
     (user / ".import-x").mkdir()
     got = package.list_themes(builtins, str(user))
-    assert [(i, b) for i, _p, b in got] == [("handtop-dark", True), ("handtop-debian", True),
+    assert [(i, b) for i, _p, b in got] == [("handtop-christmas", True), ("handtop-dark", True), ("handtop-debian", True),
                                             ("handtop-glass", True), ("handtop-grayscale", True),
                                             ("handtop-high-contrast", True), ("handtop-light", True),
                                             ("handtop-pocket", True), ("handtop-retro", True),

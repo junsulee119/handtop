@@ -1,0 +1,37 @@
+#!/usr/bin/python3
+"""Open the Handtop Reporter (docs/apps/reporter.md)."""
+import fcntl
+import os
+from pathlib import Path
+import sys
+
+from gi.repository import GLib
+
+sys.path.insert(0, "/usr/local/lib/handtop-report")
+
+
+def main():
+    try:
+        path = Path(GLib.get_user_runtime_dir()) / "handtop-report.lock"
+        fd = os.open(path, os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    except OSError:
+        sys.exit("handtop-report: could not open the window lock")
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        except OSError:
+            sys.exit("handtop-report: could not acquire the window lock")
+
+        try:
+            from handtop_report import app
+        except ImportError:
+            sys.exit("handtop-report: app components are unavailable")
+        app.run()
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    main()

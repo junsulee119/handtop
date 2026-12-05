@@ -3,7 +3,7 @@
 ## Build host
 
 - Debian or Ubuntu, x86_64 or arm64, root (or sudo).
-- About 20 GB free disk, internet access (HTTPS to deb.debian.org, security.debian.org,
+- About 20 GB free for a single image, plus space for the raw and compressed copies of additional images. Internet access (HTTPS to deb.debian.org, security.debian.org,
   dl.cloudsmith.io, pkgs.tailscale.com, github.com, go.dev, cdn.kernel.org, developer.arm.com).
 - On x86_64 the arm64 root filesystem is built under qemu-user emulation; an arm64 host is faster.
 - The kernel-module steps (`06b`–`06e`) use Arm's GCC 15 release built for the host: x86_64 or arm64 (SHA-256 checked). Only an x86_64 host has run the full build. The arm64 compiler was checked on the x86_64 server under qemu-user (2026-11-02): same version string (`15.2.1 20251203`, Build arm-15.86), byte-identical object code for a test file, and the Cedrus module built with it has the same vermagic and the same 110 symbol versions as the x86_64 build. The symbol-version and vermagic checks in `06b` still stop the build if a module would not match ROCKNIX's kernel.
@@ -13,17 +13,17 @@
 ## Steps
 
 ```sh
-sudo bash build/build-rootfs.sh     # 00 host deps … 09 services: downloads ROCKNIX, builds the Debian rootfs
-sudo bash build/10-image.sh         # assembles work/out/handtop-<date>-<version>.img.xz + .sha256
+sudo bash build/build-rootfs.sh     # 00–09b: fetch ROCKNIX and build the Debian rootfs once
+sudo bash build/10-image.sh         # build all images for the platform in work/out/
 ```
 
 `build-rootfs.sh` runs the numbered scripts in order; each step can be re-run on its own
-(`04` recovers from an interrupted dpkg run). Everything is written below `work/`.
+(`04` recovers from an interrupted dpkg run). Everything is written below `work/` by default.
 
 | Step | What |
 |---|---|
 | `00-host-deps.sh` | Build-host packages, ARM64 emulation |
-| `01-fetch-rocknix.sh` / `02-extract-rocknix.sh` | Download the ROCKNIX image (SHA-256 checked), extract U-Boot, kernel, DTBs, modules, firmware |
+| `01-fetch-rocknix.sh` / `02-extract-rocknix.sh` | Verify the ROCKNIX RAM images against their SHA-256 files. Extract both U-Boot files and the shared kernel, DTBs, modules and firmware from the DDR4 image. Check the other image’s kernel and raw U-Boot bytes |
 | `03-debootstrap.sh` | Debian 13 trixie arm64 base |
 | `04-install-packages.sh` | Package lists in `build/packages/`, Moonlight and Tailscale repositories |
 | `04b-nwg-drawer.sh` | Cross-compiles nwg-drawer (not packaged in Debian) |
@@ -32,9 +32,39 @@ sudo bash build/10-image.sh         # assembles work/out/handtop-<date>-<version
 | `06-hardware.sh` / `06b-cedrus.sh` | ROCKNIX modules/firmware, H700 quirks; builds the video decoder module (see `video-decode.md`) |
 | `07-desktop.sh` / `08-input.sh` / `09-services.sh` | Auto-login session, input daemon, system services |
 | `09b-packages.sh` | Handtop's own files become the `handtop-core`, `handtop-desktop` and `handtop-video` (VA driver) packages, the kernel modules `handtop-modules-h700-<kernel>`, and the metapackages `handtop-platform-h700` and `handtop` (`build/pkg/`), installed back into the rootfs unchanged so dpkg owns them; packages kept in `work/pkg/` for the apt repository ([apt-repository.md](apt-repository.md)) |
-| `10-image.sh` | Partitions built as files (no loop devices) and written into the `.img`, then compressed |
+| `10-image.sh` | Build `root.ext4` once, then copy it and write the model and RAM identity for each selected image. Build a boot partition from each model’s profile, assemble the images and compress and checksum them |
 
-Settings (user name, default password, timezone, versions, CMA size) are in `build/config.sh`.
+Shared settings such as user name and timezone are in `build/config.sh`. The selected
+platform file in `build/platforms/` supplies the ROCKNIX version, toolchain, CMA size and boot layout.
+
+## Selecting images
+
+| Setting | Default | Use |
+|---|---|---|
+| `PLATFORM` | `h700` | Select the platform for both commands. Use a separate `WORK` directory per platform or independent build. |
+| `MODELS` | Every model on the platform | Space-separated model IDs for `10-image.sh`. |
+| `RAM_TYPES` | All RAM types listed by each selected model | Space-separated RAM types for `10-image.sh`. A model is built for the selected types listed in its profile. |
+| `KEEP_RAW_IMAGES` | `0` | `1` keeps the uncompressed `.img` next to each `.img.xz` in `work/out` (about 3 GB each). |
+
+Run `build/10-image.sh --list` to print the planned `.img.xz` names without root or a built rootfs.
+After building the rootfs, build just the RG40XX V for DDR4, for example.
+
+```sh
+MODELS=rg40xx-v RAM_TYPES=DDR4 bash build/10-image.sh --list
+sudo env MODELS=rg40xx-v RAM_TYPES=DDR4 bash build/10-image.sh
+```
+
+The shared rootfs is prepared for first boot, with an empty machine ID, fresh home and no SSH host
+keys. Each ext4 copy gets its own `/etc/handtop/model`. The boot partition contains
+`dtb-<variant>.img` for each panel in the model profile and starts with its default as `dtb.img`.
+Models with a `boot.check` carry `panel.txt`; `rg35xxh-panel` picks the variant from the profile's check, and
+`panel.txt` overrides it. See [Screen panel check](services/panel.md).
+
+Tagged releases use `handtop-<date>-v<version>-<model>.img.xz`. Development builds use
+`<date>-<short-git-hash>` in place of `<date>-v<version>`. DDR3 adds `-DDR3` just before
+`.img.xz`, and RG35XX H names omit the model ID. For example,
+`handtop-20261201-v0.6.0-rg40xx-v-DDR3.img.xz` and `handtop-20261201-v0.6.0-DDR3.img.xz`.
+The corresponding `.img` and `.img.xz.sha256` are kept next to each compressed image.
 
 If the build host is behind a TLS-inspecting proxy, set `BUILD_EXTRA_CA` to its CA file; it is
 trusted only during the build and removed from the rootfs afterwards.

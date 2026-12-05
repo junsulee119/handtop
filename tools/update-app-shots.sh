@@ -25,7 +25,7 @@ mkdir -p "$ROOTFS/var/lib/handtop-update"
 printf '{\n "id": "shots",\n "kind": "update"\n}\n' > "$ROOTFS/var/lib/handtop-update/plan.json"
 
 # THEMES and SHOTS (scenario:page pairs) narrow a run, e.g. to look into one page.
-THEMES="${THEMES:-handtop-dark handtop-light handtop-retro handtop-glass handtop-pocket handtop-signal handtop-debian handtop-high-contrast handtop-grayscale}"
+THEMES="${THEMES:-handtop-dark handtop-light handtop-retro handtop-glass handtop-pocket handtop-signal handtop-christmas handtop-debian handtop-high-contrast handtop-grayscale}"
 SHOTS="${SHOTS:-failed:main updates:results ready:ready advanced:advanced}"
 chroot_mount
 UID_T=$(chroot "$ROOTFS" id -u "$USER_NAME")

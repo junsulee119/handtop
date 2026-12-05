@@ -30,7 +30,7 @@ Use **Eject** before removing the card.
 ## If something is wrong
 - **Bluetooth on the first boot:** older images sometimes started without Bluetooth on the first boot after flashing. Since v0.3.9 a boot check restarts the Bluetooth driver once when the chip stays silent (confirmed on fresh flashes in v0.4.0). If Bluetooth is ever missing, restart once (Power → Restart) and attach the newest `logs/bt-NNNN.txt` from the boot partition to an issue.
 - **Solid red LED, black screen, no backlight, even with a known-good card:** the power chip (AXP717) can stay latched after a hard freeze and a forced power-off. Unplug the charger, open the back, disconnect the battery connector for about 30 s, reconnect it and power on. Letting the battery drain completely works too, only slower.
-- **No LED / completely unresponsive:** RG35XX H units shipped with either DDR4 or DDR3 RAM. If the standard image does nothing at all, flash the `-DDR3` image instead (or build with `RAM_TYPE=DDR3`).
+- **No LED / completely unresponsive:** RG35XX H units shipped with either DDR4 or DDR3 RAM. If the standard image does nothing at all, flash the `-DDR3` image instead (or build it with `RAM_TYPES=DDR3`, see [building.md](building.md)).
 - Logs: `logs\boot-NNNN.txt` on RG35XXHBOOT (written 60 s and 3 min after boot).
 - No picture at all: a USB-to-serial adapter on the UART header (115200 baud) shows the boot messages.
 - Back to stock: power off, put the stock card back.

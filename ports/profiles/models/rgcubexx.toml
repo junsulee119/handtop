@@ -1,0 +1,62 @@
+schema = 2
+id = "rgcubexx"
+name = "Anbernic RG CubeXX"
+platform = "h700"
+ram = ["DDR4", "DDR3"]
+
+[display]
+width = 720
+height = 720
+rotation = 0
+size_mm = [71, 71]
+
+[boot]
+default = "regular"
+
+[boot.variants.regular]
+dtb = "sun50i-h700-anbernic-rgcubexx.dtb"
+
+[input]
+sticks = 2
+l3_r3 = false
+lid = false
+volume_keys = true
+
+[outputs]
+hdmi = true
+motor = true
+leds = ["power", "status", "kbd_backlight"]
+rgb_leds = true
+
+[radios]
+wifi = true
+bluetooth = true
+
+[usb]
+ports = [
+  { name = "otg", role = "otg", host_mode = "off" },
+]
+
+[sources]
+ram = "evidence/h700.md#ram-type"
+"display.width" = "evidence/rgcubexx.md#from-the-device-tree"
+"display.height" = "evidence/rgcubexx.md#from-the-device-tree"
+"display.rotation" = "evidence/h700-20261001-facts.json"
+"display.size_mm" = "evidence/rgcubexx.md#from-the-device-tree"
+"boot.default" = "evidence/stock-firmware.md#result"
+"boot.variants.regular.dtb" = "evidence/rgcubexx.md#sources"
+"input.sticks" = "evidence/rgcubexx.md#notes"
+"input.lid" = "evidence/h700.md#what-differs"
+"input.volume_keys" = "evidence/rgcubexx.md#from-the-device-tree"
+"outputs.hdmi" = "evidence/rgcubexx.md#from-the-device-tree"
+"outputs.motor" = "evidence/rgcubexx.md#from-the-device-tree"
+"outputs.leds" = "evidence/rgcubexx.md#from-the-device-tree"
+"outputs.rgb_leds" = "evidence/rgcubexx.md#from-the-device-tree"
+"radios.wifi" = "evidence/rgcubexx.md#from-the-device-tree"
+"radios.bluetooth" = "evidence/rgcubexx.md#from-the-device-tree"
+"usb.ports[0].name" = "evidence/h700.md#usb"
+"usb.ports[0].role" = "evidence/h700.md#usb"
+
+[unconfirmed]
+"input.l3_r3" = "The gamepad declares shared button codes. Physical stick clicks need confirmation (evidence/h700.md#the-same-on-every-model)."
+"usb.ports[0].host_mode" = "Handtop host mode and power at the OTG connector need a CubeXX test (evidence/rgcubexx.md#not-confirmed)."

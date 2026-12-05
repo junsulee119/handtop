@@ -1,0 +1,45 @@
+name = "handtop-report"
+main = "src/worker.mjs"
+compatibility_date = "2025-01-01"
+workers_dev = true
+preview_urls = false
+no_bundle = true
+
+[[rules]]
+type = "ESModule"
+globs = ["**/*.mjs"]
+fallthrough = true
+
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
+[env.production]
+name = "handtop-report"
+
+[env.production.vars]
+GITHUB_REPO = "junsulee119/handtop"
+GITHUB_APP_BOT = "handtop-reporter[bot]"
+MODELS = "rg35xx-h,rg35xx-sp,rg40xx-v,rgcubexx"
+API_RETIRED = "false"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "handtop-reports-production"
+database_id = "a7a7f8c5-786b-4250-b348-09eb381d533f"
+
+[env.staging]
+name = "handtop-report-staging"
+
+[env.staging.vars]
+GITHUB_REPO = "junsulee119/handtop-report-test"
+GITHUB_APP_BOT = "handtop-reporter[bot]"
+MODELS = "rg35xx-h,rg35xx-sp,rg40xx-v,rgcubexx"
+API_RETIRED = "false"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "handtop-reports-staging"
+database_id = "a289d2c0-afd5-466b-b3ad-ec48a0b05a18"
