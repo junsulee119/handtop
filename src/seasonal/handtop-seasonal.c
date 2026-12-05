@@ -55,15 +55,18 @@ extern char **environ;
 #define SNOW 0xF0F4FAu            /* RGB of the pile and the flakes */
 #define SNOW_TOP 0xFFFFFFu
 #define SNOW_SHADE 0xC8D2E0u      /* the pile's lowest row, so it reads on a light taskbar too */
-#define SLEIGH_INK 0x1B1E27u
+#define SLEIGH_INK 0x1B1E27u       /* light themes: a dark silhouette with a faint light rim */
 #define SLEIGH_RIM 0xFFFFFFu
-#define NOSE 0xE0352Bu
+#define SLEIGH_MOON 0xC8D4E6u      /* dark themes (THEME_BASE='dark'): moonlit, with a faint dark rim */
+#define SLEIGH_MOON_RIM 0x000000u
+#define NOSE 0xE0352Bu            /* also Santa's hat */
+#define POMPOM 0xFFFFFFu
 
 /* Santa's sleigh and two reindeer as a silhouette, 42 x 10, flying to the right. 'x' ink, 'r' the
- * lead reindeer's nose. Drawn at the screen's scale with a faint light rim. */
+ * lead reindeer's nose, 'h' Santa's red hat with its white pompom 'w'. Drawn at the screen's scale: dark on light themes, moonlit on dark ones. */
 static const char *SLEIGH[] = {
-    "     x                               x x  ",
-    "    xxx                               xx  ",
+    "   wh                                x x  ",
+    "    hhh                               xx  ",
     "    xxxx                x x          xxxr ",
     " x  xxxxx                xx    x    xxx   ",
     "xxx xxxxx               xxxxxxxxxxxxxxx   ",
@@ -147,16 +150,22 @@ static int file_says(const char *path, const char *word)
     return !strcmp(buf, word);
 }
 
-/* The current theme asks for snow: an EFFECTS='… snow …' line in its rendered theme.env. */
+static int dark_theme = 1;         /* THEME_BASE of the current theme (Handtop dark until read) */
+
+/* Read the current theme's rendered theme.env: returns 1 when its EFFECTS='… snow …' asks for
+ * snow, and notes whether it is a dark theme (the sleigh's colours). */
 static int theme_snow(void)
 {
     FILE *f = fopen(path_theme, "r");
+    dark_theme = 1;
     if (!f)
         return 0;
     char line[256];
     int yes = 0;
     while (fgets(line, sizeof line, f))
-        if (!strncmp(line, "EFFECTS='", 9)) {
+        if (!strncmp(line, "THEME_BASE='", 12))
+            dark_theme = strncmp(line + 12, "light'", 6) != 0;
+        else if (!strncmp(line, "EFFECTS='", 9)) {
             char *v = line + 9, *end = strchr(v, '\'');
             if (end)
                 *end = 0;
@@ -176,6 +185,7 @@ static struct season season_now(void)
     localtime_r(&t, &tm);
     double p = (tm.tm_mday - 20) + (tm.tm_hour + tm.tm_min / 60.0) / 24.0;  /* days since Dec 20 */
     int in_dates = tm.tm_mon == 11 && tm.tm_mday >= 20 && tm.tm_mday <= 27;
+    int theme_wants = theme_snow();                 /* also reads whether the theme is dark */
     if (in_dates && !file_says(path_switch, "off")) {
         s.on = s.date_mode = s.sleigh = 1;
         if (p < 6) {                                /* Dec 20-25: building up */
@@ -196,7 +206,7 @@ static struct season season_now(void)
         }
         if (s.pile < 0)
             s.pile = 0;
-    } else if (theme_snow()) {                      /* the theme's own snow, any day */
+    } else if (theme_wants) {                       /* the theme's own snow, any day */
         s.on = s.sleigh = 1;
         s.flakes = 30;
         s.pile = 8;
@@ -359,9 +369,10 @@ static void draw_sleigh(uint32_t *px, struct rect r)
         for (int cx = -1; cx <= SLEIGH_W; cx++) {
             uint32_t c = 0;
             if (sleigh_ink(cx, cy))
-                c = SLEIGH[cy][cx] == 'r' ? argb(NOSE, 255) : argb(SLEIGH_INK, 225);
+                c = strchr("rh", SLEIGH[cy][cx]) ? argb(NOSE, 255) : SLEIGH[cy][cx] == 'w' ? argb(POMPOM, 255)
+                  : dark_theme ? argb(SLEIGH_MOON, 235) : argb(SLEIGH_INK, 225);
             else if (sleigh_ink(cx - 1, cy) || sleigh_ink(cx + 1, cy) || sleigh_ink(cx, cy - 1) || sleigh_ink(cx, cy + 1))
-                c = argb(SLEIGH_RIM, 70);
+                c = dark_theme ? argb(SLEIGH_MOON_RIM, 90) : argb(SLEIGH_RIM, 70);
             if (c)
                 draw_rect(px, (struct rect){ ox + cx * scale, oy + cy * scale, scale, scale }, c);
         }

@@ -93,3 +93,19 @@ def test_no_greeting_from_a_dump(seasonal, home):
 def test_bigger_screens(seasonal, home):
     for size in ((720, 690), (1280, 690), (480, 610)):
         assert dump(seasonal, home, "2026-12-25 12:00", size=size) is not None
+
+
+def test_sleigh_moonlit_on_dark_themes(seasonal, home):
+    theme = home / ".local/state/rg35xxh/theme"
+    theme.mkdir(parents=True)
+    def sleigh_pixels(base):
+        (theme / "theme.env").write_text(f"THEME_ID='x'\nTHEME_BASE='{base}'\n")
+        px = dump(seasonal, home, "2026-12-24 21:00", seconds=4)
+        top = px[:3 * W * 90]                                            # the sleigh flies up here
+        return {top[i:i + 3] for i in range(0, len(top), 3)}
+    dark, light = sleigh_pixels("dark"), sleigh_pixels("light")
+    def near(pixels, rgb):                                              # over the grey background
+        return any(all(abs(p[c] - rgb[c]) <= 6 for c in range(3)) for p in pixels)
+    moonlit, silhouette = (190, 201, 218), (31, 34, 41)
+    assert near(dark, moonlit) and not near(dark, silhouette)
+    assert near(light, silhouette) and not near(light, moonlit)
