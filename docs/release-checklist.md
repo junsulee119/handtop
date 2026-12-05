@@ -37,7 +37,28 @@ Every release, whatever its type:
   6. what was tested on which unit;
   7. known issues, plus anything users may run into;
   8. the disclaimer and "Full history in `CHANGELOG.md`".
-- **Assets:** both `.img.xz` images, their `.sha256` files and `handtop-vX.Y.Z-packages.txt`.
+- **Assets:** the supported models' `.img.xz` images (DDR4 and DDR3 each), their `.sha256` files and `handtop-vX.Y.Z-packages.txt`.
+
+## The "Test required" pre-release (since v0.6.0)
+
+Models that are not supported yet ([ports/README.md](../ports/README.md)) get their images in a
+**separate GitHub pre-release** of the same version, built from the same tagged commit with the same
+packages, so testers update through the same archive.
+
+- **Title:** `Handtop vX.Y.Z — Test required (<models>)`; tag `vX.Y.Z-test` on the release commit
+  (GitHub gives every release its own tag; the build's version checks look for `vX.Y.Z` among the
+  commit's tags, so the second tag doesn't change the build).
+- **Notes, in this order:** what "Test required" means (built from documented sources, build checks
+  and the virtual test passed, not run on the hardware yet; keep the stock card); the models and their
+  images with the SHA-256 table; "Become a tester" in three lines with links to
+  [docs/testing.md](testing.md), the checklist and the Test report form; known problems per model
+  (from `ports/testing/<model>.md`); the disclaimer.
+- **Assets:** each Test required model's DDR4 and DDR3 image and `.sha256`.
+- **A model that becomes supported** (its status changed in `ports/README.md`): from the next release
+  its images go into the normal release, and the pre-release no longer carries it. An old
+  pre-release keeps its images; it isn't edited.
+- **Pulling an image** ([ports/README.md](../ports/README.md)): delete the asset from the
+  pre-release, add a line at the top of its notes saying why and since when, mark the model's page.
 
 ## Code and upstreams
 - [ ] CI is green on the commit being released ([ci.md](ci.md)).
@@ -51,7 +72,9 @@ Every release, whatever its type:
 
 ## Build (build server, on the tagged commit)
 - [ ] Clean build from an empty `work/` (no reused rootfs), with `HANDTOP_RELEASE=1`: `09b` refuses an untagged commit, checks every Handtop package carries the version, and writes `work/pkg/packages.txt` (package, version, architecture, SHA-256 of Handtop's and Handtop's FFmpeg packages).
-- [ ] DDR4 and DDR3 images: `MODELS=rg35xx-h` for `10-image.sh` makes both from one root filesystem; `.sha256` files next to them; keep `packages.txt` with them. Until P5 of `ports/PLAN.md`, release only the RG35XX H's images: other models are "Test required" and wait for the reporter app.
+- [ ] Images for **every model** (default `MODELS`: one root filesystem, then each model's DDR4 and DDR3 image); `.sha256` files next to them; keep `packages.txt` with them. Supported models' images go into the release, the others into the "Test required" pre-release (above).
+- [ ] RG35XX H regression check against the previous release's image (DDR4 and DDR3): `tools/image-diff.py <old> <new> --allow ports/testing/rg35xx-h-p2-allow.txt --package-updates`. Every `[unallowed]` line is explained before going on (fixed, or added to the allow list with a reason); the "Package updates" summary goes into the notes' "what was tested" if it carries security fixes.
+- [ ] Virtual test on the release rootfs: `tools/virtual-test.sh --model all --all-themes` passes (every model, every theme); this is all the testing a "Test required" model gets before release.
 - [ ] The build's own gates passed (every step stops on a failed check; read the end of the log). `09b` checked each diverted file's Debian copy (`<path>.debian`).
 - [ ] Root test round on the release commit: `tools/update-device-archive.sh`, `tools/migrate-test.sh` (v0.4.0, v0.4.1), `tools/update-test.sh` (includes `divert-test.sh`); `tools/apt/repo-test.sh`.
 
@@ -75,7 +98,8 @@ Every release, whatever its type:
 - [ ] The literal one-line command from `docs/migrate.md`, unchanged, on a stock v0.4.0 and a stock v0.4.1 card: expected fingerprint, versions from stable, data kept, recovery works afterwards. Keep the card logs.
 
 ## Publish
-- [ ] Push the tag; GitHub release with both images, their `.sha256` and `packages.txt`; title and notes as above (with the migration command and the archive fingerprint while v0.4.x cards migrate).
+- [ ] Push the tag; GitHub release with the supported models' images, their `.sha256` and `packages.txt`; title and notes as above (with the migration command and the archive fingerprint while v0.4.x cards migrate).
+- [ ] The "Test required" pre-release (above), if any model isn't supported yet: marked **pre-release**, notes and images as above; `ports/README.md` and each model's page name the new images.
 - [ ] Check the published release: it is "Latest", not a draft or pre-release, and the assets' SHA-256 (GitHub shows them) match the build.
 - [ ] Release picture, if any, committed to `media/` and shown in the README; the notes link it from `main`.
 - [ ] The next re-sign date: 7 days before the deployed `Valid-Until` ([apt-repository.md](apt-repository.md#monthly-re-sign)).

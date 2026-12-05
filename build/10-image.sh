@@ -19,7 +19,7 @@ contains() {
   return 1
 }
 
-if git -C "$TOP" describe --exact-match --tags HEAD 2>/dev/null | grep -Fqx "v$RELEASE_VERSION"; then
+if git -C "$TOP" tag --points-at HEAD 2>/dev/null | grep -Fqx "v$RELEASE_VERSION"; then   # any of HEAD's tags
   version="v$RELEASE_VERSION"
 elif [ "${HANDTOP_RELEASE:-0}" = 1 ]; then
   die "HANDTOP_RELEASE=1 but HEAD is not tagged v$RELEASE_VERSION"
