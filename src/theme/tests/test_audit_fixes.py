@@ -331,7 +331,7 @@ def test_r12_stuck_command_counts_as_failed(cli):
 
 # ---- review of the extra themes (D01-D04, 2026-11-11) --------------------------------------------
 EXTRA = os.path.join(REPO, "src", "theme", "themes")      # the four looks are built-ins since v0.4.0
-EXTRA_IDS = ["handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal"]
+EXTRA_IDS = ["handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal", "handtop-christmas"]
 
 
 @pytest.mark.parametrize("tid", EXTRA_IDS)

@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "id": "handtop-christmas",
+  "name": "Christmas Eve",
+  "base": "dark",
+  "author": "Handtop",
+  "description": "A snowy village under the moon: night blue, candle gold, holly red and fir green. Snow falls on the desktop.",
+  "license": "Theme CC BY 4.0; font Nunito OFL 1.1",
+  "effects": [
+    "snow"
+  ],
+  "palette": {
+    "bg": "#131a2c",
+    "surface": "#1b2440",
+    "surface_hi": "#27314f",
+    "border": "#3a4670",
+    "fg": "#f3ead8",
+    "fg_dim": "#9ba5bd",
+    "accent": "#f2b54a",
+    "accent_fg": "#f5c46a",
+    "on_accent": "#1c1406",
+    "warn": "#f2b54a",
+    "error": "#e0574a",
+    "brightness": "#f2b54a",
+    "success": "#7cc49a"
+  },
+  "colors": {
+    "taskbar.bg": "#0e1424",
+    "taskbar.fg": "#f3ead8",
+    "taskbar.border": "#3a4670",
+    "taskbar.apps_bg": "#b8352c",
+    "taskbar.apps_fg": "#fff6e6",
+    "taskbar.active_bg": "#27314f",
+    "taskbar.warn": "#f2b54a",
+    "taskbar.critical": "#e0574a",
+    "titlebar.active_bg": "#1f4a40",
+    "titlebar.inactive_bg": "#1b2440",
+    "titlebar.active_fg": "#f3ead8",
+    "titlebar.inactive_fg": "#9ba5bd",
+    "titlebar.active_button": "#f5c46a",
+    "titlebar.inactive_button": "#9ba5bd",
+    "drawer.bg": "#131a2c",
+    "drawer.fg": "#f3ead8",
+    "drawer.entry_bg": "#1b2440",
+    "drawer.hover_bg": "#b8352c",
+    "powermenu.backdrop": "#131a2cf0",
+    "powermenu.button_bg": "#1b2440",
+    "powermenu.button_border": "#3a4670",
+    "powermenu.fg": "#f3ead8",
+    "powermenu.hover_bg": "#b8352c",
+    "powermenu.hover_border": "#f2b54a",
+    "powermenu.focus": "#f2b54a",
+    "notify.bg": "#1b2440",
+    "notify.fg": "#f3ead8",
+    "notify.border": "#f2b54a",
+    "osk.bg": "#0e1424",
+    "osk.key": "#1b2440",
+    "osk.border": "#3a4670",
+    "osk.fg": "#f3ead8",
+    "osk.spec": "#27314f",
+    "osk.spec_border": "#3a4670",
+    "osk.spec_fg": "#f3ead8",
+    "osk.sel": "#1f4a40",
+    "osk.sel_border": "#f2b54a",
+    "osk.sel_fg": "#f3ead8",
+    "osk.latch": "#f2b54a",
+    "osk.latch_sel": "#f5c46a",
+    "osk.latch_border": "#f2b54a",
+    "osk.badge": "#e0574a",
+    "osk.hit": "#b8352c",
+    "osk.hit_border": "#f2b54a",
+    "osk.hit_fg": "#f3ead8",
+    "terminal.bg": "#0f1526",
+    "terminal.fg": "#f3ead8",
+    "terminal.cursor": "#f2b54a",
+    "terminal.cursor_text": "#1c1406",
+    "terminal.selection_bg": "#1f4a40",
+    "terminal.selection_fg": "#f3ead8",
+    "osd.bg": "#1b2440f0",
+    "osd.volume_border": "#3a4670",
+    "osd.volume_level": "#e0574a",
+    "osd.brightness_border": "#3a4670",
+    "osd.brightness_level": "#f2b54a",
+    "osd.text": "#f3ead8"
+  },
+  "wallpaper": {
+    "color": "#131a2c",
+    "image": "images/wallpaper.png",
+    "mode": "fill"
+  },
+  "gtk": {
+    "color_scheme": "prefer-dark",
+    "theme": "Adwaita",
+    "icon_theme": "Adwaita"
+  },
+  "cursor": {
+    "size": 24,
+    "hotspots": {
+      "arrow": [
+        4,
+        3
+      ],
+      "hand": [
+        18,
+        4
+      ],
+      "text": [
+        18,
+        20
+      ],
+      "busy": [
+        16,
+        20
+      ],
+      "progress": [
+        4,
+        3
+      ]
+    }
+  },
+  "fonts": {
+    "ui": "Nunito",
+    "mono": "Noto Sans Mono",
+    "scale": 1.0
+  },
+  "borders": 1
+}

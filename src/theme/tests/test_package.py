@@ -230,7 +230,7 @@ def test_list_find_delete(tmp_path, builtins):
     (user / "Bad Name").mkdir()
     (user / ".import-x").mkdir()
     got = package.list_themes(builtins, str(user))
-    assert [(i, b) for i, _p, b in got] == [("handtop-dark", True), ("handtop-debian", True),
+    assert [(i, b) for i, _p, b in got] == [("handtop-christmas", True), ("handtop-dark", True), ("handtop-debian", True),
                                             ("handtop-glass", True), ("handtop-grayscale", True),
                                             ("handtop-high-contrast", True), ("handtop-light", True),
                                             ("handtop-pocket", True), ("handtop-retro", True),

@@ -26,6 +26,7 @@ from .display import DEFAULT_SIZE, screen_size  # noqa: E402
 
 ICONS = "/usr/local/share/rg35xxh/icons"
 ORDER = ("handtop-dark", "handtop-light", "handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal",
+         "handtop-christmas",
          "handtop-debian", "handtop-high-contrast", "handtop-grayscale")
 PW = 352                   # main preview width on a 640 px screen
 SW = 208                   # Duplicate's live preview width on a 640 px screen

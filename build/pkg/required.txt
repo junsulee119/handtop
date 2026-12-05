@@ -13,7 +13,7 @@ handtop-desktop    /usr/local/lib/rg35xxh-update/handtop_update/*.py            
 handtop-desktop    /usr/local/lib/rg35xxh-theme/handtop_theme/*.py              17
 handtop-desktop    /usr/local/lib/rg35xxh-media/handtop_media/*.py               7
 handtop-desktop    /usr/local/lib/handtop-report/handtop_report/*.py            11
-handtop-desktop    /usr/share/rg35xxh/themes/*/theme.json                        9
+handtop-desktop    /usr/share/rg35xxh/themes/*/theme.json                       10
 handtop-desktop    /usr/share/icons/Handtop/index.theme                          1
 handtop-desktop    /usr/local/bin/nwg-drawer                                     1
 handtop-desktop    /usr/local/bin/rg35xxh-osd                                     1

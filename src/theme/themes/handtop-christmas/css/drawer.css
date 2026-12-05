@@ -1,0 +1,3 @@
+/* Christmas Eve: soft round tiles; the chosen app glows holly red (css/apps.css hover wins here). */
+entry { border-radius: 10px; border: 1px solid #3a4670; background-color: #1b2440; }
+button { border-radius: 10px; }

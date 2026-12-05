@@ -112,3 +112,7 @@
 # ---- added by the Christmas easter egg (src/seasonal, docs/apps/seasonal.md)
 /usr/local/bin/handtop-seasonal	Christmas snow (Dec 20-27, or a theme's snow effect).
 /etc/xdg/labwc/autostart	Starts handtop-seasonal with the desktop.
+
+# ---- added by the Christmas Eve theme (tools/themes/gen_christmas.py)
+/usr/share/rg35xxh/themes/handtop-christmas	The Christmas Eve built-in theme.
+/usr/share/rg35xxh/themes/handtop-christmas/**	Its files.
