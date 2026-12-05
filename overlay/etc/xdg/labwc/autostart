@@ -34,6 +34,7 @@ rg35xxh-theme --ensure >>"$L/theme.log" 2>&1
 (while :; do rg35xxh-inputd >>"$L/inputd.log" 2>&1; sleep 2; done) &
 rg35xxh-osd >"$L/osd.log" 2>&1 &     # volume / brightness bar, left edge (src/osd)
 rg35xxh-themed swaybg >"$L/swaybg.log" 2>&1 &     # wallpaper of the current theme
+handtop-seasonal >"$L/seasonal.log" 2>&1 &   # Christmas snow (Dec 20-27, or a theme's "snow"; src/seasonal)
 kanshi -c /etc/xdg/kanshi/config >"$L/kanshi.log" 2>&1 &
 rg35xxh-waybar >"$L/waybar.log" 2>&1 &   # Waybar, restarted if it exits (theme: rg35xxh-themed)
 rg35xxh-battery --animate >"$L/battery.log" 2>&1 &   # taskbar battery icon (charging animation)

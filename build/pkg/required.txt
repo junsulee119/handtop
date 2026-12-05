@@ -17,6 +17,7 @@ handtop-desktop    /usr/share/rg35xxh/themes/*/theme.json                       
 handtop-desktop    /usr/share/icons/Handtop/index.theme                          1
 handtop-desktop    /usr/local/bin/nwg-drawer                                     1
 handtop-desktop    /usr/local/bin/rg35xxh-osd                                     1
+handtop-desktop    /usr/local/bin/handtop-seasonal                               1
 handtop-desktop    /usr/local/bin/rg35xxh-bootsplash                              1
 handtop-video      /usr/lib/aarch64-linux-gnu/dri/v4l2_request_drv_video.so      1
 handtop-keyring    /usr/share/keyrings/handtop-archive.asc                       1

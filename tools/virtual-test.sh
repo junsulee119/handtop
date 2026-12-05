@@ -176,6 +176,9 @@ import time
 
 VIEWS = {
     "desktop": (("swaybg", "rg35xxh-themed", "swaybg"), ("waybar", "rg35xxh-themed", "waybar")),
+    # Christmas Eve evening with the sleigh on its way (src/seasonal, pretended date)
+    "seasonal": (("seasonal", "env", "HANDTOP_SEASONAL_NOW=2026-12-24 21:00", "HANDTOP_SEASONAL_SLEIGH=1",
+                  "handtop-seasonal"),),
     "drawer": (("drawer", "rg35xxh-drawer"),),
     "power-menu": (("power-menu", "rg35xxh-power-menu"),),
     "osk": (("osk", sys.executable, __file__, "--osk"),),

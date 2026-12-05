@@ -68,6 +68,8 @@ python3 -m pytest -q -p no:cacheprovider src/update/tests || bad "pytest (src/up
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_release_data.py || bad "pytest (release data)"
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_image_diff.py || bad "pytest (image diff)"
 python3 -m pytest -q -p no:cacheprovider src/bootsplash/tests || bad "pytest (src/bootsplash)"
+# handtop-seasonal: skips itself without the Wayland development files (wayland-scanner, pkg-config)
+python3 -m pytest -q -p no:cacheprovider src/seasonal/tests || bad "pytest (src/seasonal)"
 
 # ---- reporter (src/report): collector, redaction, rendering, queue and sender. The relay (relay/)
 # renders the same issue text from the same test vectors, with Node's built-in test runner.

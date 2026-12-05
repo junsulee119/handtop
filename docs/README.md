@@ -33,6 +33,7 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | [apps/theme.md](apps/theme.md) | Theme app and theme system: how themes are checked, rendered and applied |
 | [apps/power-menu.md](apps/power-menu.md) | Power button, power menu, sleep and auto-sleep, shutdown |
 | [apps/recenter-sticks.md](apps/recenter-sticks.md) | Re-center sticks: stick drift and the fix |
+| [apps/seasonal.md](apps/seasonal.md) | Christmas snow: an easter egg from Dec 20 to 27 (snow, a pile on the taskbar, a sleigh), its off switch, themes with snow |
 | [apps/reporter.md](apps/reporter.md) | Reporter: problem reports and feature suggestions as public GitHub issues, with a preview and redaction |
 | [apps/enable-ssh.md](apps/enable-ssh.md) | Enable SSH |
 | [apps/tailscale-login.md](apps/tailscale-login.md) | Tailscale VPN and login |

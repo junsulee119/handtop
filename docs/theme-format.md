@@ -20,6 +20,7 @@ This file is written by Handtop's Theme app and ignored when the theme is import
 | `version` | optional whole number from 1; raise it whenever you share a changed theme |
 | `license` | optional, one line: the licence of the theme and of its fonts and images, e.g. `CC BY 4.0; fonts OFL 1.1` |
 | `tags` | optional, up to 8 short words (`a-z`, `0-9`, `-`) to find the theme by, e.g. `["pixel", "retro"]` |
+| `effects` | optional list of desktop effects the theme switches on: `["snow"]` (falling snow, a pile on the taskbar and a sleigh now and then). Ignored by Handtop versions without them |
 | `palette` | the shared colours (below) |
 | `colors` | optional per-part colours (below), `"<part>.<key>": "#rrggbb"` |
 | `wallpaper` | `color` (an alpha part is dropped: the wallpaper is opaque), `image` (`"images/wallpaper.png"` or `null`), `mode` (center, fill, fit, stretch, tile) |
