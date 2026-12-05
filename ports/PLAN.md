@@ -1,6 +1,6 @@
 # Handtop on more handhelds: plan
 
-**Status (2026-12-03):** direction agreed with Jason (maintainer); P0, P1 and **P2** done; **P3 done** (2026-12-03, [P3-spec.md](P3-spec.md)): the code reads the profiles and the real screen size; the RG35XX H image differs from v0.5.1 only as its allow list explains, the root tests and a device test on the RG35XX H passed, and the virtual test covers all four models in all nine themes. Platforms (SoC) are their own layer. Next: **P4**, the reporter app. Work for this plan happens on the `device-support` branch.
+**Status (2026-12-05):** direction agreed with Jason (maintainer); P0–P4 done (P4, the Reporter, 2026-12-05). **P5** in progress ([P5-spec.md](P5-spec.md)): v0.6.0 with the RG35XX H as a normal release and the RG35XX SP, RG40XX V and RG CubeXX as a "Test required" pre-release, around Dec 7–8. Work for this plan happens on the `device-support` branch.
 
 This file is the working plan for running Handtop on handhelds other than the Anbernic RG35XX H. Profiles, evidence and test status for each model live next to it in `ports/`, so anyone can see from the repository where things stand.
 
@@ -177,8 +177,6 @@ The hardware-safety rules and the reliability checklist apply unchanged to every
 
 - Profile format, validation, and how it relates to the user's own settings on the boot partition (P2: proposed in [P2-spec.md](P2-spec.md), open points listed there).
 - Controls for models without sticks; layout rules for square, wide and rotated screens; HDMI next to a non-640×480 panel (P3).
-- Image names, release grouping and version names (P2 / P5).
-- What "Basic confirmed", "Features confirmed" and supported each require (before P5).
-- When to pull or replace a released image (before P5).
-- How community reports are reviewed and the status table updated (before P5).
+- ~~Image names, release grouping and version names~~ (decided: P2 for names, [P5-spec.md](P5-spec.md) for the normal release plus a "Test required" pre-release).
+- ~~What "Basic confirmed", "Features confirmed" and supported each require~~, ~~when to pull or replace a released image~~, ~~how community reports are reviewed and the status table updated~~: decided 2026-12-05, in [README.md](README.md) and [P5-spec.md](P5-spec.md).
 - Transfer app for moving to a new device (after P6).

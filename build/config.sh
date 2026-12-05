@@ -4,7 +4,7 @@
 TOP="$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)"   # absolute, independent of $HOME/sudo
 WORK="${WORK:-$TOP/work}"
 
-RELEASE_VERSION="0.5.1"            # used in the image name when not building from a git checkout
+RELEASE_VERSION="0.6.0"            # used in the image name when not building from a git checkout
 RAM_TYPE="${RAM_TYPE:-DDR4}"       # only picks ROCKNIX_IMAGE / ROCKNIX_URL; 10-image.sh builds every RAM type (MODELS, RAM_TYPES)
 
 ROCKNIX_DL="$WORK/download"        # downloaded image + checksum

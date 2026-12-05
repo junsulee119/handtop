@@ -7,8 +7,9 @@
   </picture>
 </p>
 
-A full Debian desktop for the **Anbernic RG35XX H**. It turns the handheld into a pocket
-Linux computer: SSH, Moonlight remote desktop, Tailscale, a web browser, a terminal,
+A full Debian desktop for **Anbernic handhelds**: the RG35XX H, and from v0.6.0 the RG35XX SP,
+RG40XX V and RG CubeXX as **"Test required"** ([help us test](#other-handhelds-test-required)).
+It turns the handheld into a pocket Linux computer: SSH, Moonlight remote desktop, Tailscale, a web browser, a terminal,
 an external monitor over mini HDMI, and everything else Debian's arm64 archive offers.
 
 <p align="center">
@@ -17,10 +18,10 @@ an external monitor over mini HDMI, and everything else Debian's arm64 archive o
 
 - **Hardware layer:** kernel, U-Boot, device trees and firmware from [ROCKNIX](https://github.com/ROCKNIX/distribution) `20261001` (kernel 7.2)
 - **Userspace:** Debian 13 "trixie" (arm64)
-- **Desktop:** labwc (Wayland) + Waybar + nwg-drawer + wlogout, 640×480 on the built-in screen
+- **Desktop:** labwc (Wayland) + Waybar + nwg-drawer + wlogout, at the built-in screen's own size (640×480, or 720×720 on the CubeXX)
 - **Controls:** a custom input daemon turns the gamepad into mouse + keyboard, with an on-screen keyboard
 
-Status: **v0.5.1**, developed and tested on the RG35XX H.
+Status: **v0.6.0**. Developed and tested on the RG35XX H; the other models are waiting for their first testers.
 
 <p align="center">
   <img src="media/handtop-v0.4.0-to-v0.5.0.png" width="800" alt="Handtop v0.4.0 to v0.5.0 on the RG35XX H: the Update app's icon, the Controls app with a picture of the handheld, a video playing with big on-screen controls, and the Music app's Now playing page">
@@ -28,8 +29,11 @@ Status: **v0.5.1**, developed and tested on the RG35XX H.
 
 ## Features
 
+- **Other handhelds** (new in v0.6.0): one image per model, each set up from its own profile (screen, buttons, sticks, lid, LEDs); the RG35XX SP, RG40XX V and RG CubeXX as "Test required" (see [Other handhelds](#other-handhelds-test-required))
+- **Reporter** (new in v0.6.0): Apps → Reporter sends a problem report or a feature suggestion from the handheld as a public GitHub issue, with the model and system logs filled in; you see and can trim everything before it's sent, and it waits for Wi-Fi when offline ([docs/apps/reporter.md](docs/apps/reporter.md))
+- **Christmas** (new in v0.6.0): the **Christmas Eve** theme, and from Dec 20 snow that falls on the desktop and piles up on the taskbar, with a sleigh now and then ([docs/apps/seasonal.md](docs/apps/seasonal.md))
 - **Updates without reflashing** (new in v0.5.0): Apps → Update installs Handtop's new releases and Debian's updates while the handheld restarts, survives power cuts, and can go back to the release you had (see [Updates](#updates))
-- **Themes** (new in v0.4.0): nine looks built in, your own copies, shareable theme files (see [Themes](#themes))
+- **Themes** (new in v0.4.0): ten looks built in, your own copies, shareable theme files (see [Themes](#themes))
 - **Controls app** (new in v0.4.1): remap every button (also D-pad, Volume, F, Power), button combinations, macros you build or record, pointer / scroll / stick / vibration settings with live previews, profiles that switch by themselves per app; every risky change runs 15 s on trial and undoes itself
 - **Videos, Music and Image Viewer** (new in v0.4.1): hardware-decoded videos with resume and big themed controls, a music player that keeps playing with the screen off, a picture viewer with a thumbnail strip
 - Desktop mode by default: stick / D-pad pointer, A/B clicks, right-stick scrolling, L1/R1/R2 = Esc/Enter/Backspace, L3/R3 = copy/paste
@@ -51,7 +55,7 @@ Full control map: [docs/services/input-daemon.md](docs/services/input-daemon.md)
 
 ## Themes
 
-Nine looks are built in, including the new **Retro**, **Glass**, **Pocket** and **Signal**. Switch in
+Ten looks are built in, including **Retro**, **Glass**, **Pocket**, **Signal** and the new **Christmas Eve**. Switch in
 **Apps → Theme**, make your own copy with new colours, or design a theme from scratch (by hand or
 with an AI agent) and share it as one file.
 
@@ -65,7 +69,7 @@ How to change, share and design themes: [docs/themes.md](docs/themes.md).
 
 You need a microSD card (16 GB or larger) and balenaEtcher or Rufus.
 
-1. Download `handtop-<date>-v0.5.1.img.xz` and its `.sha256` from the Releases page. If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
+1. Download `handtop-<date>-v0.6.0.img.xz` and its `.sha256` from the Releases page (the RG35XX H's image; other models: see [below](#other-handhelds-test-required)). If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
 2. Flash the `.img.xz` directly (no need to unpack). If Windows offers to format the card afterwards, choose **Cancel**.
 3. Optional: on the `RG35XXHBOOT` drive, fill in `wifi.txt` (SSID, password, country).
 4. Put the card in the **TF1** (left) slot and power on. The first boot takes longer (the system grows to fill the card).
@@ -77,6 +81,19 @@ RG35XX H units come with one of two screen panels. Handtop checks the board at e
 uses the matching one, restarting once if it had to switch. If the screen stays garbled or black,
 write `rev6` (or `regular`) in `panel.txt` on the boot partition.
 Details: [docs/flashing.md](docs/flashing.md).
+
+## Other handhelds (Test required)
+
+Handtop now builds an image for other handhelds with the same chip (H700): the **RG35XX SP**,
+**RG40XX V** and **RG CubeXX**. They come from the same code as the RG35XX H release, set up for each
+model from public sources, but nobody has run them on the real hardware yet. If you have one,
+**you can be the first**: flash the image from the "Test required" pre-release, go through a
+15-minute checklist, report what doesn't work with the Reporter, and get the fixes as updates.
+
+- Step by step: [docs/testing.md](docs/testing.md)
+- Where each model stands: [ports/README.md](ports/README.md)
+- Images: `handtop-<date>-v0.6.0-<model>.img.xz` (and `-DDR3`), in the newest **"Test required"**
+  pre-release on the Releases page
 
 ## Updates
 
