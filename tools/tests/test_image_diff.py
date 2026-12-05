@@ -21,7 +21,7 @@ def run(*args, **kwargs):
     return subprocess.run(args, check=True, capture_output=True, timeout=60, **kwargs)
 
 
-def make_image(directory, new):
+def make_image(directory, new, packages=False):
     root = directory / "root"
     boot = directory / "boot"
     root.mkdir(parents=True)
@@ -40,6 +40,20 @@ def make_image(directory, new):
         (root / "type").mkdir()
     else:
         (root / "type").write_text("")
+    if packages:
+        dpkg = root / "var/lib/dpkg/info"
+        dpkg.mkdir(parents=True)
+        versions = {"libfoo1.2": ("1.0", "1.1"), "handtop-core": ("0.5.1", "0.6.0"), "bar": ("2.0", "2.0"),
+                    "ffmpeg": ("7:7.1.5-0+deb13u1+handtop1", "7:7.1.5-0+deb13u1+handtop2")}
+        (root / "var/lib/dpkg/status").write_text("".join(
+            f"Package: {name}\nStatus: install ok installed\nVersion: {v[new]}\n\n" for name, v in versions.items()))
+        for name, path in (("libfoo1.2", "/usr/lib/libfoo.so"), ("handtop-core", "/usr/local/bin/ht"),
+                           ("bar", "/usr/bin/bar"), ("ffmpeg", "/usr/bin/ffmpeg")):
+            (root / path[1:]).parent.mkdir(parents=True, exist_ok=True)
+            (root / path[1:]).write_text("new\n" if new else "old\n")
+            (dpkg / f"{name}:arm64.list" if name == "libfoo1.2" else dpkg / f"{name}.list").write_text(
+                f"/.\n{path}\n")
+        (dpkg / "libfoo1.2:arm64.md5sums").write_text("new\n" if new else "old\n")
     # An image name that requires escaping in debugfs's long directory listing.
     (root / "name with a \n and a \\").write_text("new\n" if new else "old\n")
 
@@ -185,3 +199,24 @@ def test_bad_allow_file_and_truncated_image_fail(images, tmp_path):
     invalid = compare(old, truncated, allow)
     assert invalid.returncode == 2
     assert truncated.name in invalid.stderr
+
+
+def test_package_updates_set_aside(tmp_path):
+    old = make_image(tmp_path / "old", new=False, packages=True)
+    new = make_image(tmp_path / "new", new=True, packages=True)
+    allow = tmp_path / "allow.txt"
+    allow.write_text("/allowed/**\tFixture exception\n")
+    plain = compare(old, new, allow)
+    assert "[unallowed] /usr/lib/libfoo.so (ext4)" in plain.stdout
+    assert "Package updates" not in plain.stdout
+    result = subprocess.run([sys.executable, TOOL, old, new, "--allow", allow, "--package-updates"],
+                            capture_output=True, text=True, timeout=60)
+    out = result.stdout
+    assert result.returncode == 1, result.stderr                # other fixture changes still fail
+    assert "[update] /usr/lib/libfoo.so (ext4)\n    sha256" in out
+    assert "package update: libfoo1.2 1.0 -> 1.1" in out
+    assert "[update] /var/lib/dpkg/info/libfoo1.2:arm64.md5sums (ext4)" in out
+    assert "[unallowed] /usr/local/bin/ht (ext4)" in out          # Handtop's own package: strict
+    assert "[unallowed] /usr/bin/ffmpeg (ext4)" in out            # Handtop's FFmpeg build: strict
+    assert "[unallowed] /usr/bin/bar (ext4)" in out               # same version, changed file: strict
+    assert "Package updates, not Handtop's (1)\n  libfoo1.2 1.0 -> 1.1 (2 files)" in out
