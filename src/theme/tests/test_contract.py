@@ -115,3 +115,13 @@ def test_guide_covers_everything():
         assert f"`{k}`" in g
     for s in S.IMAGE_SLOTS:
         assert f"`{S.slot_file(s)}`" in g
+
+
+def test_effects_field():
+    def warns(**data):
+        return [p for p in theme.validate(minimal(**data)) if p.where == "effects"]
+    assert not warns(effects=["snow"])
+    assert theme.validate(minimal(effects=["snow"])) == []
+    assert warns(effects="snow")                                        # not a list: ignored
+    unknown = warns(effects=["rain"])                                   # unknown: warned, ignored
+    assert unknown and all(p.level == "warning" for p in unknown)

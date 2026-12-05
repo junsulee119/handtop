@@ -35,6 +35,7 @@ def generate():
     a("| `version` | optional whole number from 1; raise it whenever you share a changed theme |")
     a("| `license` | optional, one line: the licence of the theme and of its fonts and images, e.g. `CC BY 4.0; fonts OFL 1.1` |")
     a("| `tags` | optional, up to 8 short words (`a-z`, `0-9`, `-`) to find the theme by, e.g. `[\"pixel\", \"retro\"]` |")
+    a("| `effects` | optional list of desktop effects the theme switches on: `[\"snow\"]` (falling snow, a pile on the taskbar and a sleigh now and then). Ignored by Handtop versions without them |")
     a("| `palette` | the shared colours (below) |")
     a("| `colors` | optional per-part colours (below), `\"<part>.<key>\": \"#rrggbb\"` |")
     a(f"| `wallpaper` | `color` (an alpha part is dropped: the wallpaper is opaque), `image` (`\"{S.WALLPAPER_FILE}\"` or `null`), `mode` ({', '.join(S.WALLPAPER_MODES)}) |")

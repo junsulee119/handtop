@@ -23,7 +23,10 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}\Z")    # font / GTK / cur
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 TOP_KEYS = ("schema", "id", "name", "base", "author", "description", "palette", "colors",
             "wallpaper", "gtk", "cursor", "fonts", "borders", "icons", "names",
-            "version", "license", "tags")        # the last three: for sharing (docs/theme-store)
+            "version", "license", "tags",        # these three: for sharing (docs/theme-store)
+            "effects")
+# Optional desktop effects a theme can switch on (drawn by handtop-seasonal, docs/apps/seasonal.md).
+EFFECTS = ("snow",)
 _TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,19}\Z")
 MAX_TAGS = 8
 
@@ -53,6 +56,7 @@ class Theme:
         self.author = self.description = self.license = ""
         self.version = None         # optional whole number, raised by the author on every change
         self.tags = []
+        self.effects = []           # optional desktop effects (EFFECTS)
         self.palette, self.colors, self.images, self.names = {}, {}, {}, {}
         self.wallpaper = {"color": None, "image": None, "mode": "center"}
         self.wallpaper_variants = {}
@@ -126,6 +130,11 @@ def _tags(v):
             and all(isinstance(x, str) and _TAG.match(x) for x in v) and len(set(v)) == len(v))
 
 
+def _effects(v):
+    return isinstance(v, list) and len(v) <= len(EFFECTS) and len(set(map(str, v))) == len(v) \
+        and all(isinstance(x, str) for x in v)
+
+
 def validate(data):
     """Check theme.json's content against the contract. Returns a list of Problems."""
     P = []
@@ -165,6 +174,13 @@ def validate(data):
         warn("version", "a whole number from 1; ignored")
     if "tags" in data and not _tags(data["tags"]):
         warn("tags", f"a list of up to {MAX_TAGS} tags (1-20 characters: a-z, 0-9 and -); ignored")
+    if "effects" in data:
+        if not _effects(data["effects"]):
+            warn("effects", f"a list of effects ({', '.join(EFFECTS)}); ignored")
+        else:
+            for x in data["effects"]:
+                if x not in EFFECTS:
+                    warn("effects", f"unknown effect \"{x}\", ignored (this Handtop knows: {', '.join(EFFECTS)})")
 
     for k, v in section("palette").items():
         if k not in S.PALETTE:
@@ -335,6 +351,7 @@ def load(path, builtin_dir=BUILTIN_DIR, decode=False, _stack=()):
                                           for k in ("author", "description", "license"))
     t.version = data["version"] if _version(data.get("version")) else None
     t.tags = list(data["tags"]) if _tags(data.get("tags")) else []
+    t.effects = [x for x in data["effects"] if x in EFFECTS] if _effects(data.get("effects")) else []
     base_id = S.RESERVED_PREFIX + t.base
     is_base = t.id == base_id
     base = None

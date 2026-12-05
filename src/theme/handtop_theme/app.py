@@ -71,6 +71,34 @@ def _label(text="", markup=None, **kw):
     return lab
 
 
+# The Christmas easter egg's off switch (handtop-seasonal reads it within a second).
+SEASONAL_SWITCH = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                               "rg35xxh", "seasonal")
+
+
+def seasonal_on():
+    try:
+        with open(SEASONAL_SWITCH, encoding="utf-8") as f:
+            return f.read().strip() != "off"
+    except OSError:
+        return True
+
+
+def set_seasonal(on):
+    os.makedirs(os.path.dirname(SEASONAL_SWITCH), exist_ok=True)
+    tmp = SEASONAL_SWITCH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("on\n" if on else "off\n")
+    os.replace(tmp, SEASONAL_SWITCH)
+
+
+def seasonal_month(today=None):
+    """The switch is shown in December up to the 27th, when the snow can be on its way or falling."""
+    import datetime
+    d = today or datetime.date.today()
+    return d.month == 12 and d.day <= 27
+
+
 def _title(text):
     return _label(markup=f"<span size='large' weight='bold'>{GLib.markup_escape_text(text)}</span>")
 
@@ -303,6 +331,13 @@ class App:
         for b in (self.apply_btn, dup, self.delete_btn):
             buttons.pack_start(b, False, False, 0)
         right.pack_start(buttons, False, False, 0)
+        if seasonal_month():
+            row = Gtk.Box(spacing=8, margin_top=4)
+            row.pack_start(_label("Christmas snow on the desktop (Dec 20–27)"), True, True, 0)
+            self.seasonal = Gtk.Switch(active=seasonal_on(), valign=Gtk.Align.CENTER)
+            self.seasonal.connect("notify::active", self._seasonal_switched)
+            row.pack_end(self.seasonal, False, False, 0)
+            right.pack_start(row, False, False, 0)
         st = Gtk.Box(spacing=8)
         self.status = _label(wrap=True, max_width_chars=40)
         st.pack_start(self.status, True, True, 0)
@@ -312,6 +347,12 @@ class App:
         right.pack_start(st, False, False, 0)
         box.pack_start(right, True, True, 0)
         return box
+
+    def _seasonal_switched(self, switch, _param):
+        try:
+            set_seasonal(switch.get_active())
+        except OSError as e:
+            self.status.set_text(f"Could not save the setting: {e}")
 
     # ---- apply / delete / log out --------------------------------------------------------------
     def on_apply(self, _b):

@@ -108,3 +108,7 @@
 /usr/lib/systemd/system/tailscale*	Same.
 /var/lib/dpkg/info/tailscale.md5sums	Same.
 /tmp/apt-sim.txt	Scratch output of the package check in build step 04, left in the image (also in v0.5.1).
+
+# ---- added by the Christmas easter egg (src/seasonal, docs/apps/seasonal.md)
+/usr/local/bin/handtop-seasonal	Christmas snow (Dec 20-27, or a theme's snow effect).
+/etc/xdg/labwc/autostart	Starts handtop-seasonal with the desktop.

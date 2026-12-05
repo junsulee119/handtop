@@ -49,3 +49,17 @@ def test_native_layout_fills_generated_canvas(splash, tmp_path, size, log_edge):
     offset = len(header) + (log_edge * size[0] + 696 - 8) * 3
     assert raw[offset:offset + 3] == bytes.fromhex("333a48")
     assert dump(splash, out, size, frame=10) != raw
+
+
+def test_christmas_snow_only_on_the_background(splash, tmp_path, monkeypatch):
+    plain = dump(splash, tmp_path / "plain.ppm")
+    monkeypatch.setenv("HANDTOP_SEASONAL_NOW", "2026-12-24 08:00")
+    snowy = dump(splash, tmp_path / "snow.ppm")
+    assert len(snowy) == len(plain) and snowy != plain
+    header = len(b"P6\n640 480\n255\n")
+    bg, flake = bytes.fromhex("1e2430"), bytes.fromhex("eaf0f8")
+    for i in range(header, len(plain), 3):
+        if plain[i:i + 3] != snowy[i:i + 3]:
+            assert plain[i:i + 3] == bg and snowy[i:i + 3] == flake
+    monkeypatch.setenv("HANDTOP_SEASONAL_NOW", "2026-12-23 08:00")
+    assert dump(splash, tmp_path / "eve.ppm") == plain

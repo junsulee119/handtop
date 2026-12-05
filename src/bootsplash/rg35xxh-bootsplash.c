@@ -12,6 +12,9 @@
  * Plain C, libc only: the logo, layout and pre-rendered font come from assets.h
  * (tools/icons/gen_logo.py). Build: src/bootsplash/Makefile. Test without a screen:
  * rg35xxh-bootsplash --dump out.ppm FRAME [WIDTH HEIGHT] < journal-lines.txt
+ * On Dec 24 and 25 (the clock saved at the last shutdown) a few snowflakes drift through the empty
+ * background, never over the logo, the title or the log box (handtop-seasonal's boot-time touch).
+ * HANDTOP_SEASONAL_NOW="YYYY-MM-DD HH:MM" pretends the date, for --dump.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -193,6 +196,94 @@ static void present(int y0, int y1)
 		       canvas + y * layout->width, bytes);
 }
 
+/* ---- Christmas: snow on the background (Dec 24-25) ------------------------------------ */
+#define NSNOW 36
+#define COL_SNOW 0xeaf0f8
+static struct flake { int x, y, vy, drift; } snow[NSNOW];
+static int snowing;
+static unsigned snow_seed = 7;
+
+static int snow_rand(int n)
+{
+	snow_seed = snow_seed * 1103515245u + 12345u;
+	return (int)((snow_seed >> 8) % (unsigned)n);
+}
+
+static void snow_spawn(struct flake *f, int anywhere)
+{
+	f->x = snow_rand(layout->width);
+	f->y = anywhere ? snow_rand(layout->height) : -snow_rand(40) - 2;
+	f->vy = 1 + snow_rand(3);
+	f->drift = snow_rand(3) - 1;
+}
+
+/* real_clock: 0 for --dump, which only snows for HANDTOP_SEASONAL_NOW (stable test frames). */
+static void snow_init(int real_clock)
+{
+	time_t t = time(NULL);
+	struct tm tm;
+	const char *fake = getenv("HANDTOP_SEASONAL_NOW");
+	int y, mo, d;
+	if (fake && sscanf(fake, "%d-%d-%d", &y, &mo, &d) == 3) {
+		tm.tm_mon = mo - 1;
+		tm.tm_mday = d;
+	} else if (!real_clock || !localtime_r(&t, &tm)) {
+		return;
+	}
+	snowing = tm.tm_mon == 11 && (tm.tm_mday == 24 || tm.tm_mday == 25);
+	snow_seed ^= (unsigned)t;
+	for (int i = 0; snowing && i < NSNOW; i++)
+		snow_spawn(&snow[i], 1);
+}
+
+/* Snow only on plain background: not inside the logo's square (it animates). */
+static int snow_free(int x, int y)
+{
+	int lx = layout->logo_x, ly = layout->logo_y, ls = LOGO_N * layout->logo_scale;
+	if (x < 0 || y < 0 || x >= layout->width || y >= layout->height)
+		return 0;
+	if (x >= lx && x < lx + ls && y >= ly && y < ly + ls)
+		return 0;
+	return (canvas[y * layout->width + x] & 0xffffff) == COL_BG;
+}
+
+static void snow_paint(const struct flake *f, int draw)
+{
+	for (int dy = 0; dy < 2; dy++)
+		for (int dx = 0; dx < 2; dx++) {
+			int x = f->x + dx, y = f->y + dy;
+			if (x < 0 || y < 0 || x >= layout->width || y >= layout->height)
+				continue;
+			uint32_t *p = canvas + y * layout->width + x;
+			if (!draw && (*p & 0xffffff) == COL_SNOW)
+				*p = COL_BG;
+			else if (draw && snow_free(x, y))
+				*p = COL_SNOW;
+		}
+}
+
+/* One frame of snow; present != 0 copies the touched rows to the screen. */
+static void snow_step(int present_rows)
+{
+	for (int i = 0; snowing && i < NSNOW; i++) {
+		struct flake *f = &snow[i];
+		int old = f->y;
+		snow_paint(f, 0);
+		f->y += f->vy;
+		if (snow_rand(4) == 0)
+			f->x += f->drift;
+		if (f->y >= layout->height)
+			snow_spawn(f, 0);
+		snow_paint(f, 1);
+		if (present_rows) {
+			if (old >= 0)
+				present(old, old + 1);
+			if (f->y >= 0)
+				present(f->y, f->y + 1);
+		}
+	}
+}
+
 /* ---- boot log ------------------------------------------------------------------------- */
 static struct line *find(const char *unit)
 {
@@ -297,6 +388,9 @@ static int dump(const char *path, int frame)
 	draw_static();
 	draw_logo(frame);
 	draw_log();
+	snow_init(0);
+	for (int i = 0; i < frame; i++)
+		snow_step(0);
 	FILE *o = fopen(path, "wb");
 	if (!o)
 		return 1;
@@ -371,6 +465,7 @@ int main(int argc, char **argv)
 		draw_static();
 		draw_logo(0);
 		draw_log();
+		snow_init(1);
 		present(0, layout->height - 1);
 	}
 
@@ -419,6 +514,7 @@ int main(int argc, char **argv)
 		if (now_ms() >= next_frame) {
 			draw_logo(++frame);
 			present(layout->logo_y, layout->logo_y + LOGO_N * layout->logo_scale - 1);
+			snow_step(1);
 			next_frame += FRAME_MS;
 			if (next_frame < now_ms())
 				next_frame = now_ms() + FRAME_MS;

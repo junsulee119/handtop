@@ -275,7 +275,8 @@ def theme_env(t, final_dir, screen=DEFAULT_SIZE):
            ("GTK_COLOR_SCHEME", t.gtk["color_scheme"]), ("GTK_THEME", t.gtk["theme"]),
            ("GTK_ICON_THEME", t.gtk["icon_theme"]),
            ("CURSOR_THEME", t.cursor["theme"]), ("CURSOR_SIZE", t.cursor["size"]),
-           ("FONT_UI", t.fonts["ui"]), ("FONT_MONO", t.fonts["mono"]), ("FONT_SCALE", t.fonts["scale"])]
+           ("FONT_UI", t.fonts["ui"]), ("FONT_MONO", t.fonts["mono"]), ("FONT_SCALE", t.fonts["scale"]),
+           ("EFFECTS", " ".join(t.effects))]
     env += [(f"PALETTE_{k.upper()}", v) for k, v in t.palette.items()]
     env += [("COLOR_" + k.replace(".", "_").upper(), v if v is not None else "") for k, v in t.colors.items()]
     out = [f"# {HEADER.format(id=t.id)}",

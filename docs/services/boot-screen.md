@@ -11,6 +11,11 @@ box on the right with the live boot log.
 | `rg35xxh-bootsplash` (`src/bootsplash`) | The animation and the log, drawn straight into `/dev/fb0` (XRGB8888). Keys: 3 lit keys walking across the keyboard, ~8 frames/s, only the logo rows redrawn. Log: `journalctl -b -f -o cat _PID=1` (started again every second until journald is up), one line per unit: `..` while it starts, `OK` when started / finished / mounted / reached, `FAIL` in red (stays). Descriptions, not unit names; cut with "…". Plain C, libc only. The logo, per-size layouts and a pre-rendered Noto Sans Mono come from `assets.h` (`tools/icons/gen_logo.py`). Stops after 180 s at the latest. |
 | `rg35xxh-bootlogo-done.service` | After `getty@tty1` (`Type=simple`, so `multi-user.target` does not wait for it): waits until labwc runs (up to 60 s), 2 s more, stops the boot screen and gives the framebuffer back to the text console, so logging out or a failed desktop start shows text again. |
 
+On Dec 24 and 25 (the clock systemd restored from the last shutdown) a few snowflakes drift
+through the plain background, never over the logo, the title or the log box: the boot-time touch
+of the Christmas easter egg ([apps/seasonal.md](../apps/seasonal.md)). The theme's snow effect
+doesn't reach this screen.
+
 Not covered: the first 1-2 s (U-Boot and the kernel) before systemd starts.
 
 The animation uses the framebuffer's visible size. At 720×480 the log gains columns, and at

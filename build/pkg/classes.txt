@@ -12,6 +12,7 @@ generated        /usr/local/share/applications/mimeinfo.cache
 # ---- Handtop: desktop binaries in /usr/local/bin (before core's /usr/local/bin/*) ---------------
 handtop-desktop  /usr/local/bin/nwg-drawer
 handtop-desktop  /usr/local/bin/rg35xxh-osd
+handtop-desktop  /usr/local/bin/handtop-seasonal
 handtop-desktop  /usr/local/bin/rg35xxh-bootsplash
 handtop-desktop  /usr/local/bin/rg35xxh-update
 handtop-desktop  /usr/local/bin/rg35xxh-update-badge
