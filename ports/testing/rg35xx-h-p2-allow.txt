@@ -116,3 +116,6 @@
 # ---- added by the Christmas Eve theme (tools/themes/gen_christmas.py)
 /usr/share/rg35xxh/themes/handtop-christmas	The Christmas Eve built-in theme.
 /usr/share/rg35xxh/themes/handtop-christmas/**	Its files.
+
+# ---- per build
+/var/cache/apt/*.bin	apt's package caches, rewritten whenever the build runs apt update.

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Compare Handtop DOS images using sfdisk, debugfs, mtools and xz. No mounts needed."""
+"""Compare Handtop DOS images using sfdisk, debugfs, mtools and xz. No mounts needed.
+
+--package-updates sets aside the files of packages Handtop doesn't build (Debian's, Tailscale's)
+whose version changed between the two images: a rebuild picks up their updates (security fixes
+included) and those files can't be explained path by path. They are listed under the package
+and its two versions instead of failing. Handtop's own packages (handtop*, or a version with
+"+handtop") and every file of a package whose version stayed the same are compared as usual."""
 
 import argparse
 from dataclasses import dataclass, fields, replace
@@ -268,7 +274,44 @@ def boot_entries(scratch):
     return entries
 
 
-def read_image(path):
+DPKG_STATUS = "/var/lib/dpkg/status"
+DPKG_INFO = "/var/lib/dpkg/info/"
+
+
+def read_packages(scratch, entries):
+    """Installed packages {name: version} and the package owning each file {path: name}, from
+    dpkg's status and file lists in the root file system ({} and {} without dpkg)."""
+    if DPKG_STATUS not in entries:
+        return {}, {}
+    versions = {}
+    status = debugfs(scratch, [f"cat {DPKG_STATUS}"])[0].decode("utf-8", errors="replace")
+    for stanza in status.split("\n\n"):
+        fields_ = dict(line.split(": ", 1) for line in stanza.splitlines() if ": " in line and line[0] != " ")
+        if fields_.get("Status", "").endswith(" installed") and "Package" in fields_:
+            versions[fields_["Package"]] = fields_.get("Version", "")
+    lists = sorted(p for p in entries if p.startswith(DPKG_INFO) and p.endswith(".list")
+                   and p.isascii() and " " not in p)
+    owners = {}
+    for batch in batches(lists):
+        for path, listing in zip(batch, debugfs(scratch, [f"cat {p}" for p in batch])):
+            package = path[len(DPKG_INFO):-len(".list")].split(":")[0]
+            for line in listing.decode("utf-8", errors="replace").splitlines():
+                if line.startswith("/"):
+                    owners.setdefault(line, package)
+    return versions, owners
+
+
+def handtop_package(name, *versions):
+    return name.startswith("handtop") or any("handtop" in (v or "") for v in versions)
+
+
+def package_of(path, owners):
+    if path.startswith(DPKG_INFO):
+        return path[len(DPKG_INFO):].rsplit(".", 1)[0].split(":")[0]   # pkg[:arch].list / .md5sums …
+    return owners.get(path)
+
+
+def read_image(path, packages=False):
     path = path.resolve()
     if not path.is_file():
         raise ImageError(f"{path}: expected an image file")
@@ -292,9 +335,11 @@ def read_image(path):
                         part.write(block)
         if image != path:
             image.unlink()
+        ext4 = ext4_entries(scratch)
         return (
-            {"ext4": ext4_entries(scratch), "FAT": boot_entries(scratch)},
+            {"ext4": ext4, "FAT": boot_entries(scratch)},
             Entry("bootloader area", "", "", size, digest.hexdigest()),
+            read_packages(scratch, ext4) if packages else ({}, {}),
         )
 
 
@@ -311,10 +356,19 @@ def changes_between(old, new):
     return ", ".join(changes)
 
 
-def report(old, new, rules):
-    old_parts, old_loader = old
-    new_parts, new_loader = new
+def report(old, new, rules, package_updates=False):
+    old_parts, old_loader, (old_versions, old_owners) = old
+    new_parts, new_loader, (new_versions, new_owners) = new
     groups = {"Added": [], "Removed": [], "Changed": []}
+    updated = {}                                       # package -> files set aside
+
+    def update_reason(path):
+        name = package_of(path, new_owners) or package_of(path, old_owners)
+        before, after = old_versions.get(name), new_versions.get(name)
+        if not name or before is None or after is None or before == after or handtop_package(name, before, after):
+            return None
+        updated[name] = updated.get(name, 0) + 1
+        return f"package update: {name} {before} -> {after}"
     for partition, old_entries in old_parts.items():
         new_entries = new_parts[partition]
         for path in sorted(old_entries.keys() | new_entries.keys()):
@@ -329,19 +383,23 @@ def report(old, new, rules):
             else:
                 detail = changes_between(before, after)
             reason = next((reason for glob, reason in rules if fnmatchcase(path, glob)), None)
+            mark = "allowed"
+            if reason is None and package_updates and partition == "ext4":
+                reason = update_reason(path)
+                mark = "update"
             shown = path if path.isprintable() else repr(path)
-            groups[group].append((f"{shown} ({partition})", detail, reason))
+            groups[group].append((f"{shown} ({partition})", detail, reason, mark))
     if old_loader != new_loader:
         groups["Changed"].append((
             "bootloader area (8 KiB to first partition)",
-            changes_between(old_loader, new_loader), None,
+            changes_between(old_loader, new_loader), None, "allowed",
         ))
 
     failed = False
     for group, rows in groups.items():
         print(f"{group} ({len(rows)})")
-        for path, detail, reason in rows:
-            mark = "allowed" if reason else "unallowed"
+        for path, detail, reason, kind in rows:
+            mark = kind if reason else "unallowed"
             print(f"  [{mark}] {path}")
             if detail:
                 print(f"    {detail}")
@@ -349,6 +407,10 @@ def report(old, new, rules):
                 print(f"    {reason}")
             else:
                 failed = True
+    if package_updates:
+        print(f"Package updates, not Handtop's ({len(updated)})")
+        for name in sorted(updated):
+            print(f"  {name} {old_versions[name]} -> {new_versions[name]} ({updated[name]} files)")
     return int(failed)
 
 
@@ -357,16 +419,18 @@ def main():
     parser.add_argument("old", type=Path)
     parser.add_argument("new", type=Path)
     parser.add_argument("--allow", required=True, type=Path, help="path globs with tab-separated reasons")
+    parser.add_argument("--package-updates", action="store_true",
+                        help="set aside files of non-Handtop packages whose version changed")
     args = parser.parse_args()
     try:
         rules = read_allow(args.allow)
         images = []
         for path in (args.old, args.new):
             try:
-                images.append(read_image(path))
+                images.append(read_image(path, args.package_updates))
             except (ImageError, OSError, ValueError, KeyError) as exc:
                 raise ImageError(f"{path}: {exc}") from exc
-        return report(*images, rules)
+        return report(*images, rules, args.package_updates)
     except (ImageError, OSError, UnicodeError) as exc:
         print(f"image-diff: {exc}", file=sys.stderr)
         return 2
