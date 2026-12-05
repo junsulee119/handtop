@@ -658,10 +658,12 @@ class App(AdvancedMixin):
                 g.attach(try_btn, 2, i, 1, 1)
         foot_row = len(rows)
         if self.sticks:
-            rc = Gtk.Button(label="Re-center sticks")
+            one = self.sticks == 1
+            rc = Gtk.Button(label="Re-center stick" if one else "Re-center sticks")
             rc.connect("clicked", lambda *_: subprocess.Popen(["rg35xxh-recenter-sticks"]))
             g.attach(rc, 0, foot_row, 1, 1)
-            g.attach(_label("Hands off the sticks while it counts down.", dim=True), 1, foot_row, 1, 1)
+            g.attach(_label(f"Hands off the {'stick' if one else 'sticks'} while it counts down.", dim=True),
+                     1, foot_row, 1, 1)
             foot_row += 1
         trial_note = ('Pointer speed and acceleration ask "Keep these controls?" before they stay.'
                       if self.sticks else 'Pointer speed asks "Keep these controls?" before it stays.')
@@ -685,7 +687,8 @@ class App(AdvancedMixin):
         that scrolls up / down on the left, a plan that scrolls every way on the right. The pointer
         picks which side scrolls; a change applies while the slider is dragged."""
         box, sw = self._page("scroll_title")
-        hint = ("right stick over either side" if self.sticks
+        hint = ("right stick over either side" if self.sticks >= 2
+                else "hold the scroll button (Y) and use the stick over either side" if self.sticks == 1
                 else "hold the scroll button and use the D-pad over either side")
         self.scroll_title.set_markup(f"<b>Try scrolling</b>: {hint}")
         g = Gtk.Grid(column_spacing=12, row_spacing=6)

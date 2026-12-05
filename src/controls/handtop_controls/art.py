@@ -88,7 +88,14 @@ class Painter:
     """Mixin: pixel-art helpers and the handheld. self.pal is the palette (DARK or status_palette())."""
 
     extra_width = 0
-    show_sticks = True
+    show_sticks = 2     # how many sticks to draw: 0, 1 (the left one) or 2
+
+    def _sticks(self):
+        """The sticks drawn: (centre, name of its click), left first. show_sticks may be a count or,
+        from older callers, True / False (two sticks / none)."""
+        n = self.show_sticks
+        n = 2 if n is True else 0 if n is False else int(n)
+        return ((LSTICK, "l3"), (RSTICK, "r3"))[:n]
 
     def expanded_x(self, x):
         """Move the right-hand controls outward as the body and its screen get wider."""
@@ -267,17 +274,16 @@ class Painter:
                         odd=True)                       # 15 px, centred on pixel (x, y)
             self.face[label] = (x, y, lit)
         # sticks (lower left / lower right): recessed ring + cap that moves
-        if self.show_sticks:
-            for (x, y), (ax, ay), btn in ((LSTICK, (sticks[0], sticks[1]), "l3"),
-                                          (RSTICK, (sticks[2], sticks[3]), "r3")):
-                x = self.expanded_x(x)
-                self.circle(cr, x, y, 19, P["BODY_SHADE"], P["PART_EDGE"])
-                ox, oy = round((ax - 128) / 128 * 6), round((ay - 128) / 128 * 6)
-                lit = self.pressed(btn)
-                moved = abs(ax - 128) > 12 or abs(ay - 128) > 12
-                self.circle(cr, x + ox, y + oy, 12, P["LIT"] if lit else P["PART"],
-                            P["LIT_EDGE"] if (lit or moved) else P["PART_EDGE"])
-                self.circle(cr, x + ox, y + oy, 8, P["LIT"] if lit else P["CAP"])
+        for i, ((x, y), btn) in enumerate(self._sticks()):
+            ax, ay = sticks[2 * i], sticks[2 * i + 1]
+            x = self.expanded_x(x)
+            self.circle(cr, x, y, 19, P["BODY_SHADE"], P["PART_EDGE"])
+            ox, oy = round((ax - 128) / 128 * 6), round((ay - 128) / 128 * 6)
+            lit = self.pressed(btn)
+            moved = abs(ax - 128) > 12 or abs(ay - 128) > 12
+            self.circle(cr, x + ox, y + oy, 12, P["LIT"] if lit else P["PART"],
+                        P["LIT_EDGE"] if (lit or moved) else P["PART_EDGE"])
+            self.circle(cr, x + ox, y + oy, 8, P["LIT"] if lit else P["CAP"])
         # Select / Start: small round buttons above the D-pad and the face buttons
         for name, (x, y) in (("select", SELECT), ("start", START)):
             lit = self.pressed(name)
@@ -288,10 +294,9 @@ class Painter:
         """Button -> clickable rectangle on the canvas just drawn."""
         areas = {label.lower(): (x - 9, y - 9, x + 10, y + 10)
                  for label, (x, y, _lit) in self.face.items()}
-        if self.show_sticks:
-            for name, (x, y) in (("l3", LSTICK), ("r3", RSTICK)):
-                x = self.expanded_x(x)
-                areas[name] = (x - 20, y - 20, x + 20, y + 20)
+        for (x, y), name in self._sticks():
+            x = self.expanded_x(x)
+            areas[name] = (x - 20, y - 20, x + 20, y + 20)
         for name, (x, y) in (("select", SELECT), ("start", START)):
             x = self.expanded_x(x)
             areas[name] = (x - 9, y - 7, x + 9, y + 7)

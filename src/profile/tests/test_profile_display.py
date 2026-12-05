@@ -135,12 +135,13 @@ def test_internal_size_falls_back_without_a_usable_mode(outputs, device, capsys)
     assert "using 720x720" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(("model", "has_sticks"), [
-    ("rg35xx-h", True), ("rg35xx-sp", False), ("rg40xx-v", False), ("rgcubexx", True),
+@pytest.mark.parametrize(("model", "sticks"), [
+    ("rg35xx-h", 2), ("rg35xx-sp", 0), ("rg40xx-v", 1), ("rgcubexx", 2),
 ])
-def test_has_sticks_reads_model(device, capsys, model, has_sticks):
+def test_stick_count_reads_model(device, capsys, model, sticks):
     device.write_text(f"model={model}\n", encoding="utf-8")
-    assert display.has_sticks() is has_sticks
+    assert display.stick_count() == sticks
+    assert display.has_sticks() is (sticks > 0)
     assert capsys.readouterr().err == ""
 
 
@@ -207,6 +208,7 @@ def test_corrupt_profile_uses_defaults(profile_root, capsys):
     (profile_root / "models/rg35xx-h.toml").write_text("schema = [", encoding="utf-8")
     assert display.internal_size([]) == (640, 480)
     assert display.has_sticks() is True
+    assert display.stick_count() == 2
     assert display.led_path("power") is None
     (line,) = capsys.readouterr().err.splitlines()
     assert "rg35xx-h.toml" in line and "profile unavailable" in line

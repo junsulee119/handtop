@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from rg35xxh_inputd.core import Core, PointerLayout, STICKLESS_BINDINGS  # noqa: E402
+from rg35xxh_inputd.core import Core, ONE_STICK_BINDINGS, PointerLayout, STICKLESS_BINDINGS  # noqa: E402
 
 
 def kinds(actions):
@@ -604,6 +604,29 @@ def test_swap_sticks_moves_pointer_with_the_right_stick():
     c.axis("ly", -0.8, 0.3)
     out, _ = run_ticks(c, 0.3, 0.2)
     assert any(a[0] == "wheel" for a in out) and not any(a[0] == "rel" for a in out)
+
+
+def test_one_stick_points_even_with_swap_sticks():
+    """A one-stick model (left axes only): the stick stays the pointer; swap_sticks is ignored."""
+    for settings in ({}, {"swap_sticks": True}):
+        c = Core(settings, stick_axes=("lx", "ly"))
+        c.axis("lx", 0.8, 0.0)
+        out, _ = run_ticks(c, 0.0, 0.2)
+        assert any(a[0] == "rel" and a[1] > 0 for a in out)
+        assert not any(a[0] == "wheel" for a in out)
+
+
+def test_one_stick_scrolls_while_the_scroll_button_is_held():
+    """One-stick model defaults: Y held turns the stick into the scroll stick; released, it points again."""
+    c = Core({}, ONE_STICK_BINDINGS, stick_axes=("lx", "ly"))
+    c.button("y", True, 0.0)
+    c.axis("ly", -0.8, 0.0)
+    out, _ = run_ticks(c, 0.0, 0.3)
+    assert any(a[0] == "wheel" for a in out)
+    assert not any(a[0] == "rel" for a in out)
+    c.button("y", False, 0.3)
+    out, _ = run_ticks(c, 0.3, 0.2)
+    assert any(a[0] == "rel" for a in out) and not any(a[0] == "wheel" for a in out)
 
 
 def _to_gamepad(c):

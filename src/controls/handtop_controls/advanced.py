@@ -7,8 +7,9 @@ on the left.
   Macros         lists of steps, built here or recorded (combos_macros.py)
   Pointer        D-pad pointer speed, the acceleration curve in detail, speed on a monitor, and a
                  test area with targets
-  Sticks         both sticks live (dead zone drawn), dead zone, swap sticks, invert each axis,
-                 Re-center sticks
+  Sticks         the sticks live (dead zone drawn), dead zone, swap sticks, invert each axis,
+                 Re-center sticks; with one stick (the left one): that stick, no swap (it scrolls
+                 while the scroll button, Y, is held)
   Scrolling      the scroll curve; the scroll test page
   Timing         hold Start to leave gamepad mode, Power hold / tap times, Volume repeat
   Profiles       use, new, duplicate, rename, delete, export, import; Apps… links apps to a profile
@@ -213,25 +214,28 @@ class AdvancedMixin(ComboMacroMixin, LinksMixin):
         dz = self._scale(0, 60, 1, 0, "%", 100)
         self.dz_scale, self.dz_get = dz[0], dz[1]
         dz[0].connect("value-changed", lambda *_: self.stick_view.queue_draw())   # the ring follows the slider
-        self._rows(inner, [
-            ("settings", "deadzone", "Dead zone", dz),
-            ("settings", "swap_sticks", "Swap sticks", self._switch()),
-        ])
+        two = self.sticks >= 2
+        rows = [("settings", "deadzone", "Dead zone", dz)]
+        if two:
+            rows.append(("settings", "swap_sticks", "Swap sticks", self._switch()))
+        self._rows(inner, rows)
         g = self._grid(inner)
         g.attach(_lab("Invert"), 0, 0, 1, 1)
-        for i, (k, text) in enumerate((("invert_lx", "Left X"), ("invert_ly", "Left Y"),
-                                        ("invert_rx", "Right X"), ("invert_ry", "Right Y"))):
+        axes = ((("invert_lx", "Left X"), ("invert_ly", "Left Y"), ("invert_rx", "Right X"), ("invert_ry", "Right Y"))
+                if two else (("invert_lx", "X"), ("invert_ly", "Y")))
+        for i, (k, text) in enumerate(axes):
             cb = Gtk.CheckButton(label=text)
             g.attach(cb, 1 + i, 0, 1, 1)
             self.ctl.setdefault(("hardware", k), []).append((cb, cb.get_active, cb.set_active))
-            self.ctl_names[("hardware", k)] = "Invert " + text
+            self.ctl_names[("hardware", k)] = "Invert " + (text if two else "stick " + text)
 
             cb.connect("toggled", lambda b, key=k: None if self._filling_settings else
                        self._user("hardware", key, b.get_active(), b))
-        rc = Gtk.Button(label="Re-center sticks", halign=Gtk.Align.START)
+        rc = Gtk.Button(label="Re-center sticks" if two else "Re-center stick", halign=Gtk.Align.START)
         rc.connect("clicked", lambda *_: subprocess.Popen(["rg35xxh-recenter-sticks"]))
         inner.pack_start(rc, False, False, 0)
-        inner.pack_start(_lab("The circles show each stick as the pointer sees it. Inside the hatched "
+        shows = "The circles show each stick" if two else "The circle shows the stick"
+        inner.pack_start(_lab(f"{shows} as the pointer sees it. Inside the hatched "
                               "dead zone nothing moves (the dot turns grey); it follows the slider as you "
                               "drag. Changes here run 15 s on trial.", dim=True), False, False, 0)
 
@@ -275,8 +279,10 @@ class AdvancedMixin(ComboMacroMixin, LinksMixin):
         d = self.stick_data
         R = min(a.height / 2 - 14, a.width / 4 - 14)
         dz = self.dz_get()                       # the slider's value, also while dragging it
-        for i, (side, kx, ky) in enumerate((("Left", "lx", "ly"), ("Right", "rx", "ry"))):
-            cx, cy = a.width * (0.25 + 0.5 * i), a.height / 2 - 4
+        sides = (("Left", "lx", "ly"), ("Right", "rx", "ry")) if self.sticks >= 2 else (("Stick", "lx", "ly"),)
+        for i, (side, kx, ky) in enumerate(sides):
+            cx = a.width * (0.25 + 0.5 * i) if len(sides) == 2 else a.width / 2
+            cy = a.height / 2 - 4
             cr.new_path()                          # (text leaves a current point behind)
             cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.5)
             cr.set_line_width(1.5)
@@ -327,7 +333,7 @@ class AdvancedMixin(ComboMacroMixin, LinksMixin):
 
     # ---- Scrolling ---------------------------------------------------------------------------
     def _sec_scroll(self, inner):
-        if self.sticks:
+        if self.sticks:                          # the curve of stick scrolling (one stick: Y + stick)
             self._rows(inner, [("settings", "scroll_log_k", "Scroll curve", self._scale(0, 30, 1, 0))],
                        "Higher: a small push already scrolls quickly. 0: even all the way.")
         t = Gtk.Button(label="Try scrolling…", halign=Gtk.Align.START)

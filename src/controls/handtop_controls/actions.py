@@ -9,7 +9,7 @@ SIMPLE = [
     ("copy", "Copy"), ("paste", "Paste"), ("osk_toggle", "On-screen keyboard"),
     ("mode_gamepad", "Gamepad mode"), ("power_menu", "Power menu"), ("none", "Nothing"),
 ]
-SCROLL_MODIFIER = ("scroll_modifier", "Hold: D-pad scrolls")
+SCROLL_MODIFIER = ("scroll_modifier", "Hold to scroll")     # held: the D-pad (and a lone stick) scroll
 # Keys offered for "A key" and the last key of a combination (evdev names).
 KEYS = [("KEY_ESC", "Esc"), ("KEY_ENTER", "Enter"), ("KEY_BACKSPACE", "Backspace"), ("KEY_TAB", "Tab"),
         ("KEY_SPACE", "Space"), ("KEY_DELETE", "Delete"), ("KEY_UP", "Up"), ("KEY_DOWN", "Down"),
@@ -110,17 +110,19 @@ def button_name(b):
 COMBO_FIRST = ["a", "b", "x", "y", "l1", "r1", "l2", "r2", "l3", "r3", "select", "start", "f"]
 COMBO_SECOND = COMBO_FIRST[:-1] + ["up", "down", "left", "right"]
 FIRST_NAMES = dict(BUTTONS, f="F", up="D-pad up", down="D-pad down", left="D-pad left", right="D-pad right")
-STICK_BUTTONS = {"l3", "r3"}
+STICK_BUTTONS = {"l3": 1, "r3": 2}     # stick click -> the stick count that has it
 
 
-def available(button, has_sticks):
-    """Whether a button or both buttons of a combination exist."""
-    return has_sticks or STICK_BUTTONS.isdisjoint(button.split("+"))
+def available(button, sticks):
+    """Whether a button or both buttons of a combination exist on a model with this many sticks
+    (0, 1 = the left one, or 2)."""
+    return all(int(sticks) >= STICK_BUTTONS.get(b, 0) for b in button.split("+"))
 
 
-def button_actions(button, has_sticks):
-    # The scroll action needs to be reachable before scrolling when it is unbound.
-    return extras(button) + ([] if has_sticks else [SCROLL_MODIFIER]) + SIMPLE
+def button_actions(button, sticks):
+    # Without a scroll stick (0 or 1 stick) the scroll action needs to be reachable before
+    # scrolling when it is unbound.
+    return extras(button) + ([] if int(sticks) >= 2 else [SCROLL_MODIFIER]) + SIMPLE
 
 
 def describe(action, app_names=None):

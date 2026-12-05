@@ -59,6 +59,9 @@ HW_BUTTONS = {
     E.KEY_VOLUMEUP: "vol_up", E.KEY_VOLUMEDOWN: "vol_down", E.KEY_POWER: "power",
 }
 HW_AXES = {E.ABS_X: "lx", E.ABS_Y: "ly", E.ABS_RX: "rx", E.ABS_RY: "ry"}
+# The axes read per stick count. A one-stick model (the RG40XX V) still declares four axes in its
+# device tree; the right pair is not wired to a stick, so it is never read (it could only add noise).
+STICK_AXES = {0: (), 1: (E.ABS_X, E.ABS_Y), 2: tuple(HW_AXES)}
 TERMINALS = ("foot", "footclient", "org.codeberg.dnkl.foot", "xterm", "uxterm", "kitty", "alacritty")
 EXT_SOCKET = "/run/rg35xxh-extpad.sock"        # created by rg35xxh-btpad / -usbpad (root, group input)
 # Messages from the service: b"hello bt" | b"hello usb" | b"hello switch" | b"hello switch-bt"
@@ -344,8 +347,9 @@ class Daemon:
 
     def _setup_gamepad(self):
         caps = self.gamepad.capabilities()
-        axes = caps.get(E.EV_ABS, ()) if self.model.has_sticks else ()
-        self.absinfo = {code: info for code, info in axes if code in HW_AXES}
+        wanted = STICK_AXES.get(self.model.sticks if self.model.has_sticks else 0, ())
+        axes = caps.get(E.EV_ABS, ())
+        self.absinfo = {code: info for code, info in axes if code in wanted}
         self.core.axes = {name: self.core.axes.get(name, 0.0)
                           for code, name in HW_AXES.items() if code in self.absinfo}
         self.haptic_id = None

@@ -77,6 +77,9 @@ DEFAULT_BINDINGS = {
     "power": "power_menu",         # a tap of Power
 }
 STICKLESS_BINDINGS = {"y": "scroll_modifier", "l3": "none", "r3": "none"}
+# One stick (the left one, the pointer): no scroll stick, so holding Y makes the stick (and the
+# D-pad) scroll; R3 doesn't exist. L3 keeps copy (it works if the stick clicks).
+ONE_STICK_BINDINGS = {"y": "scroll_modifier", "r3": "none"}
 BINDABLE = BUTTONS + DPAD + ("vol_up", "vol_down", "power")
 LEVEL_CMDS = ("volume_up", "volume_down", "brightness_up", "brightness_down")   # repeat while held
 
@@ -400,15 +403,23 @@ class Core:
         if self.screen_off or dt == 0.0:
             return out
 
-        # The sticks can trade roles. An axes-less joypad only uses the digital D-pad below.
+        # The sticks can trade roles. An axes-less joypad only uses the digital D-pad below; a
+        # one-stick joypad (left axes only) always points with it, whatever swap_sticks says.
         vx = vy = sx = sy = 0.0
         scroll_speed = self.s["scroll_speed"] * 120.0
         if self.axes:
-            px, py, sx_, sy_ = ("rx", "ry", "lx", "ly") if self.s["swap_sticks"] else ("lx", "ly", "rx", "ry")
+            swap = self.s["swap_sticks"] and "rx" in self.axes
+            px, py, sx_, sy_ = ("rx", "ry", "lx", "ly") if swap else ("lx", "ly", "rx", "ry")
             vx, vy = self._stick_velocity(self.axes.get(px, 0.0), self.axes.get(py, 0.0),
                                           self.s["pointer_max_speed"], self._power_curve)
             sx, sy = self._stick_velocity(self.axes.get(sx_, 0.0), self.axes.get(sy_, 0.0),
                                           scroll_speed, self._log_curve)
+            if self.scroll_modifiers:
+                # The scroll button held (Y on one-stick models): the pointer stick scrolls instead,
+                # with the scroll stick's curve; the pointer stays where it is.
+                ssx, ssy = self._stick_velocity(self.axes.get(px, 0.0), self.axes.get(py, 0.0),
+                                                scroll_speed, self._log_curve)
+                sx, sy, vx, vy = sx + ssx, sy + ssy, 0.0, 0.0
         if not self.osk_visible:
             dx, dy = 0, 0
             for d in DPAD:

@@ -13,7 +13,9 @@ The window fills the available desktop space. Both tabs work with the pointer an
 - **Every slider** has a number box with − / + beside it: drag, step, or type a value (X opens the on-screen keyboard). Sliders and number boxes ignore the right stick's scrolling, so scrolling a page can't change a value by accident.
 - **Scroll test page:** scroll speed and natural scrolling at the top; below, left an article that scrolls up and down only (headings, paragraphs, drawn pictures, a list), right a 2200×2200 px plan (lettered / numbered blocks and pins) that scrolls every way (`scrolltest.py`). Scroll speed applies while its slider is dragged.
 
-On models without sticks, the drawing, combination pickers and settings show the available controls. Hold Y by default and use the D-pad to scroll. Pick **Hold: D-pad scrolls** to move that action to another button. Copy and Paste are still available to bind.
+On models without sticks, the drawing, combination pickers and settings show the available controls. Hold Y by default and use the D-pad to scroll. Pick **Hold to scroll** to move that action to another button. Copy and Paste are still available to bind.
+
+On models with one stick (the RG40XX V), the drawing shows that stick; it moves the pointer, and **while Y is held it scrolls** instead (the D-pad scrolls too, as on models without sticks; **Hold to scroll** moves that to another button). L3 is there (copy by default), R3 isn't; Advanced → Sticks shows the one stick, without **Swap sticks** and the right-stick axes.
 
 On models with a lid, **Pointer & more** has a **Closing the lid** choice. **Sleep** is the default. **Screen off** leaves music, SSH and downloads running. Opening the lid wakes the handheld or turns the screen back on. The lid action is suspended while an External Controller mode is active. Controls saves the choice as `lid_action = sleep` or `lid_action = screen_off` under `[settings]`, using the same profiles and boot-file overrides as other settings.
 
@@ -27,7 +29,7 @@ Sections on the left:
 | Combinations | first + second button → an action (below) |
 | Macros | step lists, built here or recorded (below) |
 | Pointer | D-pad speed (share of the stick's top speed), acceleration curve in detail (Off / Normal / Precise = 1 / 2 / 3), speed on a monitor (100 % = as far across a big screen as across the handheld's), a test area with ten dots to click |
-| Sticks | both sticks live (the input daemon's stick feed, only while this section is shown): the dead zone drawn hatched with its size, the dot grey while inside it; dead zone, swap sticks, invert each axis, Re-center |
+| Sticks | the sticks live (the input daemon's stick feed, only while this section is shown): the dead zone drawn hatched with its size, the dot grey while inside it; dead zone, swap sticks (two sticks only), invert each axis, Re-center |
 | Scrolling | scroll curve (higher: a small push already scrolls quickly; 0: even), the scroll test page |
 | Timing | hold Start to leave gamepad mode; Power: hold to shut down and the longest tap (a tap is kept at least 0.5 s shorter than the hold, so the power menu stays reachable); Volume repeat delay and speed |
 | Profiles | Use (on trial, below), **Apps…** (auto-switch, below), New, Duplicate, Rename (the on-screen keyboard comes up for names; links follow), Delete (not the profile in use; its links go too), Export / Import as a `.conf` file. Profiles with linked apps show "· N apps" |
@@ -44,7 +46,7 @@ Sections on the left:
 
 Hold the first button, press the second: the combination's action runs instead of the second button's (decision 2026-11-17, "hold-modifier style"). The first button's own action then runs only when it is **tapped alone, on release**, so it can no longer be held down (a drag with A, a held key); the app warns the first time a button with a click or key becomes a first button.
 
-- First: A B X Y, L1 R1 L2 R2, L3 R3 (on models with sticks), Select, Start, F. Second: the same without F, plus the D-pad directions. Power and Volume can't be part of one; F + Volume stays brightness.
+- First: A B X Y, L1 R1 L2 R2, L3 (on models with sticks), R3 (on models with two), Select, Start, F. Second: the same without F, plus the D-pad directions. Power and Volume can't be part of one; F + Volume stays brightness.
 - Desktop mode only; off while the on-screen keyboard is open.
 - Stored as `first+second = action` lines in the profile's `[desktop]` section (e.g. `select+start = macro_record`).
 
