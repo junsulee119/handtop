@@ -1,0 +1,146 @@
+name: Test report
+description: You tried a Handtop image on your handheld. Tell us what works, model by model, feature by feature.
+title: "Test report: <model> <RAM type>, <image date>"
+labels: [test-report]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thank you for testing! Go through the [tester checklist](https://github.com/junsulee119/handtop/blob/main/ports/testing/checklist.md)
+        on your handheld, then fill this in. Problems you found go in their own reports (Apps → Reporter on
+        the handheld, or the Problem report form); link them below. This issue is public.
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model
+      options:
+        - RG35XX H (rg35xx-h)
+        - RG35XX SP (rg35xx-sp)
+        - RG40XX V (rg40xx-v)
+        - RG CubeXX (rgcubexx)
+    validations:
+      required: true
+  - type: dropdown
+    id: ram
+    attributes:
+      label: RAM type (the image you flashed)
+      options:
+        - DDR4
+        - DDR3
+    validations:
+      required: true
+  - type: input
+    id: image
+    attributes:
+      label: Image file
+      description: The file name you flashed.
+      placeholder: handtop-20261207-v0.6.0-rgcubexx.img.xz
+    validations:
+      required: true
+  - type: input
+    id: sha256
+    attributes:
+      label: SHA-256 of the image
+      description: From its .sha256 file, or from `Get-FileHash` on Windows. Results count for this exact image.
+    validations:
+      required: true
+  - type: dropdown
+    id: boot
+    attributes:
+      label: First boot and the desktop
+      description: The boot screen shows, the desktop appears, Wi-Fi from wifi.txt connects.
+      options: [Works, "Doesn't work", Not tested]
+    validations:
+      required: true
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Screen
+      description: The desktop fills the whole screen, the right way up, sharp; brightness keys (F + Vol) work.
+      options: [Works, "Doesn't work", Not tested]
+    validations:
+      required: true
+  - type: dropdown
+    id: buttons
+    attributes:
+      label: Buttons
+      description: Every button does what Apps → Controls shows (D-pad, A B X Y, L1 L2 R1 R2, Start, Select, F, volume, power).
+      options: [Works, "Doesn't work", Not tested]
+    validations:
+      required: true
+  - type: dropdown
+    id: sticks
+    attributes:
+      label: Sticks
+      description: Every direction, back to centre without drift, stick clicks (L3 / R3) where the model has them.
+      options: [Works, "Doesn't work", No sticks on this model, Not tested]
+  - type: dropdown
+    id: pointer
+    attributes:
+      label: Pointer, scrolling, on-screen keyboard, copy and paste
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: wifi
+    attributes:
+      label: Wi-Fi
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: bluetooth
+    attributes:
+      label: Bluetooth (a controller, headphones or a mouse)
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: sound
+    attributes:
+      label: Sound (speaker, headphones, volume keys)
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: sleep
+    attributes:
+      label: Sleep and wake, screen off (and the lid, where the model has one)
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: power
+    attributes:
+      label: Battery reading, Battery saver, restart, shut down
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: hdmi
+    attributes:
+      label: HDMI (plug in, unplug)
+      options: [Works, "Doesn't work", No HDMI on this model, Not tested]
+  - type: dropdown
+    id: video
+    attributes:
+      label: Videos app (a video plays smoothly)
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: controller
+    attributes:
+      label: External Controller (Bluetooth or USB, any mode you tried)
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: vibration
+    attributes:
+      label: Vibration (Controls → Pointer & more → the vibration slider buzzes)
+      options: [Works, "Doesn't work", No motor on this model, Not tested]
+  - type: dropdown
+    id: update
+    attributes:
+      label: Apps → Update says it's up to date (or installs an update)
+      options: [Works, "Doesn't work", Not tested]
+  - type: dropdown
+    id: reporter
+    attributes:
+      label: Reporter (sending a report from the handheld)
+      options: [Works, "Doesn't work", Not tested]
+  - type: textarea
+    id: problems
+    attributes:
+      label: Problems you reported
+      description: Links or numbers of the issues for anything marked "Doesn't work", e.g. #123.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: How it feels in use, things that work but could be better, the board revision if you know it.

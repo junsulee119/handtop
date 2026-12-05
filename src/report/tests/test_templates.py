@@ -24,6 +24,15 @@ class IssueFormTests(unittest.TestCase):
                 for option in ("Other or unknown", "DDR3", "DDR4", "Unknown", "Wi-Fi", "Apps"):
                     self.assertIn(f"        - {option}\n", text)
 
+    def test_test_report_form_lists_every_model(self):
+        text = (_ROOT / ".github/ISSUE_TEMPLATE/test-report.yml").read_text(encoding="utf-8")
+        for path in sorted((_ROOT / "ports/profiles/models").glob("*.toml")):
+            model = tomllib.loads(path.read_text(encoding="utf-8"))
+            option = f'{model["name"].removeprefix("Anbernic ")} ({model["id"]})'
+            self.assertIn(f"        - {option}\n", text)
+        for page in ("ports/testing/checklist.md", "docs/testing.md"):
+            self.assertTrue((_ROOT / page).exists(), page)
+
 
 if __name__ == "__main__":
     unittest.main()

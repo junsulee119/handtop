@@ -7,6 +7,7 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | File | Contents |
 |---|---|
 | [flashing.md](flashing.md) | Flashing the SD card and first boot |
+| [testing.md](testing.md) | Become a tester: a "Test required" image on your handheld, step by step: flash, check, report with the Reporter, send a test report, get fixes |
 | [themes.md](themes.md) | Themes for users: change, copy, share, design one by hand or with an AI agent |
 | [theme-format.md](theme-format.md) | Everything a theme can set (the `GUIDE.md` inside every exported theme) |
 | [building.md](building.md) | Building the image, testing and debugging |
