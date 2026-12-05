@@ -4,7 +4,7 @@ A small easter egg for the holidays. Nothing to open: it starts with the desktop
 
 - **Dec 20 – 25:** snow falls over the wallpaper and piles up on the taskbar's top edge. The pile grows a little every day until Christmas; the snow is thicker on Christmas Eve evening and on Christmas Day.
 - **Dec 26 – 27:** the last flakes fall and the pile melts away.
-- **About once an hour** a small sleigh crosses the top of the screen (the lead reindeer has a red nose).
+- **Every 20–40 minutes** a small sleigh crosses the top of the screen (Santa in a red hat, and the lead reindeer has a red nose). The first one comes 10–25 minutes after the desktop starts. Only time with the snow moving counts: a maximized app, the screen off or Battery saver hold the sleigh back, so it never flies by unseen. No sleigh on Dec 27, when the pile is melting.
 - **Christmas Day:** the first log-in shows one "Merry Christmas from Handtop" notice. Once a year, never again that day.
 - **Dec 24 – 25 at boot:** a few flakes drift around the boot logo (see [services/boot-screen.md](../services/boot-screen.md)).
 
@@ -28,4 +28,5 @@ A theme can switch the snow on whenever it is applied, any day of the year: `"ef
 ## For developers
 
 - Source: `src/seasonal/handtop-seasonal.c`, plain C with Wayland's `wl_shm`, `wlr-layer-shell` and `wlr-foreign-toplevel-management` (to see maximized windows); built by `build/07b-osd.sh` with the OSD, shipped in `handtop-desktop`, started from labwc's autostart (log: `~/.local/state/session/seasonal.log`).
+- The process name is cut to 15 characters by the kernel (`handtop-seasona`), so `pkill -x handtop-seasonal` finds nothing: use `pkill -f '^handtop-seasonal'` / `pgrep -f`.
 - Test without waiting for December: `HANDTOP_SEASONAL_NOW="2026-12-24 21:00"` pretends the clock started there and `HANDTOP_SEASONAL_SLEIGH=5` sends the first sleigh after 5 seconds. `handtop-seasonal --dump out.ppm 640 440 4` draws 4 seconds without a display (`src/seasonal/tests`). The virtual test takes a `seasonal` screenshot on Christmas Eve evening.
