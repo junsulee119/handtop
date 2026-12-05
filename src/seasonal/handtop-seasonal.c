@@ -3,7 +3,7 @@
  *
  * From Dec 20 to Dec 27 (local time) snow falls over the wallpaper and piles up on the taskbar's
  * top edge: a little more each day until Christmas, thicker on Christmas Eve evening, melting
- * away on Dec 26 and 27. About once an hour a small sleigh crosses the top of the screen. On the
+ * away on Dec 26 and 27. Every 20-40 minutes a small sleigh crosses the top of the screen. On the
  * first log-in on Dec 25 a single "Merry Christmas from Handtop" notice appears (once a year).
  * A theme whose theme.json lists "snow" in "effects" shows the snow, pile and sleigh at any time.
  *
@@ -438,7 +438,7 @@ static void step(double dt)
         sleigh_t += dt;
         if (sleigh_t > SLEIGH_SECONDS) {
             sleigh_t = -1;
-            sleigh_at = anim_t + frand(40 * 60, 80 * 60);
+            sleigh_at = anim_t + frand(20 * 60, 40 * 60);   /* the next one: 20-40 min of snow later */
         }
     } else if (sleigh_at >= 0 && anim_t >= sleigh_at) {
         sleigh_t = 0;
@@ -696,7 +696,7 @@ static void clock_init(void)
         fake_start = mktime(&tm);
     }
     const char *sl = getenv("HANDTOP_SEASONAL_SLEIGH");
-    sleigh_at = sl ? atof(sl) : frand(15 * 60, 45 * 60);
+    sleigh_at = sl ? atof(sl) : frand(10 * 60, 25 * 60);       /* the first one after start */
 }
 
 /* Look at the clock and the switches; start, change or stop the show. Returns the season. */
