@@ -1,0 +1,8 @@
+/* Christmas Eve: a night-blue strip; Apps is a holly-red tab with a gift box; the active window
+   is lit by a candle-gold line; the clock in warm cream. */
+#custom-apps { margin: 0; padding: 0 12px 0 31px; font-weight: bold; }
+#custom-apps:hover { background-color: #c9443a; }
+#taskbar button { margin: 0 1px; padding: 0 8px; border-bottom: 2px solid transparent; }
+#taskbar button.active { border-bottom-color: #f2b54a; }
+#taskbar button:hover { background-color: #27314f; }
+#clock { font-weight: bold; }

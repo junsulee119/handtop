@@ -14,7 +14,7 @@ from . import schema as S
 from .theme import wallpaper_files
 
 MAPPED = ("handtop-dark", "handtop-light")
-IDS = MAPPED + ("handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal",
+IDS = MAPPED + ("handtop-retro", "handtop-glass", "handtop-pocket", "handtop-signal", "handtop-christmas",
                 "handtop-debian", "handtop-high-contrast", "handtop-grayscale")
 _I = "overlay/usr/local/share/rg35xxh/icons"
 # Default-app, Wi-Fi and Bluetooth icons: generated into src/theme/art/icons (not installed as such;

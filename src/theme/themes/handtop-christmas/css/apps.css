@@ -1,0 +1,13 @@
+/* Christmas Eve: rounded, warm accents in GTK 3 apps (Adwaita dark). GTK also reads this in the
+   taskbar, app drawer and power menu, so the selectors stay narrow. */
+button.suggested-action { background-image: none; box-shadow: none; background-color: #f2b54a; border-color: #f2b54a; color: #1c1406; }
+button.suggested-action:hover { background-color: #f5c46a; border-color: #f5c46a; }
+button.suggested-action label { color: #1c1406; }
+button.destructive-action { background-image: none; box-shadow: none; background-color: #b8352c; border-color: #b8352c; color: #fff6e6; }
+button.destructive-action:hover { background-color: #c9443a; border-color: #c9443a; }
+treeview.view:selected, .view:selected, iconview:selected, row:selected, placessidebar row:selected,
+textview text selection, entry selection { background-color: #1f4a40; color: #f3ead8; }
+check:checked, radio:checked, switch:checked { background-image: none; background-color: #f2b54a; border-color: #f2b54a; color: #1c1406; }
+progressbar progress, scale highlight { background-image: none; background-color: #f2b54a; border-color: #f2b54a; }
+headerbar { background-image: none; background-color: #1f4a40; box-shadow: none; }
+headerbar .title, headerbar .subtitle { color: #f3ead8; }   /* not every label: buttons keep theirs */

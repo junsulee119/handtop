@@ -30,6 +30,7 @@ Built in (shown here with the app drawer open):
 | Glass | light and see-through panels over a blue-to-violet gradient, a floating taskbar, line icons |
 | Pocket | a pocket game console: four greens, a dot-matrix home screen, hearts for the battery, apps as cartridges |
 | Signal | a minimal design object: warm white and black with one signal red |
+| Christmas Eve | a snowy village under the moon: night blue, candle gold, holly red and fir green; snow falls on the desktop while it is applied |
 | Debian | a stock Debian desktop (GNOME's Adwaita colours and pointer) |
 | High contrast | white and yellow on black, thicker lines, bigger text and pointer |
 | Grayscale | Handtop dark in greys |
