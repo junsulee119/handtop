@@ -51,6 +51,11 @@ except ImportError:
 
     def internal_size(outputs=None):
         return 640, 480
+try:                                   # an older helper: two sticks, as before
+    from handtop_profile.display import stick_count
+except ImportError:
+    def stick_count():
+        return 2
 
 
 OUTPUT = internal_output()
@@ -122,6 +127,10 @@ class Screen(Painter, Gtk.Window):
     def __init__(self):
         super().__init__()
         self.pal = PAL
+        try:
+            self.show_sticks = stick_count()     # the handheld drawn with the sticks it has
+        except Exception:
+            self.show_sticks = 2
         GtkLayerShell.init_for_window(self)
         GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
         GtkLayerShell.set_namespace(self, "rg35xxh-controller-screen")

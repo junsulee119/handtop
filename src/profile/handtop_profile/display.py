@@ -91,10 +91,16 @@ def internal_size(outputs=None) -> tuple[int, int]:
     return size
 
 
+def stick_count() -> int:
+    """Return how many analog sticks the selected model has: 0, 1 (the left one) or 2. Without a
+    profile: 2, the RG35XX H."""
+    profile = _profile()
+    return 2 if profile is None else profile.get("input.sticks")
+
+
 def has_sticks() -> bool:
     """Return whether the selected model has analog sticks."""
-    profile = _profile()
-    return profile is None or profile.get("input.sticks") > 0
+    return stick_count() > 0
 
 
 def led_path(function) -> str | None:

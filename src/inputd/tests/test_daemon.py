@@ -562,24 +562,29 @@ def test_unusable_profile_keeps_defaults_and_skips_lid_and_led(model_reader, mon
     assert model_reader.current() == model_reader.DeviceProfile(True, False, "HEADLESS-1", None)
 
 
-@pytest.mark.parametrize("has_sticks", [True, False])
-def test_model_defaults_with_the_shipped_system_config(model_reader, monkeypatch, tmp_path, has_sticks):
+@pytest.mark.parametrize("sticks", [2, 1, 0])
+def test_model_defaults_with_the_shipped_system_config(model_reader, monkeypatch, tmp_path, sticks):
+    has_sticks = sticks > 0
     fake = types.SimpleNamespace(
         load=lambda: {"input.lid": not has_sticks},
-        display=types.SimpleNamespace(has_sticks=lambda: has_sticks,
+        display=types.SimpleNamespace(has_sticks=lambda: has_sticks, stick_count=lambda: sticks,
                                       internal_output=lambda: "HEADLESS-1",
                                       led_path=lambda function: "/test/status" if function == "status" else None),
     )
     monkeypatch.setitem(sys.modules, "handtop_profile", fake)
     assert model_reader.current() == model_reader.DeviceProfile(has_sticks, not has_sticks, "HEADLESS-1",
-                                                               "/test/status")
+                                                               "/test/status", sticks)
     system = Path(__file__).resolve().parents[3] / "overlay/etc/rg35xxh/input.conf"
     layers = [("system", system)]
     cfg = daemon.config.load_layers(layers, now=0)
     core = daemon.Core(cfg.settings, cfg.bindings)
-    if has_sticks:
+    if sticks == 2:
         assert list(core.bind.items()) == list(daemon.Core().bind.items())
         assert core.s == daemon.Core().s
+    elif sticks == 1:
+        # the stick points; Y + stick (or D-pad) scrolls; L3 keeps copy; R3 doesn't exist
+        assert core.bind == dict(daemon.Core().bind, y="scroll_modifier", r3="none")
+        assert core.bind["l3"] == "copy"
     else:
         assert core.bind == dict(daemon.Core().bind, y="scroll_modifier", l3="none", r3="none")
         assert daemon.config.minimal_problems(bindings={"right": "none"})
@@ -591,6 +596,35 @@ def test_model_defaults_with_the_shipped_system_config(model_reader, monkeypatch
         assert {name: cfg.bindings[name] for name in ("y", "l3", "r3")} == {
             "y": "paste", "l3": "copy", "r3": "none",
         }
+
+
+def test_profile_without_stick_count_keeps_two_sticks(model_reader, monkeypatch):
+    """An older profile helper (has_sticks only): two sticks or none, as before."""
+    fake = types.SimpleNamespace(
+        load=lambda: {"input.lid": False},
+        display=types.SimpleNamespace(has_sticks=lambda: True, internal_output=lambda: "DSI-1",
+                                      led_path=lambda function: None),
+    )
+    monkeypatch.setitem(sys.modules, "handtop_profile", fake)
+    assert model_reader.current().sticks == 2
+
+
+@pytest.mark.parametrize(("sticks", "read"), [
+    (2, {E.ABS_X: "lx", E.ABS_Y: "ly", E.ABS_RX: "rx", E.ABS_RY: "ry"}),
+    (1, {E.ABS_X: "lx", E.ABS_Y: "ly"}),
+    (0, {}),
+])
+def test_setup_gamepad_reads_only_the_sticks_the_model_has(sticks, read):
+    """The RG40XX V declares four axes but has one stick: the right pair is never read."""
+    d = bare_daemon()
+    d.core = types.SimpleNamespace(axes={}, s={"haptic_strength": 1.0})
+    d.model = d.model._replace(has_sticks=sticks > 0, sticks=sticks)
+    info = types.SimpleNamespace(min=-100, max=100)
+    d.gamepad = types.SimpleNamespace(capabilities=lambda: {
+        E.EV_ABS: [(code, info) for code in (E.ABS_X, E.ABS_Y, E.ABS_RX, E.ABS_RY)]})
+    d._setup_gamepad()
+    assert set(d.absinfo) == set(read)
+    assert set(d.core.axes) == set(read.values())
 
 
 def test_external_wake_uses_the_profile_output(monkeypatch, tmp_path):

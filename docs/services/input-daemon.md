@@ -14,17 +14,17 @@ The table shows the defaults. Every button can be remapped in the Controls app; 
 |---|---|---|
 | D-pad | Mouse pointer. Hold the scroll modifier to scroll. With on-screen keyboard open, move between keys | Passed through |
 | Left stick | Mouse pointer, any direction, speed follows tilt | Left stick |
-| Right stick | Scroll in any direction (vertical + horizontal) | Right stick |
+| Right stick | Scroll in any direction (vertical + horizontal). Models with one stick (the RG40XX V) have only the left one: it is the pointer, scrolls while the scroll modifier (Y) is held, and the right axes are never read | Right stick |
 | A | Left click (hold = drag). With keyboard open: type selected key (typing follows whichever button is bound to `click_left`) | Passed through |
 | B | Right click | Passed through |
 | X | Show/hide on-screen keyboard | Passed through |
-| Y | Hold to scroll with the D-pad on models without sticks | Passed through |
+| Y | On models without a scroll stick: hold to scroll with the D-pad (no sticks), or with the stick or the D-pad (one stick) | Passed through |
 | L1 | Esc | Passed through |
 | R1 | Enter | Passed through |
 | L2 | — | L2 trigger |
 | R2 | Backspace | R2 trigger |
-| L3 (left stick click) | Copy on models with sticks | Passed through |
-| R3 (right stick click) | Paste on models with sticks | Passed through |
+| L3 (left stick click) | Copy on models with sticks (one or two) | Passed through |
+| R3 (right stick click) | Paste on models with two sticks | Passed through |
 | Start (tap) | Switch to gamepad mode | Passed through |
 | Start (hold 1 s) | — | Switch to desktop mode |
 | Select + Start + L1 + R1 | — | External Controller modes only: back to desktop mode (ends the mode). Holding Start does not exit there |
@@ -101,7 +101,7 @@ The daemon waits for a stable edge and uses the current lid position as its base
 Per key, the last layer that sets it wins (`config.py`, `load_layers()`):
 
 1. built-in defaults (`core.py`)
-2. `/etc/rg35xxh/input.conf` (system). On models without sticks, the model defaults take precedence over the stock system values `y = none`, `l3 = copy` and `r3 = paste`. The Controls and boot-partition layers can set any of these values explicitly.
+2. `/etc/rg35xxh/input.conf` (system). On models without sticks, the model defaults take precedence over the stock system values `y = none`, `l3 = copy` and `r3 = paste`; on models with one stick, over `y = none` and `r3 = paste` (Y + stick scrolls, L3 keeps copy). The Controls and boot-partition layers can set any of these values explicitly.
 3. the active profile, `~/.config/rg35xxh/controls/<name>.conf`; the name is the first line of `~/.config/rg35xxh/controls/active` (`default` if the file is missing or the name is not valid), **unless the app in front is linked to a profile** (auto-switch, below). Written by the Controls app
 4. a trial, `$XDG_RUNTIME_DIR/rg35xxh-controls-trial.conf`, while the Controls app asks "Keep these controls?". It must carry `[trial] expires = <time>`, in seconds since boot including suspend (`config.trial_clock()`, `CLOCK_BOOTTIME`: setting the wall clock can't stretch a trial, and one running when the handheld sleeps has ended when it wakes; an end more than 600 s away counts as ended). After that time the daemon ignores and **deletes** it itself, so the change is undone even if the app is gone or the button to confirm was the one mapped away. The trial holds the whole candidate profile (every key), so while it runs it **replaces** layer 3 instead of sitting on top of it: a combination the candidate leaves out is gone during the trial too (controls audit 2026-11-17, H01)
 5. `/boot/firmware/rg35xxh-input.conf` (boot partition, editable from Windows): **wins**, the rescue path. Images ship it with every setting commented out (`tools/boot-input-conf.py` → `config.boot_template()`), so it locks nothing until a line is uncommented; a key set there is shown locked in the Controls app. `[rescue] use_app_settings = no` there ignores layers 3 and 4 (kept on disk) until the line is commented again

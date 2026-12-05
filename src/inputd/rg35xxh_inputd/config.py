@@ -31,7 +31,7 @@ import re
 import time
 
 from . import device_profile
-from .core import DEFAULT_BINDINGS, DEFAULT_SETTINGS, STICKLESS_BINDINGS
+from .core import DEFAULT_BINDINGS, DEFAULT_SETTINGS, ONE_STICK_BINDINGS, STICKLESS_BINDINGS
 
 SYSTEM = "/etc/rg35xxh/input.conf"
 BOOT = "/boot/firmware/rg35xxh-input.conf"
@@ -401,7 +401,9 @@ class Layered:
 def load_layers(layers=None, now=None, profile=None):
     now = trial_clock() if now is None else now
     out = Layered()
-    model_defaults = {} if device_profile.current().has_sticks else STICKLESS_BINDINGS
+    model = device_profile.current()
+    sticks = model.sticks if model.has_sticks else 0
+    model_defaults = {0: STICKLESS_BINDINGS, 1: ONE_STICK_BINDINGS}.get(sticks, {})
     out.bindings.update(model_defaults)
     layers = layer_paths(profile) if layers is None else layers
     files = {path: _read(path) for _, path in layers}
