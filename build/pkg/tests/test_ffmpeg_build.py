@@ -13,7 +13,7 @@ TOP = Path(__file__).resolve().parents[3]
 PATHS = TOP / "build/pkg/ffmpeg-paths.py"
 RECORD = Path("build/pkg/ffmpeg-inputs.txt")
 CONFIG = Path("build/config.sh")
-DEBIAN_VERSION = "7:7.1.5-0+deb13u1"
+DEBIAN_VERSION = "7:7.1.6-0+deb13u1"
 SYSROOT = "/build/handtop/rootfs"
 
 
@@ -79,7 +79,7 @@ def test_input_history(input_repo):
     assert "older than" in run(*guard, "--update", check=False).stderr
     assert record.read_bytes() == rev10
 
-    set_pin(input_repo, "FFMPEG_DEBIAN_VERSION", "7:7.1.5-0+deb13u2")
+    set_pin(input_repo, "FFMPEG_DEBIAN_VERSION", "7:7.1.6-0+deb13u2")
     set_pin(input_repo, "FFMPEG_HANDTOP_REV", 1)
     run(*guard, "--update")
     run(*guard)
@@ -92,7 +92,7 @@ def test_input_history(input_repo):
 
 
 @pytest.mark.parametrize("pin,value", [
-    ("FFMPEG_VERSION", "7.1.6"), ("KWIBOO_URL", "https://example.invalid/ffmpeg"), ("KWIBOO_COMMITS", 15),
+    ("FFMPEG_VERSION", "7.1.7"), ("KWIBOO_URL", "https://example.invalid/ffmpeg"), ("KWIBOO_COMMITS", 15),
 ])
 def test_buildinfo_pins_affect_input_hash(input_repo, pin, value):
     guard = ("bash", input_repo / "tools/ffmpeg-inputs.sh")
