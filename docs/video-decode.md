@@ -480,7 +480,7 @@ When Debian's `ffmpeg` moves to a new release (`apt-cache policy ffmpeg` in the 
 3. Keep the soname ABI: `libavcodec/version_major.h` and `libavutil/version.h` must still give the major versions Debian's packages have (61 / 59 on trixie); otherwise mpv and the rest would need rebuilding.
 4. Test on the device as in *Status*: mpv H.264, HEVC, MPEG-2 and VP8 (`vaapi` and `drm`), Chromium on YouTube, `tools/check-video-decode.sh`.
 
-Debian security updates inside the same release (`7.1.5-0+deb13u2` and so on) come in through `FFMPEG_DEBIAN_VERSION` the same way: the build starts from Debian's source package and applies Debian's own patches, then Kwiboo's patchset and ours. 7.1.5-0+deb13u1 carries no Debian patches (its source is upstream `n7.1.5` byte for byte, checked 2026-11-18).
+Debian security updates inside the same release (`7.1.6-0+deb13u2` and so on) come in through `FFMPEG_DEBIAN_VERSION` the same way: the build starts from Debian's source package and applies Debian's own patches, then Kwiboo's patchset and ours. 7.1.5-0+deb13u1 carried no Debian patches (its source was upstream `n7.1.5` byte for byte, checked 2026-11-18); neither does 7.1.6-0+deb13u1 (Debian moved to it on 2026-12-04 and dropped 7.1.5 from trixie-security; Kwiboo's patchset, our patch and both CVE guards apply onto it unchanged, and the soname majors stay 61 / 59, checked 2026-12-08).
 
 ### Packages
 

@@ -24,7 +24,7 @@
 # caps 1080p below real time. See docs/video-decode.md ("Zero-copy").
 #
 # Source = Debian's own ffmpeg source package (FFMPEG_DEBIAN_VERSION: upstream FFMPEG_VERSION,
-# now 7.1.5, plus any patches Debian carries; 7.1.5-0+deb13u1 carries none) + Kwiboo's
+# now 7.1.6, plus any patches Debian carries; 7.1.6-0+deb13u1 carries none) + Kwiboo's
 # patchset, applied as one diff (KWIBOO_BASE..KWIBOO_PIN: his branch
 # v4l2-request-n7.1.3 minus n7.1.3 itself). Up to v0.3.5 the build used Kwiboo's
 # branch as is, i.e. FFmpeg n7.1.3: about 388 upstream commits behind Debian's
