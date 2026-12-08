@@ -19,7 +19,7 @@ press **Apply**.
 Built in (shown here with the app drawer open):
 
 <p align="center">
-  <img src="../media/themes/themes-gallery.png" width="760" alt="The nine built-in themes with the app drawer open: Handtop dark and light, Retro, Glass, Pocket, Signal, Debian, High contrast and Grayscale">
+  <img src="../media/themes/themes-gallery.png" width="760" alt="The ten built-in themes with the app drawer open: Handtop dark and light, Retro, Glass, Pocket, Signal, Debian, High contrast, Grayscale and Christmas Eve">
 </p>
 
 | Theme | Look |

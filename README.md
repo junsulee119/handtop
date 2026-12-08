@@ -60,7 +60,7 @@ Ten looks are built in, including **Retro**, **Glass**, **Pocket**, **Signal** a
 with an AI agent) and share it as one file.
 
 <p align="center">
-  <img src="media/themes/themes-gallery.png" width="640" alt="The nine built-in themes with the app drawer open: Handtop dark and light, Retro, Glass, Pocket, Signal, Debian, High contrast and Grayscale">
+  <img src="media/themes/themes-gallery.png" width="640" alt="The ten built-in themes with the app drawer open: Handtop dark and light, Retro, Glass, Pocket, Signal, Debian, High contrast, Grayscale and Christmas Eve">
 </p>
 
 How to change, share and design themes: [docs/themes.md](docs/themes.md).
