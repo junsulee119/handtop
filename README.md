@@ -27,6 +27,10 @@ Status: **v0.6.0**. Developed and tested on the RG35XX H; the other models are w
   <img src="media/handtop-v0.6.0.png" width="800" alt="Handtop v0.6.0: the RG35XX H, RG CubeXX, RG35XX SP and RG40XX V running Handtop, with the Christmas Eve theme, the app drawer and the Reporter app">
 </p>
 
+https://github.com/user-attachments/assets/5b9c8174-7347-4bde-bfd1-8e235b3e2d23
+
+<sub>The video shows Big Buck Bunny playing on YouTube: © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), [peach.blender.org](https://peach.blender.org).</sub>
+
 ## Features
 
 - **Other handhelds** (new in v0.6.0): one image per model, each set up from its own profile (screen, buttons, sticks, lid, LEDs); the RG35XX SP, RG40XX V and RG CubeXX as "Test required" (see [Other handhelds](#other-handhelds-test-required))
