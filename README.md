@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="media/logo/handtop-wordmark-dark.png">
-    <img src="media/logo/handtop-wordmark-light.png" width="420" alt="Handtop logo: a pixel-art RG35XX H showing a desktop, a keyboard and a mouse pointer">
+    <source media="(prefers-color-scheme: dark)" srcset="media/logo/handtop-wordmark-dark-xmas.png">
+    <img src="media/logo/handtop-wordmark-light-xmas.png" width="442" alt="Handtop logo: a pixel-art RG35XX H wearing a Santa hat, showing a desktop, a keyboard and a mouse pointer">
   </picture>
 </p>
 
