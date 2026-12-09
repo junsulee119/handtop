@@ -17,6 +17,13 @@
  * changed. It pauses (the pile stays, nothing moves) while a window is maximized or full screen,
  * while the screen is off and while Battery saver is on.
  *
+ * Screens: the surface goes on the output the compositor picks. When the screens change (the
+ * Display app, docking, the keyboard panel), the surface is made again for the new layout: the
+ * compositor neither moves nor closes a layer surface whose output was switched off, so the old
+ * one stayed at its old size, showing through on the monitor (found 2026-12-09). Two signs of a
+ * change: a wl_output global coming or going, and a new screen-layout file from rg35xxh-display
+ * ($XDG_RUNTIME_DIR/rg35xxh-pointer-layout, rewritten after every layout change).
+ *
  * Plain Wayland client (wl_shm, wlr-layer-shell, wlr-foreign-toplevel-management), libc only.
  * Build: src/seasonal/Makefile (the image build uses build/07b-osd.sh).
  * Testing: HANDTOP_SEASONAL_NOW="YYYY-MM-DD HH:MM" pretends the clock started there;
@@ -117,6 +124,10 @@ static int covered;                /* windows maximized or full screen */
 static int animating;              /* the frame timer runs */
 static int dumping;                /* --dump: no display, no notice */
 static char path_theme[512], path_switch[512], path_greeted[512], path_screen_off[512], path_saver[512];
+static char path_layout[512];
+#define MAX_OUTPUTS 16
+static uint32_t outputs[MAX_OUTPUTS];  /* registry names of the wl_output globals */
+static int layout_changed;             /* the screens changed: make the surface again */
 
 /* ---- time ------------------------------------------------------------------------------ */
 static time_t fake_start, real_start;
@@ -652,7 +663,14 @@ static const struct zwlr_foreign_toplevel_manager_v1_listener manager_listener =
 /* ---- globals --------------------------------------------------------------------------- */
 static void reg_global(void *data, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
-    if (!strcmp(iface, wl_compositor_interface.name))
+    if (!strcmp(iface, wl_output_interface.name)) {
+        for (int i = 0; i < MAX_OUTPUTS; i++)
+            if (!outputs[i]) {
+                outputs[i] = name;
+                break;
+            }
+        layout_changed = 1;
+    } else if (!strcmp(iface, wl_compositor_interface.name))
         compositor = wl_registry_bind(r, name, &wl_compositor_interface, 4);
     else if (!strcmp(iface, wl_shm_interface.name))
         shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
@@ -663,7 +681,29 @@ static void reg_global(void *data, struct wl_registry *r, uint32_t name, const c
         zwlr_foreign_toplevel_manager_v1_add_listener(toplevels, &manager_listener, NULL);
     }
 }
-static void reg_remove(void *data, struct wl_registry *r, uint32_t name) {}
+static void reg_remove(void *data, struct wl_registry *r, uint32_t name)
+{
+    for (int i = 0; i < MAX_OUTPUTS; i++)
+        if (outputs[i] == name) {
+            outputs[i] = 0;
+            layout_changed = 1;
+        }
+}
+
+/* The layout file rg35xxh-display writes after every layout change: a new one means new screens. */
+static int layout_file_changed(void)
+{
+    static struct stat last;
+    static int known;
+    struct stat st;
+    if (stat(path_layout, &st) != 0)
+        memset(&st, 0, sizeof st);
+    int changed = known && (st.st_ino != last.st_ino || st.st_mtim.tv_sec != last.st_mtim.tv_sec ||
+                            st.st_mtim.tv_nsec != last.st_mtim.tv_nsec || st.st_size != last.st_size);
+    last = st;
+    known = 1;
+    return changed;
+}
 static const struct wl_registry_listener reg_listener = { reg_global, reg_remove };
 
 /* ---- main ------------------------------------------------------------------------------ */
@@ -683,6 +723,7 @@ static void paths_init(void)
     snprintf(path_switch, sizeof path_switch, "%s/rg35xxh/seasonal", cf);
     snprintf(path_saver, sizeof path_saver, "%s/rg35xxh/battery-saver", cf);
     snprintf(path_screen_off, sizeof path_screen_off, "%s/rg35xxh-screen-off", run ? run : "/tmp");
+    snprintf(path_layout, sizeof path_layout, "%s/rg35xxh-pointer-layout", run ? run : "/tmp");
 }
 
 static void clock_init(void)
@@ -781,6 +822,8 @@ int main(int argc, char **argv)
     }
     if (!toplevels)
         fprintf(stderr, "handtop-seasonal: no wlr-foreign-toplevel-management: won't pause for maximized windows\n");
+    layout_changed = 0;                            /* the outputs at start are not a change */
+    layout_file_changed();
 
     int tick = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);     /* the clock, 1 s */
     int anim = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);     /* frames */
@@ -814,6 +857,11 @@ int main(int argc, char **argv)
 
         uint64_t n;
         if (pfd[1].revents & POLLIN && read(tick, &n, sizeof n) == sizeof n) {
+            if (layout_file_changed() || layout_changed) {
+                layout_changed = 0;
+                if (surface)
+                    hide();                        /* shown again below, on the new layout */
+            }
             struct season s = update();
             if (!s.on) {
                 if (surface)

@@ -23,6 +23,7 @@ A theme can switch the snow on whenever it is applied, any day of the year: `"ef
 - Out of season, and with the switch off, there is nothing on screen: the program checks the clock and its switches once a second.
 - In season it draws about 10 frames a second on one transparent layer above the wallpaper and below every window, and only the small areas that changed are drawn again. Taps and clicks go straight through it.
 - It pauses (the pile stays, nothing moves) while a window is maximized or full screen, while the screen is off and while Battery saver is on. Sleep stops it like every other program.
+- With an external monitor it follows the screens: when the layout changes (Display app, docking, the keyboard panel), it makes its overlay again for the screen in use, within a second. Before, the compositor left the old overlay at the handheld's size when that screen went off, and it showed through on the monitor as a 640-pixel line of snow (fixed 2026-12-09).
 - Because it sits below windows, the pile is only seen on the desktop: a maximized app covers it.
 
 ## For developers
