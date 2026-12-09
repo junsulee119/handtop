@@ -5,7 +5,7 @@
     <item label="Terminal"><action name="Execute" command="foot" /></item>
     <item label="Files"><action name="Execute" command="thunar" /></item>
     <item label="Chromium"><action name="Execute" command="chromium" /></item>
-    <item label="Moonlight"><action name="Execute" command="moonlight-qt" /></item>
+    <item label="Moonlight"><action name="Execute" command="handtop-moonlight" /></item>
     <separator />
     <item label="Reconfigure desktop"><action name="Reconfigure" /></item>
     <item label="Power…"><action name="Execute" command="rg35xxh-power-menu" /></item>

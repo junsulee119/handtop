@@ -1,0 +1,23 @@
+#!/bin/sh
+# shellcheck shell=sh
+# Start Moonlight (the stock moonlight-qt package) without the built-in gamepad.
+# The input daemon holds the built-in gamepad exclusively, so Moonlight would only get a silent
+# controller from it, taking a player slot on the PC. The handheld's controls reach Moonlight
+# through the input daemon's virtual Xbox pad instead (docs/services/input-daemon.md).
+name=$(timeout 5s handtop-profile get platform.gamepad.device_name 2>/dev/null) || name=
+[ -n "$name" ] || name="H700 Gamepad"
+ids=
+for dev in /sys/class/input/event*/device; do
+  [ -r "$dev/name" ] || continue
+  [ "$(cat "$dev/name" 2>/dev/null)" = "$name" ] || continue
+  vendor=$(cat "$dev/id/vendor" 2>/dev/null) || continue
+  product=$(cat "$dev/id/product" 2>/dev/null) || continue
+  ids="0x$vendor/0x$product"
+  break
+done
+if [ -n "$ids" ]; then
+  # Keep anything the user already asked SDL to ignore.
+  SDL_GAMECONTROLLER_IGNORE_DEVICES="${SDL_GAMECONTROLLER_IGNORE_DEVICES:+$SDL_GAMECONTROLLER_IGNORE_DEVICES,}$ids"
+  export SDL_GAMECONTROLLER_IGNORE_DEVICES
+fi
+exec moonlight-qt "$@"

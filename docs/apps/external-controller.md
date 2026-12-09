@@ -17,7 +17,7 @@ The chooser uses the handheld panel's width and leaves 40 pixels of its height f
 
 In all External Controller modes, the controls go to the connected host and apps on the handheld see an idle **Microsoft X-Box 360 pad**. The controls drive that virtual pad in local gamepad mode. The input-mode icon shows a mouse in desktop mode, a controller in local gamepad mode and a controller with signal waves on rainbow stripes in BT Controller mode.
 
-If you start a Moonlight stream from desktop mode with a second controller, the idle handheld pad may take player 1. In Moonlight's settings, turn on **Force gamepad #1 always connected**; it merges all controllers into player 1. [Moonlight player order](../services/input-daemon.md#moonlight-player-order)
+If you start a Moonlight stream from desktop mode with a second controller connected to the handheld, the idle handheld pad may take player 1. In Moonlight's settings, turn on **Force gamepad #1 always connected**; it merges all controllers into player 1. [Moonlight player order](../services/input-daemon.md#moonlight-player-order)
 
 Next time, just open BT Controller again: the paired device reconnects by itself within a few seconds.
 

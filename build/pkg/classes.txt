@@ -17,6 +17,7 @@ handtop-desktop  /usr/local/bin/rg35xxh-bootsplash
 handtop-desktop  /usr/local/bin/rg35xxh-update
 handtop-desktop  /usr/local/bin/rg35xxh-update-badge
 handtop-desktop  /usr/local/bin/handtop-report
+handtop-desktop  /usr/local/bin/handtop-moonlight
 handtop-desktop  /usr/local/bin/handtop-report-send
 handtop-desktop  /usr/local/sbin/handtop-report-online
 

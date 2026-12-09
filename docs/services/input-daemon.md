@@ -62,7 +62,9 @@ When the virtual pad fails to start, the daemon logs the error, keeps the deskto
 
 ### Moonlight player order
 
-Moonlight presents the handheld's pad to the host even when a stream starts in desktop mode. With a second controller connected, the idle handheld pad may take player 1 and the other controller may be player 2. In Moonlight's settings, turn on **Force gamepad #1 always connected**; it merges all controllers into player 1. [Moonlight Qt setting](https://github.com/moonlight-stream/moonlight-qt/blob/v6.2.0/app/gui/SettingsView.qml#L1349-L1362)
+Handtop starts Moonlight through `handtop-moonlight` (Apps menu and desktop menu). It hides the built-in gamepad from Moonlight with SDL's `SDL_GAMECONTROLLER_IGNORE_DEVICES`, using the USB ID of the device the profile names (`platform.gamepad.device_name`; 484b:14df on the RG35XX H) and keeping any IDs the user already set. The input daemon holds that device exclusively, so Moonlight would only get a silent controller from it that takes a player slot on the PC. With it hidden, the handheld is one controller on the PC: the virtual pad. Moonlight itself is the unmodified package from Moonlight's repository. Starting `moonlight-qt` directly skips this.
+
+Moonlight presents the handheld's pad to the host even when a stream starts in desktop mode. With a second controller connected to the handheld, the idle handheld pad may take player 1 and the other controller may be player 2. In Moonlight's settings, turn on **Force gamepad #1 always connected**; it merges all controllers into player 1. [Moonlight Qt setting](https://github.com/moonlight-stream/moonlight-qt/blob/v6.2.0/app/gui/SettingsView.qml#L1495-L1510)
 
 ## Lid
 

@@ -94,7 +94,7 @@ Selection rule: light apps for 1 GB RAM; Qt apps preferred where equal, since mo
 
 | Purpose | Package(s) | Why |
 |---|---|---|
-| Remote desktop | `moonlight-qt` (official Moonlight Cloudsmith repo, debian/trixie arm64) | Core use case |
+| Remote desktop | `moonlight-qt` (official Moonlight Cloudsmith repo, debian/trixie arm64), started by `handtop-moonlight` so the built-in gamepad doesn't take a silent player slot ([details](services/input-daemon.md#moonlight-player-order)) | Core use case |
 | Browser | `chromium` + uBlock Origin Lite + enhanced-h264ify | Smoothest browser tested on this device (see below). Heavy browsing → use the PC via Moonlight |
 | File manager | `thunar`, `udisks2`, `gvfs`, `exfatprogs`, `dosfstools`, `eject` | Light, Wayland-capable, familiar. Other drives (TF2 card, USB sticks) mount with a tap — see [apps/files.md](apps/files.md) |
 | Terminal | `foot` | Lightest Wayland terminal; stable app_id `foot` for copy/paste detection |
