@@ -1,6 +1,6 @@
 # Input daemon
 
-`rg35xxh-inputd` (`src/inputd`): the controls of the handheld. Implemented by a custom input daemon that grabs the "H700 Gamepad" exclusively and emits virtual mouse/keyboard (desktop mode) or a virtual Xbox-style controller (gamepad mode) via uinput.
+`rg35xxh-inputd` (`src/inputd`): the controls of the handheld. The input daemon grabs the "H700 Gamepad" exclusively and uses uinput to send mouse and keyboard events in desktop mode and Xbox controller events in local gamepad mode.
 
 - **Desktop mode is the default at boot.** Device is used for desktop control only; gamepad mode is kept for occasional use.
 - Physical USB/Bluetooth keyboard and mouse always work normally alongside.
@@ -47,11 +47,22 @@ The table shows the defaults. Every button can be remapped in the Controls app; 
 - **Vol / F + Vol held:** repeats after 0.4 s, then every 0.12 s (works in desktop and gamepad mode). A pop-up bar ([osd.md](osd.md)) shows the level on the left edge of the screen, vertically, with the number on top: blue for volume, amber for brightness. Brightness steps 10% and never goes below 5%.
 - **On-screen keyboard:** custom ([on-screen-keyboard.md](on-screen-keyboard.md)), part of the input daemon, so the daemon always knows whether it is open (its window runs in the daemon's display process, see below). Left stick still moves the pointer while it is open.
 - **Copy/paste:** daemon checks the focused app. Terminals get Ctrl+Shift+C / Ctrl+Shift+V; other apps Ctrl+C / Ctrl+V (Ctrl+C in a terminal would kill the running program). Bash bracketed paste must stay enabled so an accidental R3 paste cannot execute a command. Hold-to-paste can be added later if accidental stick clicks are a problem.
-- **Gamepad mode:** virtual controller uses standard Xbox layout **by position** (bottom button = Xbox A). F is not forwarded (would open Xbox Game Bar on Windows). Rumble from Moonlight can be forwarded to the motor. Leaving gamepad mode also drops a game's vibration still waiting for the motor gate (up to 0.1 s), so nothing of the game's plays afterwards; before, it was uploaded and played after the mode ended and then stayed on the gamepad until the daemon exited (codebase audit 2026-10-30, M02; a game's endless effect was already capped at 1 s, so the motor did not run on).
 - **External controller modes, Battery saver:** Vol, F + Vol and Power write `$XDG_RUNTIME_DIR/rg35xxh-extpad-wake` (the status screen's wake signal); Power on a dark screen (`rg35xxh-extpad-dark`) only wakes it. When the mode ends and the display is still off, the daemon turns on the internal output named by the device profile. [External Controller Battery saver](../apps/external-controller.md#battery-saver)
 - **Switch Controller mode only** (`request_gamepad(f_buttons=True)`, when the service says `hello switch` or `hello switch-bt`): F gives the two buttons the handheld lacks. **F tap = Home** (pressed for 0.1 s, so the Switch sees it), **F held 0.6 s = Home held** until F is released (quick settings), **F + Select = Capture** (held as long as Select). F + Vol stays brightness: once Vol or Select is pressed with F, F's release sends nothing. Not in BT / Wired Controller mode, where Home would be Xbox Guide (Game Bar). Codes sent to the service: `BTN_MODE` (Home), `KEY_RECORD` (Capture).
-- **Start in gamepad mode:** short tap is sent to the PC as Start; only a 1 s hold switches back.
+- **Start in local gamepad mode** sends Start to the game on a short press. Hold it for 1 s to return to desktop mode.
 - Brightness moved off F-tap to avoid colliding with the F + Vol combo.
+
+## Gamepad mode
+
+The daemon creates **Microsoft X-Box 360 pad** at startup and keeps it until the daemon exits, including across mode switches and Re-center sticks. Select that controller in the game's controller settings. With the default bindings, tap Start to activate it.
+
+The pad receives input and drives game-requested vibration only in local gamepad mode (`core.mode == "gamepad" and self.bt is None`). It stays idle in desktop and External Controller modes. Leaving local gamepad mode sends a single report that releases all buttons and triggers and centres the sticks and D-pad. The daemon stops and erases the game's physical vibration effects and discards queued requests, including refreshes. Games can still upload and erase virtual effect definitions. A fresh play in local gamepad mode uses the saved definition, with a fixed-length copy on the motor for any endless effect. Host rumble in External Controller modes and Handtop's own haptics work independently.
+
+When the virtual pad fails to start, the daemon logs the error, keeps the desktop running and retries on entry to local gamepad mode. If the built-in gamepad is missing, the daemon logs it and still presents an idle virtual pad.
+
+### Moonlight player order
+
+Moonlight presents the handheld's pad to the host even when a stream starts in desktop mode. With a second controller connected, the idle handheld pad may take player 1 and the other controller may be player 2. In Moonlight's settings, turn on **Force gamepad #1 always connected**; it merges all controllers into player 1. [Moonlight Qt setting](https://github.com/moonlight-stream/moonlight-qt/blob/v6.2.0/app/gui/SettingsView.qml#L1349-L1362)
 
 ## Lid
 
@@ -85,7 +96,7 @@ The daemon waits for a stable edge and uses the current lid position as its base
 
 - Daemon `rg35xxh-inputd` runs inside the labwc session as the desktop user (restarted automatically if it exits); log: `~/.local/state/session/inputd.log`.
 - The desktop user belongs to the `input` group. The udev rule grants that group access to `/dev/uinput` and the H700's red status LED. The shutdown blink uses the status LED resolved from the profile when one is available.
-- Gamepad mode presents **"Microsoft X-Box 360 pad"** (045e:028e) so SDL/Moonlight use the standard Xbox mapping. Mapping by position: bottom (B) → A, right (A) → B, left (Y) → X, top (X) → Y; L2/R2 → full-scale triggers; D-pad → hat. `pad_layout = label` maps by the printed letters instead (A → A, B → B, X → X, Y → Y), for the local gamepad mode only: the External Controller services translate the same events by position, so their modes keep it. Switching the layout while a face button is down releases it under the old layout first.
+- The virtual pad reports USB ID 045e:028e for the standard Xbox mapping. The default matches button positions (bottom B → Xbox A, right A → B, left Y → X, top X → Y), with L2/R2 on the triggers and the D-pad on the hat. F stays a handheld control. `pad_layout = label` matches the printed letters in local gamepad mode. External Controller modes always map by position. Switching the layout while a face button is down releases it under the old layout first.
 - Screen off (`$XDG_RUNTIME_DIR/rg35xxh-screen-off`): any button turns the screen back on and is not acted on. When the flag's first line is `music` (the Music app's Screen off, [../apps/music.md](../apps/music.md)), Vol + / − set the volume instead, whatever Vol is bound to, and the screen stays off. After a waking press the daemon moves the pointer one pixel and back (`_idle_nudge`): the press itself is swallowed, so otherwise the compositor would see no input and swayidle would not count from there.
 - Sleep (power menu or 10 min idle): tap Power to wake; see [../apps/power-menu.md](../apps/power-menu.md).
 - Power held 1–3 s and released: cancelled (no menu, no shutdown).

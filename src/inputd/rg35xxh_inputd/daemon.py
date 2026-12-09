@@ -6,11 +6,10 @@ Devices (grabbed exclusively while running):
   device with KEY_VOLUMEUP    volume keys (gpio-keys)
   device with KEY_POWER       power button (AXP717)
   "gpio-keys-lid"             lid switch on models with a lid
-Virtual devices (uinput): mouse, keyboard, and in gamepad mode an Xbox 360 pad.
+Virtual devices (uinput): mouse, keyboard, and an Xbox 360 pad, idle outside local gamepad mode.
 External controller modes (BT Controller: rg35xxh-btpad, wired: rg35xxh-usbpad, Switch:
-rg35xxh-usbpad --switch over USB, rg35xxh-switchbt over Bluetooth) use the gamepad mapping too, but send the pad events over a Unix socket to
-that service instead of creating the local pad, so apps on the handheld see nothing. Only one of
-the services runs at a time.
+rg35xxh-usbpad --switch over USB, rg35xxh-switchbt over Bluetooth) use the gamepad mapping too
+and send the pad events over a Unix socket to the active service. Only one runs at a time.
 """
 import json
 import logging
@@ -39,6 +38,16 @@ from .core import PAD_AXES, Core, PointerLayout
 log = logging.getLogger("rg35xxh-inputd")
 
 GAMEPAD_NAME = "H700 Gamepad"
+PAD_CAPS = {
+    E.EV_KEY: [E.BTN_A, E.BTN_B, E.BTN_X, E.BTN_Y, E.BTN_TL, E.BTN_TR, E.BTN_SELECT,
+               E.BTN_START, E.BTN_MODE, E.BTN_THUMBL, E.BTN_THUMBR],
+    # The physical driver filters stick samples. Virtual axes need zero fuzz so the kernel
+    # forwards exact zero in the last frame, even when the previous value was close to zero.
+    E.EV_ABS: [(c, evdev.AbsInfo(0, -32768, 32767, 0, 128, 0)) for c in (E.ABS_X, E.ABS_Y, E.ABS_RX, E.ABS_RY)]
+    + [(c, evdev.AbsInfo(0, 0, 255, 0, 0, 0)) for c in (E.ABS_Z, E.ABS_RZ)]
+    + [(c, evdev.AbsInfo(0, -1, 1, 0, 0, 0)) for c in (E.ABS_HAT0X, E.ABS_HAT0Y)],
+    E.EV_FF: [E.FF_RUMBLE],
+}
 BUILTIN = {GAMEPAD_NAME: "gamepad", "gpio-keys-volume": "volume", "axp20x-pek": "power"}
 LID_DEVICE = "gpio-keys-lid"
 LID_DEBOUNCE_S = 0.15
@@ -219,7 +228,9 @@ class Daemon:
         self.lid_job = None        # (action, process)
         self.absinfo = {}
         self.dropped = set()       # paths of devices whose events are being dropped until SYN_REPORT
-        self.pad = None            # virtual Xbox pad (gamepad mode only)
+        self.pad = None            # virtual Xbox pad (daemon lifetime)
+        self.pad_watch = None
+        self.pad_effects = {}      # virtual effect id -> original game effect definition
         self.pad_ff = {}           # virtual effect id -> physical effect id
         self.bt = None             # socket to rg35xxh-btpad / -usbpad (external controller modes)
         self.ext = "bt"             # its transport, from the service's hello: "bt" | "usb" | "switch" | "switch-bt"
@@ -230,8 +241,7 @@ class Daemon:
         self.motor_pending_play = {}
         self.motor_ext_want = self.motor_ext_applied = 0   # level 0..MOTOR_LEVELS
         self.motor_ext_ids = {}     # level -> effect id (wired mode, uploaded on first use)
-        self.motor_game_endless = set()   # game effects that asked for endless length
-        self.motor_game_active = set()    # ... currently playing (re-triggered)
+        self.motor_game_active = set()    # endless game effects currently playing (re-triggered)
         self.motor_refresh_timer = None
         self.bt_watch = None
         self.icon_mode = "desktop"  # mode whose icon the taskbar shows (lags during the shake)
@@ -267,7 +277,12 @@ class Daemon:
             set_flag(flag, False)
         self._open_devices()
         self._create_virtual_devices()
+        self._create_pad()
         self._ui_start()
+
+    @property
+    def local_gamepad(self):
+        return self.core.mode == "gamepad" and self.bt is None
 
     # ------------------------------------------------------------ devices
     def _open_devices(self, wait=15.0):
@@ -370,37 +385,40 @@ class Daemon:
         haptics, the PC's levels, the games' effects) and forget the ids. Called before the
         gamepad is closed (clean exit, stick re-centre), so nothing is left to the kernel's
         teardown while it may still be playing (docs/hardware-safety.md, rule 2). Safe on a
-        half-built daemon. The motor gate's state is reset too; the PC's wanted level is kept
-        (re-applied on its next request)."""
-        for name in ("motor_timer", "motor_refresh_timer"):
-            tid = getattr(self, name, None)
-            if tid:
-                GLib.source_remove(tid)
-                setattr(self, name, None)
-        for name in ("motor_game_active", "motor_game_endless", "motor_pending_upload", "motor_pending_play"):
-            if getattr(self, name, None) is not None:
-                getattr(self, name).clear()
-        g = getattr(self, "gamepad", None)
+        half-built daemon. Virtual game definitions and the PC's wanted level survive re-centre."""
+        self._cancel_motor_timers()
         ids = [i for i in [getattr(self, "haptic_id", None), *getattr(self, "step_ids", {}).values(),
                            *getattr(self, "motor_ext_ids", {}).values(), *getattr(self, "pad_ff", {}).values()]
                if i is not None]
-        if g is not None and ids:
-            for eid in ids:
-                try:
-                    g.write(E.EV_FF, eid, 0)
-                except OSError as e:
-                    log.debug("stop effect %d: %s", eid, e)
-            time.sleep(0.05)
-            for eid in ids:
-                try:
-                    g.erase_effect(eid)
-                except OSError as e:
-                    log.debug("erase effect %d: %s", eid, e)
+        self._stop_and_erase_effects(ids, settle=0.05)
         self.haptic_id = None
         self.step_ids = {}
         self.motor_ext_ids = {}
         self.motor_ext_applied = 0
+        self._reset_game_motor()
+
+    def _stop_and_erase_effects(self, ids, settle=0):
+        g = getattr(self, "gamepad", None)
+        if g is None or not ids:
+            return
+        for eid in ids:
+            try:
+                g.write(E.EV_FF, eid, 0)
+            except OSError as e:
+                log.debug("stop effect %d: %s", eid, e)
+        if settle:
+            time.sleep(settle)
+        for eid in ids:
+            try:
+                g.erase_effect(eid)
+            except OSError as e:
+                log.debug("erase effect %d: %s", eid, e)
+
+    def _reset_game_motor(self):
         self.pad_ff = {}
+        self.motor_pending_upload = {}
+        self.motor_pending_play = {}
+        self.motor_game_active = set()
 
     def _magnitude(self, strength):
         scale = max(0.0, min(1.0, self.core.s["haptic_strength"]))
@@ -504,46 +522,51 @@ class Daemon:
         self.keyboard = evdev.UInput({E.EV_KEY: keys}, name="rg35xxh virtual keyboard")
 
     def _create_pad(self):
-        caps = {
-            E.EV_KEY: [E.BTN_A, E.BTN_B, E.BTN_X, E.BTN_Y, E.BTN_TL, E.BTN_TR, E.BTN_SELECT,
-                       E.BTN_START, E.BTN_MODE, E.BTN_THUMBL, E.BTN_THUMBR],
-            E.EV_ABS: [(c, evdev.AbsInfo(0, -32768, 32767, 16, 128, 0)) for c in (E.ABS_X, E.ABS_Y, E.ABS_RX, E.ABS_RY)]
-            + [(c, evdev.AbsInfo(0, 0, 255, 0, 0, 0)) for c in (E.ABS_Z, E.ABS_RZ)]
-            + [(c, evdev.AbsInfo(0, -1, 1, 0, 0, 0)) for c in (E.ABS_HAT0X, E.ABS_HAT0Y)],
-            E.EV_FF: [E.FF_RUMBLE],
-        }
-        # Identify as an Xbox 360 controller so SDL/Moonlight use the standard mapping.
-        self.pad = evdev.UInput(caps, name="Microsoft X-Box 360 pad", vendor=0x045E, product=0x028E,
-                                version=0x110, bustype=E.BUS_USB, max_effects=16)
-        self.pad_ff = {}
-        self.pad_watch = GLib.io_add_watch(self.pad.fd, GLib.IO_IN, self._on_pad_fd)
-        log.info("gamepad mode: virtual Xbox pad created")
+        if self.pad is not None:
+            return
+        try:
+            # Identify as an Xbox 360 controller so SDL/Moonlight use the standard mapping.
+            self.pad = evdev.UInput(PAD_CAPS, name="Microsoft X-Box 360 pad", vendor=0x045E, product=0x028E,
+                                    version=0x110, bustype=E.BUS_USB, max_effects=16)
+            self.pad_watch = GLib.io_add_watch(self.pad.fd, GLib.IO_IN, self._on_pad_fd)
+            if not self.pad_watch:
+                raise RuntimeError("could not watch the uinput device")
+        except Exception as e:
+            log.warning("cannot create virtual Xbox pad: %s", e)
+            self._destroy_pad()
+            return
+        log.info("virtual Xbox pad created")
 
     def _destroy_pad(self):
-        if self.pad:
-            GLib.source_remove(self.pad_watch)
-            phys_ids = list(self.pad_ff.values())
-            for phys in phys_ids:                  # stop first, then erase (motor first)
+        pad, self.pad = self.pad, None
+        watch, self.pad_watch = self.pad_watch, None
+        self.pad_effects.clear()
+        try:
+            if watch:
+                GLib.source_remove(watch)
+        finally:
+            if pad is not None:
                 try:
-                    self.gamepad.write(E.EV_FF, phys, 0)
-                except (OSError, AttributeError):
-                    pass
-            for phys in phys_ids:
-                try:
-                    self.gamepad.erase_effect(phys)
-                except (OSError, AttributeError):
-                    pass
-            self.pad_ff = {}
-            self.motor_game_active.clear()
-            self.motor_game_endless.clear()
-            # A game's upload or play still waiting for the motor gate must not reach the motor
-            # after the mode ended: it would upload a new effect, play it, and stay on the
-            # gamepad with nothing left to erase it (codebase audit 2026-10-30, M02).
-            self.motor_pending_upload.clear()
-            self.motor_pending_play.clear()
-            self.pad.close()
-            self.pad = None
-            log.info("desktop mode: virtual pad removed")
+                    pad.close()
+                    log.info("virtual Xbox pad removed")
+                except OSError as e:
+                    log.warning("cannot close virtual Xbox pad: %s", e)
+
+    def _leave_local_gamepad(self):
+        # Drop motor work from the old mode before releasing the effects it owned (audit M02).
+        self._cancel_motor_timers()
+        self._stop_and_erase_effects(list(self.pad_ff.values()))
+        self._reset_game_motor()
+        if self.pad is None:
+            return
+        try:
+            for code in PAD_CAPS[E.EV_KEY]:
+                self.pad.write(E.EV_KEY, code, 0)
+            for code, _ in PAD_CAPS[E.EV_ABS]:
+                self.pad.write(E.EV_ABS, code, 0)
+            self.pad.syn()
+        except OSError as e:
+            log.warning("cannot reset virtual Xbox pad: %s", e)
 
     # ------------------------------------------- display side (ui.py, own process)
     # The daemon itself never connects to the display: GDK ends a process with _exit() when its
@@ -1123,7 +1146,10 @@ class Daemon:
     # ------------------------------------------------------------ actions
     def _run(self, actions):
         mouse_dirty = False
+        batch_bt = self.bt
         for a in actions:
+            if batch_bt is not None and self.bt is not batch_bt:
+                break                         # the rest of this batch belonged to the lost connection
             kind = a[0]
             if self.rec_state == "recording":
                 self._rec_from_action(a)
@@ -1186,7 +1212,8 @@ class Daemon:
                         set_flag(flag, True)
                         spawn("notify-send", "-t", "6000", title, text)
                     else:
-                        self._create_pad()
+                        if self.local_gamepad and self.pad is None:
+                            self._create_pad()
                         set_flag("rg35xxh-gamepad-mode", True)
                         spawn("notify-send", "-t", "2500", "Gamepad mode", "Hold Start for 1 s to return to desktop mode")
                 else:
@@ -1195,15 +1222,15 @@ class Daemon:
                         self._bt_close()
                         spawn("notify-send", "-t", "2500", "Desktop mode", f"{title} stopped")
                     else:
-                        self._destroy_pad()
+                        self._leave_local_gamepad()
                         spawn("notify-send", "-t", "1500", "Desktop mode")
                     set_flag("rg35xxh-gamepad-mode", False)
                 self._mode_feedback(EXT_MODES[self.ext][3] if self.bt else a[1])   # icon shake + haptic wobble
             elif kind in ("pad_key", "pad_abs"):
                 etype = E.EV_KEY if kind == "pad_key" else E.EV_ABS
-                if self.bt:
+                if self.bt is not None:
                     self._bt_send(etype, E.ecodes[a[1]], a[2])
-                elif self.pad:
+                elif self.local_gamepad and self.pad is not None:
                     self.pad.write(etype, E.ecodes[a[1]], a[2])
                     self.pad.syn()
             elif kind == "cmd":
@@ -1813,30 +1840,32 @@ class Daemon:
             _, _, etype, code, value = self._EV.unpack_from(data, i)
             try:
                 if etype == E.EV_UINPUT and code == E.UI_FF_UPLOAD:
-                    # acknowledge at once; the hardware upload goes through the motor gate
+                    # Keep the virtual definition even in desktop mode or without a motor.
                     up = self.pad.begin_upload(value)
                     eff = ff.Effect.from_buffer_copy(up.effect)
-                    if eff.ff_replay.length == 0:          # endless: cap it, re-trigger while playing
-                        eff.ff_replay.length = MOTOR_GAME_MAX_MS
-                        self.motor_game_endless.add(up.effect.id)
-                    else:
-                        self.motor_game_endless.discard(up.effect.id)
-                    self.motor_pending_upload[up.effect.id] = eff
                     up.retval = 0
                     self.pad.end_upload(up)
-                    self._motor_kick()
+                    self.pad_effects[eff.id] = eff
+                    if eff.ff_replay.length:
+                        self.motor_game_active.discard(eff.id)
+                    if self.local_gamepad:
+                        self.motor_pending_upload[eff.id] = eff
+                        self._motor_kick()
                 elif etype == E.EV_UINPUT and code == E.UI_FF_ERASE:
                     er = self.pad.begin_erase(value)
-                    self.motor_pending_upload.pop(er.effect_id, None)
-                    self.motor_pending_play.pop(er.effect_id, None)
-                    self.motor_game_endless.discard(er.effect_id)
-                    self.motor_game_active.discard(er.effect_id)
-                    phys = self.pad_ff.pop(er.effect_id, None)
-                    if phys is not None:
-                        self.gamepad.erase_effect(phys)
                     er.retval = 0
                     self.pad.end_erase(er)
-                elif etype == E.EV_FF and (code in self.pad_ff or code in self.motor_pending_upload):
+                    vid = er.effect_id
+                    self.pad_effects.pop(vid, None)
+                    self.motor_pending_upload.pop(vid, None)
+                    self.motor_pending_play.pop(vid, None)
+                    self.motor_game_active.discard(vid)
+                    phys = self.pad_ff.pop(vid, None)
+                    if phys is not None and self.local_gamepad:
+                        self._stop_and_erase_effects([phys])
+                elif etype == E.EV_FF and self.local_gamepad and code in self.pad_effects:
+                    if value and code not in self.pad_ff:
+                        self.motor_pending_upload[code] = self.pad_effects[code]
                     self.motor_pending_play[code] = value
                     self._motor_kick()
             except Exception as e:  # rumble is best effort
@@ -1864,12 +1893,13 @@ class Daemon:
             log.warning("External controller: cannot connect to %s: %s", EXT_SOCKET, e)
             spawn("notify-send", "-t", "5000", "External Controller", "Could not connect to the controller service")
             return True
+        was_local = self.local_gamepad
         self.ext = EXT_HELLO.get(hello, "bt")
         self.bt = s
         self.bt_watch = GLib.io_add_watch(s.fileno(), GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self._on_bt_data)
         log.info("%s: connected to %s", EXT_MODES[self.ext][1], EXT_SOCKET)
-        if self.core.mode == "gamepad":           # local gamepad mode -> BT Controller mode
-            self._destroy_pad()
+        if was_local:                            # local gamepad mode -> External Controller mode
+            self._leave_local_gamepad()
             set_flag("rg35xxh-gamepad-mode", False)
             self.core.request_gamepad(combo_exit=True, f_buttons=self.ext in SWITCH_EXTS)
             self._run([("mode", "gamepad")] + [("pad_abs", PAD_AXES[n], int(round(v * 32767)))
@@ -1921,6 +1951,13 @@ class Daemon:
         wait = max(0.0, self.motor_last + MOTOR_INTERVAL - time.monotonic())
         self.motor_timer = GLib.timeout_add(int(wait * 1000), self._motor_flush)
 
+    def _cancel_motor_timers(self):
+        for name in ("motor_timer", "motor_refresh_timer"):
+            tid = getattr(self, name, None)
+            if tid:
+                GLib.source_remove(tid)
+                setattr(self, name, None)
+
     def _motor_ok(self):
         return self.gamepad is not None and E.EV_FF in self.gamepad.capabilities()
 
@@ -1936,70 +1973,80 @@ class Daemon:
             self.motor_ext_ids[lvl] = self.gamepad.upload_effect(eff)
 
     def _ext_levels_free(self):
-        for eid in self.motor_ext_ids.values():
-            try:
-                self.gamepad.write(E.EV_FF, eid, 0)
-                self.gamepad.erase_effect(eid)
-            except OSError:
-                pass
+        self._stop_and_erase_effects(list(self.motor_ext_ids.values()))
         self.motor_ext_ids = {}
         self.motor_ext_applied = 0
         self.motor_ext_want = 0
 
     def _motor_flush(self):
         self.motor_timer = None
-        if not self._motor_ok():
-            self.motor_pending_upload.clear()
-            self.motor_pending_play.clear()
-            return False
-        self.motor_last = time.monotonic()
-        if self.pad is None:          # no game pad (any more): nothing of a game's may play
-            self.motor_pending_upload.clear()
-            self.motor_pending_play.clear()
         try:
-            # games (virtual pad): latest upload per effect, then play/stop changes
-            for vid, eff in list(self.motor_pending_upload.items()):
-                existing = self.pad_ff.get(vid)
-                eff.id = existing if existing is not None else -1
-                self.pad_ff[vid] = self.gamepad.upload_effect(eff)
-            self.motor_pending_upload.clear()
-            for vid, val in list(self.motor_pending_play.items()):
-                if vid in self.pad_ff:
-                    self.gamepad.write(E.EV_FF, self.pad_ff[vid], val)
-                    if vid in self.motor_game_endless and val:
-                        self.motor_game_active.add(vid)
-                    else:
-                        self.motor_game_active.discard(vid)
-            self.motor_pending_play.clear()
-            # PC (external modes): switch between the pre-uploaded level effects
-            want = self.motor_ext_want
-            if want != self.motor_ext_applied:
-                if self.motor_ext_applied and self.motor_ext_applied in self.motor_ext_ids:
-                    self.gamepad.write(E.EV_FF, self.motor_ext_ids[self.motor_ext_applied], 0)
-                if want:
-                    self._ext_levels_upload()
-                    self.gamepad.write(E.EV_FF, self.motor_ext_ids[want], 1)
-                self.motor_ext_applied = want
+            if not self._motor_ok():
+                self.motor_pending_upload.clear()
+                self.motor_pending_play.clear()
+                return False
+            self.motor_last = time.monotonic()
+            if self.local_gamepad:
+                self._motor_flush_game()
+            else:
+                self.motor_pending_upload.clear()
+                self.motor_pending_play.clear()
+                if self.bt is not None:
+                    self._motor_flush_pc()
         except OSError as e:
             log.debug("motor: %s", e)
         self._motor_refresh_schedule()
         return False
 
+    def _motor_flush_game(self):
+        # Games can ask for endless effects. Cap the physical copy and refresh it while playing.
+        for vid, definition in list(self.motor_pending_upload.items()):
+            eff = ff.Effect.from_buffer_copy(definition)
+            if eff.ff_replay.length == 0:
+                eff.ff_replay.length = MOTOR_GAME_MAX_MS
+            eff.id = self.pad_ff.get(vid, -1)
+            self.pad_ff[vid] = self.gamepad.upload_effect(eff)
+            del self.motor_pending_upload[vid]
+        for vid, val in list(self.motor_pending_play.items()):
+            if vid in self.pad_ff:
+                self.gamepad.write(E.EV_FF, self.pad_ff[vid], val)
+                if val and self.pad_effects[vid].ff_replay.length == 0:
+                    self.motor_game_active.add(vid)
+                else:
+                    self.motor_game_active.discard(vid)
+            del self.motor_pending_play[vid]
+
+    def _motor_flush_pc(self):
+        # Switch between the PC's pre-uploaded level effects.
+        want = self.motor_ext_want
+        if want == self.motor_ext_applied:
+            return
+        if self.motor_ext_applied in self.motor_ext_ids:
+            self.gamepad.write(E.EV_FF, self.motor_ext_ids[self.motor_ext_applied], 0)
+        if want:
+            self._ext_levels_upload()
+            self.gamepad.write(E.EV_FF, self.motor_ext_ids[want], 1)
+        self.motor_ext_applied = want
+
     def _motor_refresh_schedule(self):
-        if self.motor_refresh_timer is None and (self.motor_ext_applied or self.motor_game_active):
+        if self.motor_refresh_timer is None and (
+                (self.local_gamepad and self.motor_game_active)
+                or (self.bt is not None and self.motor_ext_applied)):
             self.motor_refresh_timer = GLib.timeout_add(int(MOTOR_REFRESH * 1000), self._motor_refresh)
 
     def _motor_refresh(self):
         """Re-trigger long vibrations before their fixed-length effect runs out."""
         self.motor_refresh_timer = None
-        if not self._motor_ok():
-            return False
         try:
-            if self.motor_ext_applied in self.motor_ext_ids:
+            if not self._motor_ok():
+                return False
+            if self.local_gamepad:
+                for vid in self.motor_game_active:
+                    physical = self.pad_ff.get(vid)
+                    if physical is not None:
+                        self.gamepad.write(E.EV_FF, physical, 1)
+            elif self.bt is not None and self.motor_ext_applied in self.motor_ext_ids:
                 self.gamepad.write(E.EV_FF, self.motor_ext_ids[self.motor_ext_applied], 1)
-            for vid in list(self.motor_game_active):
-                if vid in self.pad_ff:
-                    self.gamepad.write(E.EV_FF, self.pad_ff[vid], 1)
         except OSError as e:
             log.debug("motor refresh: %s", e)
         self._motor_refresh_schedule()
@@ -2016,8 +2063,8 @@ class Daemon:
             self._bt_close()
 
     def _bt_close(self):
-        if self._motor_ok():
-            self._ext_levels_free()               # stop any vibration the PC left on
+        self._cancel_motor_timers()
+        self._ext_levels_free()                   # stop any vibration the PC left on
         if self.bt_watch:
             GLib.source_remove(self.bt_watch)
             self.bt_watch = None

@@ -1,7 +1,9 @@
 """Unit tests for failure paths in rg35xxh_inputd.daemon, with python-evdev and GLib replaced
 by small fakes: no hardware, no display, nothing is grabbed or vibrated. Run with pytest
-(cd src/inputd && python3 -m pytest -q tests). The cases come from the codebase audit of
-2026-10-30 (M02, M05, M06, M07)."""
+(cd src/inputd && python3 -m pytest -q tests)."""
+from collections import namedtuple
+import copy
+from itertools import count
 import os
 from pathlib import Path
 import sys
@@ -18,14 +20,29 @@ def _import_daemon():
                 raise AttributeError(name)
             return zlib.crc32(name.encode()) & 0xFFFF
     codes = Codes("evdev.ecodes")
-    codes.ecodes = {}
+    class CodeLookup(dict):
+        def __missing__(self, name):
+            return getattr(codes, name)
+
+    class Effect:
+        def __init__(self, etype, eid, direction, trigger, replay, effect_type):
+            self.id, self.ff_replay, self.u = eid, replay, effect_type
+
+        @classmethod
+        def from_buffer_copy(cls, effect):
+            return copy.deepcopy(effect)
+
+    codes.ecodes = CodeLookup()
     ff = types.ModuleType("evdev.ff")
-    for n in ("Rumble", "Effect", "Trigger", "Replay", "EffectType"):
+    for n in ("Rumble", "Trigger", "EffectType"):
         setattr(ff, n, lambda *a, **k: types.SimpleNamespace(args=a, **k))
+    ff.Effect = Effect
+    ff.Replay = lambda length, delay: types.SimpleNamespace(length=length, delay=delay)
     evdev = types.ModuleType("evdev")
     evdev.ecodes, evdev.ff = codes, ff
     evdev.UInput = evdev.InputDevice = object
     evdev.list_devices = lambda: []
+    evdev.AbsInfo = namedtuple("AbsInfo", "value min max fuzz flat resolution")
 
     class GLib:
         IO_IN, IO_ERR, IO_HUP = 1, 8, 16
@@ -75,6 +92,7 @@ class FakeGamepad:
     def __init__(self, name=daemon.GAMEPAD_NAME, path="/dev/input/event1", grab_error=None):
         self.name, self.path, self.grab_error = name, path, grab_error
         self.uploads, self.writes, self.erased, self.closed, self.grabs = [], [], [], False, 0
+        self.motor_events = []
 
     def capabilities(self):
         return {E.EV_FF: [], E.EV_ABS: []}
@@ -85,9 +103,11 @@ class FakeGamepad:
 
     def write(self, *a):
         self.writes.append(a)
+        self.motor_events.append(a)
 
     def erase_effect(self, eid):
         self.erased.append(eid)
+        self.motor_events.append(("erase", eid))
 
     def grab(self):
         self.grabs += 1
@@ -96,6 +116,9 @@ class FakeGamepad:
 
     def close(self):
         self.closed = True
+
+    def ungrab(self):
+        pass
 
 
 def bare_daemon():
@@ -112,31 +135,479 @@ def bare_daemon():
     d.motor_pending_upload, d.motor_pending_play = {}, {}
     d.motor_ext_want = d.motor_ext_applied = 0
     d.motor_ext_ids = {}
-    d.motor_game_endless, d.motor_game_active = set(), set()
+    d.motor_game_active = set()
     d.devices = []
     d.dropped = set()
     d.absinfo = {}
     return d
 
 
-# ---- M02: a game's vibration still queued when gamepad mode ends
-def test_queued_game_vibration_does_not_play_after_gamepad_mode():
-    d = bare_daemon()
-    d.motor_pending_upload[0] = types.SimpleNamespace(id=-1)
-    d.motor_pending_play[0] = 1
-    d._destroy_pad()
-    d._motor_flush()
-    assert d.gamepad.uploads == [] and d.gamepad.writes == []
-    assert d.pad_ff == {}
+# ---- Virtual Xbox pad and force feedback through the real startup and mode paths (issue #11)
+class FakeUInput:
+    def __init__(self, caps, name, **kwargs):
+        self.caps, self.name = caps, name
+        self.fd = 100
+        self.events, self.acks = [], []
+        self.closed = False
+
+    def write(self, *event):
+        self.events.append(event)
+
+    def syn(self):
+        self.write(E.EV_SYN, E.SYN_REPORT, 0)
+
+    def close(self):
+        self.closed = True
+
+    def begin_upload(self, request):
+        return self.request
+
+    def end_upload(self, upload):
+        self.acks.append(upload)
+
+    def begin_erase(self, request):
+        return self.request
+
+    def end_erase(self, erase):
+        self.acks.append(erase)
 
 
-def test_queued_game_vibration_plays_while_in_gamepad_mode():
-    d = bare_daemon()
-    d.motor_pending_upload[0] = types.SimpleNamespace(id=-1)
-    d.motor_pending_play[0] = 1
-    d._motor_flush()
-    assert len(d.gamepad.uploads) == 1
-    assert d.gamepad.writes == [(E.EV_FF, d.pad_ff[0], 1)]
+@pytest.fixture
+def pad_env(monkeypatch, tmp_path):
+    devices, pads, watches, timers = {}, [], {}, {}
+    source_ids, clock = count(10), count()
+
+    def create(caps, name, **kwargs):
+        dev = FakeUInput(caps, name, **kwargs)
+        if name == "Microsoft X-Box 360 pad":
+            pads.append(dev)
+        return dev
+
+    def watch(fd, cond, fn, *args):
+        source = next(source_ids)
+        watches[source] = (fd, cond, fn, args)
+        return source
+
+    def schedule(ms, fn, *args):
+        source = next(source_ids)
+        timers[source] = (fn, args)
+        return source
+
+    def remove(source):
+        watches.pop(source, None)
+        timers.pop(source, None)
+
+    def fire(source):
+        fn, args = timers.pop(source)
+        fn(*args)
+
+    def start(physical=True):
+        gamepad = FakeGamepad()
+        info = daemon.evdev.AbsInfo(0, -32768, 32767, 16, 128, 0)
+        gamepad.capabilities = lambda: {E.EV_FF: [], E.EV_ABS: [(code, info) for code in daemon.HW_AXES]}
+        gamepad.absinfo = lambda _code: info
+        builtins = _builtins(gamepad)
+        for fd, dev in enumerate(builtins if physical else builtins[1:], 10):
+            dev.fd = fd
+            devices[dev.path] = dev
+        return daemon.Daemon()
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(daemon, "HEARTBEAT", str(tmp_path / "heartbeat"))
+    monkeypatch.setattr(daemon, "time", types.SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None))
+    monkeypatch.setattr(daemon, "spawn", lambda *_: None)
+    monkeypatch.setattr(daemon.config, "stamp", lambda: None)
+    monkeypatch.setattr(daemon.config, "load_layers", daemon.config.Layered)
+    monkeypatch.setattr(daemon.device_profile, "current",
+                        lambda: daemon.device_profile.DeviceProfile(True, False, "DSI-1", None))
+    for method in ("_ui_start", "_hide_cursor", "_signal_waybar"):
+        monkeypatch.setattr(daemon.Daemon, method, lambda self: None)
+    monkeypatch.setattr(daemon.GLib, "io_add_watch", watch)
+    monkeypatch.setattr(daemon.GLib, "timeout_add", schedule)
+    monkeypatch.setattr(daemon.GLib, "source_remove", remove)
+    monkeypatch.setattr(daemon, "_input_device_name", lambda path: devices[path].name)
+    monkeypatch.setattr(daemon.evdev, "list_devices", lambda: list(devices))
+    monkeypatch.setattr(daemon.evdev, "InputDevice", devices.__getitem__)
+    monkeypatch.setattr(daemon.evdev, "UInput", create)
+    return types.SimpleNamespace(start=start, pads=pads, watches=watches, timers=timers, fire=fire)
+
+
+def _pad_event(d, monkeypatch, etype, code, value):
+    event = d._EV.pack(0, 0, etype, code, value)
+    with monkeypatch.context() as patch:
+        patch.setattr(daemon.os, "read", lambda fd, size: event)
+        assert d._on_pad_fd(d.pad.fd, GLib.IO_IN) is True
+
+
+def _pad_upload(d, monkeypatch, vid=0, length=200):
+    effect = daemon.ff.Effect(E.FF_RUMBLE, vid, 0, daemon.ff.Trigger(0, 0),
+                              daemon.ff.Replay(length, 0), daemon.ff.EffectType())
+    d.pad.request = types.SimpleNamespace(effect=effect, retval=None)
+    _pad_event(d, monkeypatch, E.EV_UINPUT, E.UI_FF_UPLOAD, 21)
+    assert d.pad.acks.pop() is d.pad.request
+    assert d.pad.request.retval == 0
+
+
+def _pad_erase(d, monkeypatch, vid=0):
+    d.pad.request = types.SimpleNamespace(effect_id=vid, retval=None)
+    _pad_event(d, monkeypatch, E.EV_UINPUT, E.UI_FF_ERASE, 22)
+    assert d.pad.acks.pop() is d.pad.request
+    assert d.pad.request.retval == 0
+
+
+def _neutral_pad_events(pad):
+    return ([(E.EV_KEY, code, 0) for code in pad.caps[E.EV_KEY]]
+            + [(E.EV_ABS, code, 0) for code, _ in pad.caps[E.EV_ABS]]
+            + [(E.EV_SYN, E.SYN_REPORT, 0)])
+
+
+def test_virtual_pad_present_in_desktop_and_through_two_mode_cycles(pad_env):
+    d = pad_env.start()
+    pad, watch = d.pad, d.pad_watch
+    assert d.core.mode == "desktop" and pad_env.pads == [pad]
+    assert pad_env.watches[watch][2] == d._on_pad_fd
+    assert all(info.fuzz == 0 for _, info in pad.caps[E.EV_ABS])  # the kernel must pass through exact zero
+    d._run([("pad_key", "BTN_A", 1), ("pad_abs", "ABS_X", 100)])
+    assert not pad.events
+
+    for now in (0, 10):
+        d._run(d.core.button("start", True, now))
+        d._run(d.core.button("start", False, now + 0.1))
+        assert d.local_gamepad
+        for name in ("b", "l2", "up", "start"):
+            d._run(d.core.button(name, True, now + 0.2))
+        d._run(d.core.axis("lx", 0.5, now + 0.3))
+        assert (E.EV_KEY, E.BTN_A, 1) in pad.events
+        assert (E.EV_ABS, E.ABS_Z, 255) in pad.events
+        assert (E.EV_ABS, E.ABS_HAT0Y, -1) in pad.events
+        assert (E.EV_ABS, E.ABS_X, 16384) in pad.events
+        pad.events.clear()
+        d._run(d.core.tick(now + 2.0))  # hold Start, including the core's final Start release
+        assert d.core.mode == "desktop" and pad.events == _neutral_pad_events(pad)
+        assert d.pad is pad and d.pad_watch == watch and not pad.closed
+        for name in ("b", "l2", "up", "start"):
+            d._run(d.core.button(name, False, now + 2.1))
+        pad.events.clear()
+    assert pad_env.pads == [pad]
+
+
+def test_missing_physical_gamepad_keeps_virtual_pad_available(pad_env, monkeypatch, caplog):
+    d = pad_env.start(physical=False)
+    assert d.gamepad is None and d.pad is pad_env.pads[0]
+    assert len(d.devices) == 2 and "not found" in caplog.text
+    _pad_upload(d, monkeypatch)
+    d._run(d.core.request_gamepad())
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    pad_env.fire(d.motor_timer)
+    _pad_erase(d, monkeypatch)
+    assert not d.pad_ff and not d.pad_effects
+
+
+@pytest.mark.parametrize("failure", ["uinput", "watch"])
+def test_virtual_pad_creation_failure_retries_on_mode_switch(pad_env, monkeypatch, caplog, failure):
+    create, watch = daemon.evdev.UInput, GLib.io_add_watch
+
+    def create_failed(caps, name, **kwargs):
+        if name == "Microsoft X-Box 360 pad":
+            raise OSError("cannot open uinput")
+        return create(caps, name, **kwargs)
+
+    def watch_failed(fd, cond, fn, *args):
+        if fn.__name__ == "_on_pad_fd":
+            raise RuntimeError("cannot add watch")
+        return watch(fd, cond, fn, *args)
+
+    with monkeypatch.context() as patch:
+        if failure == "uinput":
+            patch.setattr(daemon.evdev, "UInput", create_failed)
+        else:
+            patch.setattr(GLib, "io_add_watch", watch_failed)
+        d = pad_env.start()
+    assert "cannot create virtual Xbox pad" in caplog.text
+    assert d.pad is None and d.pad_watch is None and d.core.mode == "desktop"
+    assert all(pad.closed for pad in pad_env.pads)
+    d._run(d.core.button("a", True, 0))
+    assert (E.EV_KEY, E.BTN_LEFT, 1) in d.mouse.events
+    d._run(d.core.request_gamepad())
+    assert d.pad is pad_env.pads[-1] and not d.pad.closed and d.pad_watch
+
+
+def test_queued_game_vibration_does_not_play_after_gamepad_mode(pad_env, monkeypatch):
+    d = pad_env.start()
+    d.gamepad.uploads.clear()
+    d._run(d.core.request_gamepad())
+    _pad_upload(d, monkeypatch)
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    timer = d.motor_timer
+    flush, args = pad_env.timers[timer]
+    d._run(d.core.request_desktop())
+    assert timer not in pad_env.timers
+    flush(*args)  # a callback dispatched after the transition must be harmless too
+    assert not d.gamepad.uploads and not d.gamepad.writes and not d.pad_ff
+    assert not d.motor_pending_upload and not d.motor_pending_play and 0 in d.pad_effects
+
+
+def test_endless_effect_survives_mode_cycle_and_needs_a_fresh_play(pad_env, monkeypatch):
+    d = pad_env.start()
+    _pad_upload(d, monkeypatch, length=0)
+    definition = d.pad_effects[0]
+    assert d.motor_timer is None
+    for _ in range(2):
+        writes_before = len(d.gamepad.writes)
+        d._run(d.core.request_gamepad())
+        assert d.motor_timer is None and not d.pad_ff and len(d.gamepad.writes) == writes_before
+        _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+        pad_env.fire(d.motor_timer)
+        physical = d.pad_ff[0]
+        assert d.gamepad.uploads[-1].ff_replay.length == daemon.MOTOR_GAME_MAX_MS
+        assert d.gamepad.writes[-1] == (E.EV_FF, physical, 1)
+        pad_env.fire(d.motor_refresh_timer)
+        assert d.gamepad.writes[-2:] == [(E.EV_FF, physical, 1)] * 2
+
+        timer = d.motor_refresh_timer
+        refresh, args = pad_env.timers[timer]
+        d._run(d.core.request_desktop())
+        assert timer not in pad_env.timers
+        assert d.gamepad.motor_events[-2:] == [(E.EV_FF, physical, 0), ("erase", physical)]
+        writes_after = list(d.gamepad.writes)
+        refresh(*args)
+        _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+        assert d.gamepad.writes == writes_after and d.motor_refresh_timer is None and d.motor_timer is None
+        assert d.pad_effects[0] is definition and definition.id == 0 and definition.ff_replay.length == 0
+
+
+def test_motor_refresh_skips_missing_physical_effect(pad_env, monkeypatch):
+    d = pad_env.start()
+    d._run(d.core.request_gamepad())
+    for vid in (0, 1):
+        _pad_upload(d, monkeypatch, vid=vid, length=0)
+        _pad_event(d, monkeypatch, E.EV_FF, vid, 1)
+    pad_env.fire(d.motor_timer)
+    assert d.motor_game_active == {0, 1}
+    del d.pad_ff[0]
+    d.gamepad.writes.clear()
+    pad_env.fire(d.motor_refresh_timer)
+    assert d.gamepad.writes == [(E.EV_FF, d.pad_ff[1], 1)]
+
+
+def test_inactive_erase_and_reused_effect_id(pad_env, monkeypatch):
+    d = pad_env.start()
+    d._run(d.core.request_gamepad())
+    _pad_upload(d, monkeypatch, vid=3, length=0)
+    _pad_event(d, monkeypatch, E.EV_FF, 3, 1)
+    pad_env.fire(d.motor_timer)
+    first_id = d.pad_ff[3]
+    d._run(d.core.request_desktop())
+    motor_events = d.gamepad.motor_events.copy()
+    _pad_erase(d, monkeypatch, vid=3)
+    assert not d.pad_effects and d.gamepad.motor_events == motor_events
+    d._run(d.core.request_gamepad())
+    _pad_event(d, monkeypatch, E.EV_FF, 3, 1)
+    assert d.motor_timer is None
+    _pad_upload(d, monkeypatch, vid=3, length=175)
+    _pad_event(d, monkeypatch, E.EV_FF, 3, 1)
+    pad_env.fire(d.motor_timer)
+    assert d.gamepad.uploads[-1].id == -1 and d.pad_ff[3] != first_id
+    assert d.gamepad.uploads[-1].ff_replay.length == 175 and not d.motor_game_active
+
+
+def test_upload_and_erase_acknowledged_on_physical_error(pad_env, monkeypatch):
+    d = pad_env.start()
+    d._run(d.core.request_gamepad())
+
+    def failed(*args):
+        raise OSError("physical gamepad I/O error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(d.gamepad, "upload_effect", failed)
+        _pad_upload(d, monkeypatch)
+        pad_env.fire(d.motor_timer)
+    assert 0 in d.pad_effects and not d.pad_ff
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    pad_env.fire(d.motor_timer)
+    assert 0 in d.pad_ff
+    monkeypatch.setattr(d.gamepad, "erase_effect", failed)
+    _pad_erase(d, monkeypatch)
+    assert not d.pad_ff and not d.pad_effects
+
+
+class FakeExternalSocket:
+    def __init__(self, hello):
+        self.incoming = hello
+        self.sent = []
+        self.closed = self.fail_send = False
+
+    def settimeout(self, timeout):
+        pass
+
+    def connect(self, path):
+        pass
+
+    def fileno(self):
+        return 200
+
+    def send(self, data):
+        if self.fail_send:
+            raise OSError("peer disconnected")
+        self.sent.append(daemon.BT_EVENT.unpack(data))
+
+    def recv(self, size):
+        return self.incoming
+
+    def close(self):
+        self.closed = True
+
+
+def _external_socket(monkeypatch, hello=b"hello usb"):
+    sock = FakeExternalSocket(hello)
+    monkeypatch.setattr(daemon, "socket", types.SimpleNamespace(
+        AF_UNIX=1, SOCK_SEQPACKET=2, socket=lambda *_: sock))
+    return sock
+
+
+def test_external_socket_lost_mid_batch_drops_remaining_actions(pad_env, monkeypatch):
+    d = pad_env.start()
+    sock = _external_socket(monkeypatch, b"hello switch-bt")
+    d._request_bt()
+    assert d.bt is sock and d.core.mode == "gamepad" and not d.local_gamepad
+    sock.sent.clear()
+    send = sock.send
+
+    def send_one(data):
+        send(data)
+        sock.fail_send = True
+
+    sock.send = send_one
+    commands = []
+    d._command = commands.append
+    actions = d.core.button("right", True, 0)
+    d._run(actions + [("pad_key", "BTN_A", 1), ("cmd", "volume_up")])
+    assert sock.sent == [(E.EV_ABS, E.ABS_HAT0X, 1)]
+    assert sock.closed and d.bt is None and d.core.mode == "desktop"
+    assert not d.pad.events and not commands
+
+
+@pytest.mark.parametrize("hello", [b"hello bt", b"hello usb", b"hello switch", b"hello switch-bt"])
+def test_external_mode_neutralizes_local_pad(pad_env, monkeypatch, hello):
+    d = pad_env.start()
+    d._run(d.core.request_gamepad())
+    d._run(d.core.button("b", True, 0))
+    d._run(d.core.axis("lx", 0.5, 0))
+    pad = d.pad
+    pad.events.clear()
+    sock = _external_socket(monkeypatch, hello)
+    d._request_bt()
+    assert d.bt is sock and not d.local_gamepad
+    assert d.pad is pad and pad.events == _neutral_pad_events(pad)
+    pad.events.clear()
+    d._run(d.core.button("b", False, 1))
+    assert sock.sent[-1] == (E.EV_KEY, E.BTN_A, 0)
+    assert not pad.events
+
+
+def test_pc_rumble_plays_in_external_mode_while_virtual_pad_rumble_stays_off(pad_env, monkeypatch):
+    d = pad_env.start()
+    d._run(d.core.request_gamepad())
+    _pad_upload(d, monkeypatch, length=0)
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    pad_env.fire(d.motor_timer)
+    physical = d.pad_ff[0]
+    refresh, refresh_args = pad_env.timers[d.motor_refresh_timer]
+    _pad_upload(d, monkeypatch, vid=1)
+    _pad_event(d, monkeypatch, E.EV_FF, 1, 1)
+    flush, flush_args = pad_env.timers[d.motor_timer]
+
+    sock = _external_socket(monkeypatch)
+    d._request_bt()
+    assert d.gamepad.motor_events[-2:] == [(E.EV_FF, physical, 0), ("erase", physical)]
+    assert not d.pad_ff and not d.motor_pending_upload and not d.motor_pending_play
+    assert d.motor_refresh_timer is None and d.motor_timer is None
+    assert set(d.pad_effects) == {0, 1}
+    d.gamepad.uploads.clear()
+    d.gamepad.writes.clear()
+    flush(*flush_args)
+    refresh(*refresh_args)
+    _pad_upload(d, monkeypatch, vid=1)
+    _pad_erase(d, monkeypatch, vid=1)
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    assert d.motor_timer is None and not d.gamepad.writes and not d.gamepad.uploads
+
+    sock.incoming = b"rumble 255 40"
+    assert d._on_bt_data(sock.fileno(), GLib.IO_IN) is True
+    pad_env.fire(d.motor_timer)
+    eid = d.motor_ext_ids[daemon.MOTOR_LEVELS]
+    assert [effect.ff_replay.length for effect in d.gamepad.uploads] == [daemon.MOTOR_EFFECT_MS] * daemon.MOTOR_LEVELS
+    assert d.gamepad.writes == [(E.EV_FF, eid, 1)]
+    pad_env.fire(d.motor_refresh_timer)
+    assert d.gamepad.writes == [(E.EV_FF, eid, 1)] * 2
+    sock.incoming = b""
+    assert d._on_bt_data(sock.fileno(), GLib.IO_IN) is False
+    assert d.bt is None and d.motor_refresh_timer is None and not d.motor_ext_ids
+    assert eid in d.gamepad.erased
+
+
+def test_recenter_reopens_physical_gamepad_without_recreating_pad(pad_env, monkeypatch):
+    d = pad_env.start()
+    original, pad, watch = d.gamepad, d.pad, d.pad_watch
+    d._run(d.core.request_gamepad())
+    _pad_upload(d, monkeypatch, length=0)
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    pad_env.fire(d.motor_timer)
+    physical = d.pad_ff[0]
+    definition = d.pad_effects[0]
+    reopened = FakeGamepad(path=original.path)
+    reopened.fd = original.fd
+    reopened.capabilities = original.capabilities
+    reopened.absinfo = original.absinfo
+    monkeypatch.setattr(daemon.evdev, "InputDevice", lambda path: reopened)
+
+    d._recenter()
+
+    assert original.closed and physical in original.erased
+    assert d.gamepad is reopened and d.pad is pad and pad_env.pads == [pad] and not pad.closed
+    assert d.pad_watch == watch and d.pad_effects[0] is definition and not d.pad_ff
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    pad_env.fire(d.motor_timer)
+    assert reopened.uploads[-1].ff_replay.length == daemon.MOTOR_GAME_MAX_MS
+    assert reopened.writes[-1] == (E.EV_FF, d.pad_ff[0], 1)
+
+
+def test_clean_exit_releases_motor_before_the_pad(pad_env, monkeypatch):
+    d = pad_env.start()
+    d._run(d.core.request_gamepad())
+    _pad_upload(d, monkeypatch)
+    _pad_event(d, monkeypatch, E.EV_FF, 0, 1)
+    pad_env.fire(d.motor_timer)
+    gamepad, pad, watch, physical = d.gamepad, d.pad, d.pad_watch, d.pad_ff[0]
+    close = pad.close
+
+    def close_pad():
+        gamepad.motor_events.append(("close_pad",))
+        close()
+
+    pad.close = close_pad
+    d.cleanup()
+    assert pad.closed and watch not in pad_env.watches and d.pad is None
+    assert gamepad.motor_events[-1] == ("close_pad",) and physical in gamepad.erased
+    assert gamepad.motor_events.index((E.EV_FF, physical, 0)) < gamepad.motor_events.index(("erase", physical))
+    assert not d.pad_effects
+
+
+def test_mode_feedback_and_controls_preview_play_in_desktop(pad_env):
+    d = pad_env.start()
+    d._run(d.core.request_gamepad())
+    while d.anim:
+        d._anim_step()
+    d._run(d.core.request_desktop())
+    first_pulse = d.step_ids[(d._magnitude(daemon.SPRING_PULSES[0]), daemon.SPRING_PULSE_MS)]
+    timer = max(tid for tid, (fn, _) in pad_env.timers.items() if fn == d._play_effect)
+    pad_env.fire(timer)
+    assert d.gamepad.writes == [(E.EV_FF, first_pulse, 1)]
+    while d.anim:
+        d._anim_step()
+    Path(daemon.runtime_flag("rg35xxh-haptic-preview")).touch()
+    d._haptic_preview()
+    assert d.gamepad.writes == [(E.EV_FF, first_pulse, 1)] * 2
 
 
 # ---- M05: an exception in an input callback ends the daemon instead of leaving it half dead
@@ -824,6 +1295,7 @@ def _macro_daemon(monkeypatch, tmp_path):
     from rg35xxh_inputd import macros
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     d = daemon.Daemon.__new__(daemon.Daemon)
+    d.bt = None
     d.core = daemon.Core()
     d.macro = None
     d.rec_state = None

@@ -13,6 +13,8 @@ The window fills the available desktop space. Both tabs work with the pointer an
 - **Every slider** has a number box with − / + beside it: drag, step, or type a value (X opens the on-screen keyboard). Sliders and number boxes ignore the right stick's scrolling, so scrolling a page can't change a value by accident.
 - **Scroll test page:** scroll speed and natural scrolling at the top; below, left an article that scrolls up and down only (headings, paragraphs, drawn pictures, a list), right a 2200×2200 px plan (lettered / numbered blocks and pins) that scrolls every way (`scrolltest.py`). Scroll speed applies while its slider is dragged.
 
+The virtual Xbox pad is present while the input daemon runs and stays idle outside local gamepad mode. [Moonlight player order](../services/input-daemon.md#moonlight-player-order)
+
 On models without sticks, the drawing, combination pickers and settings show the available controls. Hold Y by default and use the D-pad to scroll. Pick **Hold to scroll** to move that action to another button. Copy and Paste are still available to bind.
 
 On models with one stick (the RG40XX V), the drawing shows that stick; it moves the pointer, and **while Y is held it scrolls** instead (the D-pad scrolls too, as on models without sticks; **Hold to scroll** moves that to another button). L3 is there (copy by default), R3 isn't; Advanced → Sticks shows the one stick, without **Swap sticks** and the right-stick axes.

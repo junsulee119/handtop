@@ -81,7 +81,7 @@ Chosen over LXQt-on-labwc (heavier) and sfwbar (smaller community) for low RAM a
 
 | Need | Decision |
 |---|---|
-| Remote desktop to PC | **Moonlight** (PC runs Sunshine). Hardware decoding: 1080p60 HEVC smooth on 5 GHz Wi-Fi |
+| Remote desktop to PC | **Moonlight** (PC runs Sunshine). Hardware decoding: 1080p60 HEVC smooth on 5 GHz Wi-Fi. [Moonlight player order](services/input-daemon.md#moonlight-player-order) |
 | Parsec | **Not possible** — no Linux ARM64 client |
 | External display | mini HDMI, per-output scaling, Display app ([apps/display.md](apps/display.md)) |
 | Keyboard/mouse | USB (host port, hub OK) or Bluetooth, alongside the gamepad controls |
