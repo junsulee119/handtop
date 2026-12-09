@@ -21,7 +21,7 @@ an external monitor over mini HDMI, and everything else Debian's arm64 archive o
 - **Desktop:** labwc (Wayland) + Waybar + nwg-drawer + wlogout, at the built-in screen's own size (640×480, or 720×720 on the CubeXX)
 - **Controls:** a custom input daemon turns the gamepad into mouse + keyboard, with an on-screen keyboard
 
-Status: **v0.6.0**. Developed and tested on the RG35XX H; the other models are waiting for their first testers.
+Status: **v0.6.1**. Developed and tested on the RG35XX H; the other models are waiting for their first testers.
 
 <p align="center">
   <img src="media/handtop-v0.6.0.png" width="800" alt="Handtop v0.6.0: the RG35XX H, RG CubeXX, RG35XX SP and RG40XX V running Handtop, with the Christmas Eve theme, the app drawer and the Reporter app">
@@ -33,6 +33,7 @@ https://github.com/user-attachments/assets/5b9c8174-7347-4bde-bfd1-8e235b3e2d23
 
 ## Features
 
+- **Date & time** (new in v0.6.1): Apps → Date & time sets the timezone (by region and city, or search) and a 12- or 24-hour clock; `TIMEZONE=` in `wifi.txt` sets it before the first boot ([docs/apps/datetime.md](docs/apps/datetime.md))
 - **Other handhelds** (new in v0.6.0): one image per model, each set up from its own profile (screen, buttons, sticks, lid, LEDs); the RG35XX SP, RG40XX V and RG CubeXX as "Test required" (see [Other handhelds](#other-handhelds-test-required))
 - **Reporter** (new in v0.6.0): Apps → Reporter sends a problem report or a feature suggestion from the handheld as a public GitHub issue, with the model and system logs filled in; you see and can trim everything before it's sent, and it waits for Wi-Fi when offline ([docs/apps/reporter.md](docs/apps/reporter.md))
 - **Christmas** (new in v0.6.0): the **Christmas Eve** theme, and from Dec 20 snow that falls on the desktop and piles up on the taskbar, with a sleigh now and then ([docs/apps/seasonal.md](docs/apps/seasonal.md))
@@ -42,16 +43,16 @@ https://github.com/user-attachments/assets/5b9c8174-7347-4bde-bfd1-8e235b3e2d23
 - **Videos, Music and Image Viewer** (new in v0.4.1): hardware-decoded videos with resume and big themed controls, a music player that keeps playing with the screen off, a picture viewer with a thumbnail strip
 - Desktop mode by default: stick / D-pad pointer, A/B clicks, right-stick scrolling, L1/R1/R2 = Esc/Enter/Backspace, L3/R3 = copy/paste
 - On-screen keyboard (X), navigable with the D-pad
-- Gamepad mode (tap Start) presents an Xbox 360 pad, e.g. for Moonlight; hold Start 1 s to go back
+- Gamepad mode (tap Start) drives an Xbox 360 pad, e.g. for Moonlight and games; the pad is always there, so a game started in desktop mode finds it too; hold Start 1 s to go back
 - **BT Controller mode**: the handheld becomes a Bluetooth gamepad for your PC or phone; over a USB cable it can also be a wired Xbox 360 or **Nintendo Switch** controller
 - **Moonlight** with **hardware video decoding** (H.264/HEVC up to 1080p60) via the Cedrus decoder
 - **Tailscale** with tray icon and a QR-code login launcher
-- **HDMI**: hot-plug, monitor-only / extend / mirror modes, keyboard panel on the handheld when the monitor is the only screen
+- **HDMI**: hot-plug, monitor-only / extend / mirror modes, rotation of the monitor (90°, 180°, 270°), keyboard panel on the handheld when the monitor is the only screen
 - Notifications when USB or Bluetooth devices connect or disconnect, the charger is plugged in or out, the battery is full, or the monitor is unplugged
 - Sleep (s2idle) from the power menu or after 10 min idle; Power tap wakes
 - **Battery saver** (power menu, or tap the battery on the taskbar): CPU capped at 1.0 GHz, screen dimmed; low-battery warning at 10 % and a clean shutdown at 5 %
 - Charges while switched off (power button boots)
-- Wi-Fi set up from Windows/macOS by editing `wifi.txt` on the boot partition
+- Wi-Fi (and the timezone) set up from Windows/macOS by editing `wifi.txt` on the boot partition
 - Chromium with uBlock Origin Lite and enhanced-h264ify (installed automatically on first launch when online; the second makes YouTube play on the hardware decoder); zram + 2 GB swap file
 - Boot logs written to the FAT partition, readable from any PC
 
@@ -73,9 +74,9 @@ How to change, share and design themes: [docs/themes.md](docs/themes.md).
 
 You need a microSD card (16 GB or larger) and balenaEtcher or Rufus.
 
-1. Download `handtop-<date>-v0.6.0.img.xz` and its `.sha256` from the Releases page (the RG35XX H's image; other models: see [below](#other-handhelds-test-required)). If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
+1. Download `handtop-<date>-v0.6.1.img.xz` and its `.sha256` from the Releases page (the RG35XX H's image; other models: see [below](#other-handhelds-test-required)). If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
 2. Flash the `.img.xz` directly (no need to unpack). If Windows offers to format the card afterwards, choose **Cancel**.
-3. Optional: on the `RG35XXHBOOT` drive, fill in `wifi.txt` (SSID, password, country).
+3. Optional: on the `RG35XXHBOOT` drive, fill in `wifi.txt` (SSID, password, country, timezone).
 4. Put the card in the **TF1** (left) slot and power on. The first boot takes longer (the system grows to fill the card).
 
 **Login:** user `rg`, password `rg35xxh` (used for sudo). **SSH is off by default**:
@@ -96,7 +97,7 @@ model from public sources, but nobody has run them on the real hardware yet. If 
 
 - Step by step: [docs/testing.md](docs/testing.md)
 - Where each model stands: [ports/README.md](ports/README.md)
-- Images: `handtop-<date>-v0.6.0-<model>.img.xz` (and `-DDR3`), in the newest **"Test required"**
+- Images: `handtop-<date>-v0.6.1-<model>.img.xz` (and `-DDR3`), in the newest **"Test required"**
   pre-release on the Releases page
 
 ## Updates

@@ -4,7 +4,7 @@
 TOP="$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)"   # absolute, independent of $HOME/sudo
 WORK="${WORK:-$TOP/work}"
 
-RELEASE_VERSION="0.6.0"            # used in the image name when not building from a git checkout
+RELEASE_VERSION="0.6.1"            # used in the image name when not building from a git checkout
 RAM_TYPE="${RAM_TYPE:-DDR4}"       # only picks ROCKNIX_IMAGE / ROCKNIX_URL; 10-image.sh builds every RAM type (MODELS, RAM_TYPES)
 
 ROCKNIX_DL="$WORK/download"        # downloaded image + checksum
@@ -53,9 +53,9 @@ BUILD_EXTRA_CA="${BUILD_EXTRA_CA:-}"
 
 # nwg-drawer (not packaged in trixie; cross-compiled from source)
 NWG_DRAWER_VERSION="v0.7.5"
-GO_VERSION="1.27.4"                # pinned Go release, downloaded by 00-host-deps.sh (SHA-256 checked)
-GO_SHA256_AMD64="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
-GO_SHA256_ARM64="3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92"
+GO_VERSION="1.27.5"                # pinned Go release, downloaded by 00-host-deps.sh (SHA-256 checked)
+GO_SHA256_AMD64="174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
+GO_SHA256_ARM64="6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb"
 GO_DEFAULT="$WORK/tools/go/bin/go"
 GO_TOOLCHAIN="${GO_TOOLCHAIN:-$GO_DEFAULT}"   # or set to your own Go >= 1.25
 

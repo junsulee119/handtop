@@ -1,5 +1,19 @@
 # Handtop changelog
 
+## v0.6.1
+Fixes and small additions: games find the controller even when started in desktop mode, Moonlight sees the handheld as one controller, a Date & time app with timezones, and rotation for an external monitor.
+
+- **Games see the controller when started in desktop mode** ([#11](https://github.com/junsulee119/handtop/issues/11)). The virtual Xbox pad ("Microsoft X-Box 360 pad") now exists all the time instead of only in gamepad mode, so a game that looks for controllers once at start finds it; pick it in the game's controller settings, start the game, then tap Start for gamepad mode. The pad stays idle outside gamepad mode: nothing reaches it in desktop or External Controller mode, and leaving gamepad mode releases every button and stops the game's vibration.
+- **Moonlight sees the handheld as one controller.** Moonlight from the Apps menu now ignores the built-in gamepad, which only ever gave the PC a silent extra controller; the handheld reaches it through the virtual pad as before. Moonlight itself is unchanged.
+- **New: Date & time** (Apps → Date & time). The local time and date, whether the clock is synchronised, and a timezone picker: by region and city, or type part of a city's name to find it. The taskbar clock can show 12- or 24-hour time. A new `TIMEZONE=` line in `wifi.txt` sets the timezone before the first boot (for example `TIMEZONE=Asia/Seoul`). Handtop used to stay on UTC.
+- **Display: rotate the external monitor** (90°, 180°, 270°), remembered per monitor like its resolution. Test shows it and "Keep" is offered only once the monitor reports the rotation; otherwise it switches back by itself after 15 s. Mirror always uses the monitor unrotated and brings the rotation back afterwards. After Keep, the picker says how to get the monitor back (Close, or pick a layout).
+- **Fixes:** in December, Apps → Theme's "Log out now" no longer ends up below the 640×480 screen; the Christmas snow no longer leaves a strip of snow at the handheld's size on an external monitor after the screens switch.
+- **Known limits.**
+  - *Moonlight player order:* a second controller plugged into the handheld can become player 2 behind the idle handheld pad when a stream starts in desktop mode. In Moonlight's settings, turn on **Force gamepad #1 always connected** to merge them into player 1.
+  - *`TIMEZONE=` in `wifi.txt`* comes with new images; on an updated card add the line yourself, or use the Date & time app.
+  - *Test required models* (RG35XX SP, RG40XX V, RG CubeXX): no test reports yet, so they stay "Test required"; new images are in the v0.6.1 "Test required" pre-release.
+- **For builders:** the new build step `build/07i-datetime.sh` installs the app and generates its polkit rule from `USER_NAME` (it allows only `org.freedesktop.timedate1.set-timezone`, only to the active local desktop session). Moonlight is started through `handtop-moonlight`, which sets `SDL_GAMECONTROLLER_IGNORE_DEVICES` for the profile's gamepad. `~/.config/rg35xxh/display-modes.json` entries can now be objects with `mode` and `transform` (old string entries still load). nwg-drawer is built with Go 1.27.5 (security fixes in Go's `encoding/json`, `mime` and `net/http`).
+
 ## v0.6.0
 Handtop starts running on other handhelds: the RG35XX SP, RG40XX V and RG CubeXX get their first images, waiting for testers. Plus the Reporter app, and a Christmas theme with snow.
 
