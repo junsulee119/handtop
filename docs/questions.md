@@ -5,7 +5,7 @@ What testers and users have run into, so the next person doesn't have to find ou
 ## Apps and the desktop
 
 ### The Controls app doesn't light up when I press a button
-That's by design: the drawing is for picking what a button does, not for testing it. A button lights up when the pointer is over it and it can be changed; click it to change it. Your buttons work if they work on the desktop. A clearer highlight and per-model drawings are planned ([apps/controls.md](apps/controls.md#planned)).
+That's by design: the drawing is for picking what a button does, not for testing it. A button lights up when the pointer is over it and it can be changed; click it to change it. Your buttons work if they work on the desktop. A live button test, a clearer highlight and per-model drawings are planned ([apps/controls.md](apps/controls.md#planned)).
 
 Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [RG35XX SP test report (#66)](https://github.com/junsulee119/handtop/issues/66).
 
@@ -51,6 +51,6 @@ Credit: Leprecon, [a comment on the v0.6.0 Reddit post](https://www.reddit.com/r
 ## Hardware
 
 ### Charging through a USB-C hub or dongle
-Reported on the RG35XX SP: with a keyboard and mouse on a USB-C dongle, the handheld didn't charge through the dongle. The SP has one USB-C port, and while it runs a keyboard or mouse it supplies power instead of taking it, so this is most likely the hardware. Charge first, or charge between sessions.
+On the RG35XX SP, a keyboard and mouse work through a USB-C dongle (even with no charger on it), but the handheld doesn't charge through it: tried with three dongles. The SP has one USB-C port, and while it runs a keyboard or mouse it supplies power instead of taking it; charging through a dongle would need USB Power Delivery, which this hardware doesn't have. Charge first, or charge between sessions.
 
-Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [the dongle find (#66)](https://github.com/junsulee119/handtop/issues/66#issuecomment-7546689302).
+Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [the dongle find](https://github.com/junsulee119/handtop/issues/66#issuecomment-7546689302) and [the follow-up tests](https://github.com/junsulee119/handtop/issues/66#issuecomment-7553683672) (#66).

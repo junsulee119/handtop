@@ -92,6 +92,7 @@ A profile can be linked to apps (Advanced → Profiles → **Apps…** → **Add
 ## Planned
 
 - **Show what can be changed.** The drawing doesn't show live button presses, and a tester read the still picture as "buttons don't work" (#66). Make the buttons that can be changed easier to spot, for example a slow breathing highlight in `status.lit` on every unlocked button, with the button under the pointer still drawn as pressed. Locked buttons stay still.
+- **A live button test.** A view that lights each button, stick and trigger as it is pressed, like Steam's controller test. Testers expect this from a drawn controller (#66). It could reuse the live stick feed (`rg35xxh-controls-sticks`) for buttons. Keep it separate from editing, so a lit button there always means "pressed" and on the Buttons page "can be changed".
 - **Per-model drawings.** Every model is drawn as the RG35XX H today (sticks hidden on models without them, one stick on the RG40XX V). Draw each model's own handheld: the RG35XX SP (clamshell), RG40XX V and RG CubeXX together. From then on, every newly supported model ships with its own drawing from its first release. The drawing is shared with the External Controller status screen (`art.py`), so both get it.
 
 ## Files
