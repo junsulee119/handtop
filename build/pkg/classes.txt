@@ -21,6 +21,14 @@ handtop-desktop  /usr/local/bin/handtop-moonlight
 handtop-desktop  /usr/local/bin/handtop-report-send
 handtop-desktop  /usr/local/sbin/handtop-report-online
 
+# ---- Handtop: Date & time (before the bin, polkit and share catch-alls) --------------------------
+handtop-desktop  /usr/local/bin/handtop-datetime
+handtop-desktop  /usr/local/lib/handtop-datetime/*
+handtop-desktop  /usr/local/share/applications/handtop-datetime.desktop
+handtop-desktop  /usr/local/share/icons/hicolor/scalable/apps/handtop-datetime.png
+handtop-core     /etc/polkit-1/rules.d/50-handtop-datetime.rules
+handtop-desktop  /etc/xdg/waybar/handtop-clock-12.jsonc
+
 # ---- Handtop: platform and model profiles (before core's bin and share catch-alls) --------------
 handtop-profiles /usr/local/bin/handtop-profile
 handtop-profiles /usr/local/lib/handtop-profile/*

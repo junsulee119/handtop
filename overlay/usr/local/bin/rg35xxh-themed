@@ -9,8 +9,9 @@ S="${XDG_STATE_HOME:-$HOME/.local/state}/rg35xxh/theme"
 val() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$S/theme.env" 2>/dev/null; }   # one theme.env value
 case "$1" in
   waybar)
-    [ ! -e "$C/waybar/style.css" ] && [ -r "$S/waybar.css" ] && exec waybar -s "$S/waybar.css"
-    exec waybar ;;
+    shift
+    [ ! -e "$C/waybar/style.css" ] && [ -r "$S/waybar.css" ] && exec waybar -s "$S/waybar.css" "$@"
+    exec waybar "$@" ;;
   mako)
     [ -e "$C/mako/config" ] && exec mako      # mako does not read /etc/xdg/mako/config by itself
     [ -r "$S/mako.conf" ] && exec mako -c "$S/mako.conf"

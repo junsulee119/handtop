@@ -472,6 +472,9 @@ def app_glyph(name, c=INK, w=3):
         v.line([(13, 30), (13, 43), (43, 43), (43, 30)], w, c)
         v.line([(28, 10), (28, 34)], w, c)
         v.line([(19, 25), (28, 34), (37, 25)], w, c)
+    elif name == "datetime":
+        v.ellipse(11, 11, 45, 45, outline=c, width=w)
+        v.line([(28, 18), (28, 28), (35, 32)], w, c)
     elif name == "reporter":
         # a light bulb with a "!" inside: round glass, a neck, two base lines
         v.arc(28, 22, 12, 140, 400, w, c)

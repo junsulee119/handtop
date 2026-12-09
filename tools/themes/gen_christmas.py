@@ -282,6 +282,13 @@ def app_glyph(name, w=3.0):
         v.line([(10, 31), (10, 46), (46, 46), (46, 31)], w, C)
         v.line([(28, 8), (28, 33)], w * 1.2, G)
         v.line([(19, 25), (28, 35), (37, 25)], w * 1.2, G)
+    elif name == "datetime":                                       # a bedside alarm clock
+        v.ellipse(13, 14, 43, 44, outline=C, width=w)
+        v.line([(28, 21), (28, 29), (34, 33)], w, G)
+        v.line([(18, 42), (15, 46)], w, C)
+        v.line([(38, 42), (41, 46)], w, C)
+        v.line([(11, 16), (18, 10)], w, G)
+        v.line([(38, 10), (45, 16)], w, G)
     elif name == "reporter":                                       # a string-light bulb with a "!"
         v.arc(28, 25, 13, 130, 410, w, C)
         v.line([(19.5, 34.5), (22.5, 39.5), (33.5, 39.5), (36.5, 34.5)], w, C)

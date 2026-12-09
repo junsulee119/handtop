@@ -1,18 +1,74 @@
 #!/bin/bash
-# Import Wi-Fi settings from wifi.txt on the boot partition into NetworkManager,
-# then blank the password in the file. Runs at boot (rg35xxh-wifi-import.service).
+# Import the timezone and Wi-Fi settings from wifi.txt on the boot partition, then
+# blank the password in the file. Runs at boot (rg35xxh-wifi-import.service).
 set -uo pipefail
 WIFI_FILE="${WIFI_FILE:-/boot/firmware/wifi.txt}"
 NMCLI="${NMCLI:-nmcli}"
 IW="${IW:-iw}"
+TIMEDATECTL="${TIMEDATECTL:-timedatectl}"
+STATE_DIR="${WIFI_IMPORT_STATE_DIR:-/var/lib/rg35xxh}"
 log() { echo "rg35xxh-wifi-import: $*"; }
 
 [ -f "$WIFI_FILE" ] || { log "no $WIFI_FILE"; exit 0; }
 
 # Windows editors: strip BOM and CR.
-content="$(sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' "$WIFI_FILE")"
+if ! content="$(sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' "$WIFI_FILE")"; then
+  log "could not read $WIFI_FILE"
+  exit 0
+fi
 get() { printf '%s\n' "$content" | sed -n "s/^[[:space:]]*$1[[:space:]]*=//p" | head -n1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sed -E 's/^"(.*)"$/\1/'; }
 SSID="$(get SSID)"; PASSWORD="$(get PASSWORD)"; COUNTRY="$(get COUNTRY)"
+TIMEZONE="$(get TIMEZONE)"
+
+# Serialize the marker check, timedated call and write, including runs started by hand.
+import_timezone() (
+  marker="$STATE_DIR/wifi-timezone"
+  [ -n "$TIMEZONE" ] || [ -e "$STATE_DIR" ] || return 0
+  if ! mkdir -p -- "$STATE_DIR" || ! [ -r "$STATE_DIR" ] || ! [ -x "$STATE_DIR" ]; then
+    log "cannot access timezone state directory; keeping current timezone"
+    return
+  fi
+  [ -n "$TIMEZONE" ] || [ -e "$marker" ] || [ -L "$marker" ] || return 0
+  if ! { exec 9>>"$STATE_DIR/wifi-timezone.lock"; } || ! flock -n 9; then
+    log "cannot lock timezone import; keeping current timezone"
+    return
+  fi
+
+  if [ -e "$marker" ] || [ -L "$marker" ]; then
+    if [ -L "$marker" ] || ! [ -f "$marker" ] || ! last="$(cat -- "$marker")" ||
+       ! [[ "$last" =~ ^[A-Za-z0-9_+.-]+(/[A-Za-z0-9_+.-]+)*$ ]]; then
+      log "cannot read timezone marker; keeping current timezone"
+      return
+    fi
+    [ "$TIMEZONE" != "$last" ] || return 0
+    if [ -z "$TIMEZONE" ]; then
+      rm -- "$marker" && sync -- "$STATE_DIR" || log "could not clear timezone marker"
+      return
+    fi
+  fi
+
+  # Stage the marker in the same directory. A failure to stage it leaves the timezone alone.
+  if ! tmp_zone="$(mktemp "$STATE_DIR/.wifi-timezone.XXXXXX")"; then
+    log "could not stage timezone marker; keeping current timezone"
+    return
+  fi
+  trap 'rm -f -- "$tmp_zone"' EXIT
+  if ! printf '%s\n' "$TIMEZONE" > "$tmp_zone" || ! sync -- "$tmp_zone"; then
+    log "could not write timezone marker; keeping current timezone"
+    return
+  fi
+  # timedated validates the name. The file value is always a single argument after the verb.
+  if ! timeout -k 1s "${TIMEZONE_TIMEOUT:-5s}" "$TIMEDATECTL" --no-ask-password -- set-timezone "$TIMEZONE"; then
+    log "could not apply TIMEZONE from wifi.txt"
+    return
+  fi
+  if mv -fT -- "$tmp_zone" "$marker" && sync -- "$STATE_DIR"; then
+    log "applied TIMEZONE from wifi.txt"
+  else
+    log "applied TIMEZONE but could not save its marker"
+  fi
+)
+import_timezone
 
 if [ -n "$COUNTRY" ] && command -v "$IW" >/dev/null; then
   "$IW" reg set "$COUNTRY" 2>/dev/null && log "regulatory domain: $COUNTRY"

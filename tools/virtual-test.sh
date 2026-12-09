@@ -192,6 +192,9 @@ VIEWS = {
     "music": (("music", "rg35xxh-music"),),
     "files": (("files", "thunar"),),
     "reporter": (("reporter", "handtop-report"),),
+    "datetime": (("datetime", "handtop-datetime", "--preview", "home"),
+                 ("datetime-regions", "handtop-datetime", "--preview", "regions"),
+                 ("datetime-cities", "handtop-datetime", "--preview", "cities")),
 }
 MESSAGE = re.compile(r"-> ((\w+)[@#]\d+)\.(\w+)\((.*)\)$")
 TRACE = re.compile(r"^\[\s*\d+\.\d+\]")

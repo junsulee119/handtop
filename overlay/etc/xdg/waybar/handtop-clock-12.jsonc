@@ -1,0 +1,4 @@
+{
+  "include": "/etc/xdg/waybar/config.jsonc",
+  "clock": { "format": "{:%I:%M %p}" }
+}

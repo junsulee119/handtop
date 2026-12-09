@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests rg35xxh-wifi-import with a fake nmcli (no network changes). Uses work/test-wifi/.
+# Tests rg35xxh-wifi-import without touching the network or system timezone. Uses work/test-wifi/.
 set -euo pipefail
 source "$(dirname "$(realpath "$0")")/../build/config.sh"
 T="$WORK/test-wifi"; [ -e "$T" ] && safe_rm -r "$T"; mkdir -p "$T"
@@ -19,7 +19,23 @@ case "$*" in
 esac
 exit 0
 N
-chmod +x "$T/nmcli"
+cat > "$T/timedatectl" <<'N'
+#!/bin/sh
+d=$(dirname "$0")
+[ "$#" = 4 ] && [ "$1" = --no-ask-password ] && [ "$2" = -- ] && [ "$3" = set-timezone ] || exit 2
+echo "$4" >> "$d/timezone.log"
+case "${FAIL_TIMEZONE:-}" in
+  bus) echo "Failed to connect to bus" >&2; exit 1 ;;
+  timeout) exec sleep 30 ;;
+esac
+case "$4" in
+  Asia/Seoul|America/Argentina/Buenos_Aires|Europe/Berlin|UTC)
+    printf '%s\n' "$4" > "$d/current-zone" ;;
+  *) echo "Unknown timezone" >&2; exit 1 ;;
+esac
+N
+chmod +x "$T/nmcli" "$T/timedatectl"
+export WIFI_IMPORT_STATE_DIR="$T/state" TIMEDATECTL="$T/timedatectl"
 S="$TOP/overlay/usr/local/sbin/rg35xxh-wifi-import"
 fail=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
@@ -70,5 +86,68 @@ check "empty template does nothing" "! grep -q 'connection' '$T/calls.log' && cm
 printf 'SSID="Cafe Net"\nPASSWORD="pa ss"\n' > "$T/wifi5.txt"; : > "$T/calls.log"
 WIFI_FILE="$T/wifi5.txt" NMCLI="$T/nmcli" IW=true bash "$S" > "$T/out5.txt"
 check "quotes stripped" "grep -q 'con-name wifi-Cafe Net (importing) ssid Cafe Net wifi-sec.key-mgmt wpa-psk wifi-sec.psk pa ss ' '$T/calls.log'"
+
+# A BOM and CRLF from Windows, with TIMEZONE before the other settings.
+marker="$WIFI_IMPORT_STATE_DIR/wifi-timezone"
+zone_file="$T/zone-wifi.txt"
+zone_import() {
+  WIFI_FILE="$zone_file" NMCLI="$T/nmcli" IW=true bash "$S" > "$T/zone-out.txt" 2>&1
+}
+wifi_attempt() {
+  : > "$T/calls.log"
+  printf 'SSID=Timezone Test\nTIMEZONE=%s\n' "$1" > "$zone_file"
+}
+printf '\xEF\xBB\xBFTIMEZONE=Asia/Seoul\r\nSSID=Timezone Test\r\n' > "$zone_file"
+zone_import
+check "Windows file applies timezone and saves marker" "grep -Fxq Asia/Seoul '$marker' && grep -Fxq Asia/Seoul '$T/current-zone'"
+check "Wi-Fi import keeps the TIMEZONE line" "grep -Fxq TIMEZONE=Asia/Seoul '$zone_file'"
+
+: > "$T/timezone.log"
+zone_import
+check "same timezone is skipped on the next boot" "[ ! -s '$T/timezone.log' ]"
+"$TIMEDATECTL" --no-ask-password -- set-timezone Europe/Berlin   # a later manual change
+: > "$T/timezone.log"
+zone_import
+check "same file value preserves the manual timezone" "[ ! -s '$T/timezone.log' ] && grep -Fxq Europe/Berlin '$T/current-zone'"
+
+sed -i 's@^TIMEZONE=.*@TIMEZONE=America/Argentina/Buenos_Aires@' "$zone_file"
+: > "$T/calls.log"
+zone_import
+check "a new nested zone applies with imported SSID" "grep -Fxq America/Argentina/Buenos_Aires '$marker' && grep -Fxq America/Argentina/Buenos_Aires '$T/current-zone' && [ ! -s '$T/calls.log' ]"
+
+printf 'TIMEZONE=UTC\n' > "$zone_file"
+zone_import
+check "UTC applies without an SSID" "grep -Fxq UTC '$marker' && grep -Fxq UTC '$T/current-zone' && [ ! -s '$T/calls.log' ]"
+: > "$T/timezone.log"
+printf 'TIMEZONE=\n' > "$zone_file"
+zone_import
+check "empty timezone just clears the marker" "[ ! -e '$marker' ] && [ ! -s '$T/timezone.log' ] && grep -Fxq UTC '$T/current-zone'"
+printf 'TIMEZONE=UTC\n' > "$zone_file"
+zone_import
+check "restoring the removed value reapplies it" "grep -Fxq UTC '$T/timezone.log' && grep -Fxq UTC '$marker'"
+
+wifi_attempt "Moon/Sea_of_Tranquility"
+zone_import
+check "unknown timezone is logged and Wi-Fi still imports" "grep -Fq 'could not apply TIMEZONE' '$T/zone-out.txt' && grep -Fq 'connection add' '$T/calls.log'"
+check "a refused timezone leaves the marker and timezone alone" "grep -Fxq UTC '$marker' && grep -Fxq UTC '$T/current-zone'"
+
+wifi_attempt "Asia/Seoul"
+FAIL_TIMEZONE=bus zone_import
+check "D-Bus failure leaves marker and Wi-Fi still imports" "grep -Fq 'could not apply TIMEZONE' '$T/zone-out.txt' && grep -Fxq UTC '$marker' && grep -Fq 'connection add' '$T/calls.log'"
+
+wifi_attempt "Asia/Seoul"
+TIMEDATECTL="$T/missing" zone_import
+check "missing timedatectl leaves marker and Wi-Fi still imports" "grep -Fq 'could not apply TIMEZONE' '$T/zone-out.txt' && grep -Fxq UTC '$marker' && grep -Fq 'connection add' '$T/calls.log'"
+
+wifi_attempt "Asia/Seoul"
+TIMEZONE_TIMEOUT=0.1s FAIL_TIMEZONE=timeout zone_import
+check "a timed-out request leaves marker and Wi-Fi still imports" "grep -Fq 'could not apply TIMEZONE' '$T/zone-out.txt' && grep -Fxq UTC '$marker' && grep -Fq 'connection add' '$T/calls.log'"
+
+mv "$marker" "$T/old-marker"
+mkdir "$marker"       # can't be read as a marker, even when running the tests as root
+wifi_attempt "Asia/Seoul"
+: > "$T/timezone.log"
+zone_import
+check "unreadable marker preserves manual choice and Wi-Fi imports" "grep -Fq 'cannot read timezone marker' '$T/zone-out.txt' && [ ! -s '$T/timezone.log' ] && grep -Fq 'connection add' '$T/calls.log'"
 safe_rm -r "$T"
 exit $fail

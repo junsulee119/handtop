@@ -92,7 +92,7 @@ The next Theme app reads themes as `.handtop-theme` files (a zip: `theme.json` +
 
 | Module | Does |
 |---|---|
-| `schema.py` | The contract, schema 1: 13 palette colours, 115 per-part colours each with a rule that derives it from the palette, 173 image slots (fixed name, size, required / optional / generated, which may be `"system"`), renameable default apps, import limits |
+| `schema.py` | The contract, schema 1: 13 palette colours, 115 per-part colours each with a rule that derives it from the palette, 196 image slots (fixed name, size, required / optional / generated, which may be `"system"`), renameable default apps, import limits |
 | `theme.py` | Reads and checks `theme.json`, checks every image, and fills in what a theme leaves out: palette colours from its base theme (`handtop-dark` / `handtop-light`), part colours from its own palette, images from the base (or made from the theme's own: shake frames, 22 / 20 px app icons); a wallpaper image is never inherited |
 | `pngcheck.py` | PNG check without a decoder (chunk CRCs, IHDR, image data inflated with a hard limit), then a full decode with GdkPixbuf |
 | `imgops.py` | GdkPixbuf: smooth downscale (HYPER) for small app icons, the sideways shift for shake frames. No Pillow on the device |

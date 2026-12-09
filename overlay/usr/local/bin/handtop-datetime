@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+"""Open Date & time from the Apps menu."""
+
+import fcntl
+import os
+from pathlib import Path
+import sys
+
+from gi.repository import GLib
+
+sys.path.insert(0, "/usr/local/lib/handtop-datetime")
+
+
+def main():
+    from handtop_datetime.app import run
+
+    if len(sys.argv) > 1:  # The preview uses no system settings and needs no session lock.
+        run()
+        return
+    path = Path(GLib.get_user_runtime_dir()) / "handtop-datetime.lock"
+    fd = os.open(path, os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        run()
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    main()

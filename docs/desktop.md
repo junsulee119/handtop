@@ -114,7 +114,7 @@ Selection rule: light apps for 1 GB RAM; Qt apps preferred where equal, since mo
 | System | `htop`, `git`, `zram-tools`, `systemd-timesyncd` | zram = compressed RAM swap |
 | Fonts | `fonts-noto-core`, `fonts-noto-cjk`, `fonts-noto-color-emoji` | CJK and emoji rendering |
 
-Locale `en_US.UTF-8`, timezone UTC (change with `sudo timedatectl set-timezone Area/City`).
+Locale `en_US.UTF-8`. The timezone starts at UTC. Choose yours in [Apps → Date & time](apps/datetime.md).
 
 Heavy web browsing is the expected weak point (1 GB RAM).
 

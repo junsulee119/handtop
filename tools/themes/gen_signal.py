@@ -277,6 +277,10 @@ def app_glyph(name, w=3.2):
         v.line([(10, 30), (10, 46), (46, 46), (46, 30)], w, INK)
         v.rrect(25, 8, 31, 26, 0, fill=RED)
         v.poly([(17, 24), (39, 24), (28, 37)], fill=RED)
+    elif name == "datetime":
+        v.ellipse(9, 9, 47, 47, fill=INK)
+        v.line([(28, 18), (28, 28), (35, 28)], w, WHITE)
+        v.ellipse(25, 25, 31, 31, fill=RED)
     elif name == "reporter":                                       # a black bulb outline with a red "!"
         v.arc(28, 22, 13, 140, 400, w, INK)
         v.line([(18, 30.4), (21, 37), (21, 40), (35, 40), (35, 37), (38, 30.4)], w, INK)

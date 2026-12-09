@@ -604,6 +604,14 @@ def app(name):
             n.hline(8 + i, 18 - i, 8 + i, "V")
         n.vline(11, 0, 7, "E")
         a.paste(n.outlined("K"), 0, 0)
+    elif name == "datetime":
+        window(a, 1, 2, 26, 25, content="S")
+        a.box(6, 10, 21, 22, "G")
+        a.rect(7, 11, 20, 21, "W")
+        a.hline(9, 18, 12, "S")
+        a.vline(13, 13, 16, "N")
+        a.hline(13, 17, 16, "N")
+        a.px(13, 19, "G")
     elif name == "reporter":
         # a light bulb with a black "!": yellow glass with a white glint, a grey screw base
         n = Art(28, 28)

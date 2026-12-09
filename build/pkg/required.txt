@@ -13,6 +13,10 @@ handtop-desktop    /usr/local/lib/rg35xxh-update/handtop_update/*.py            
 handtop-desktop    /usr/local/lib/rg35xxh-theme/handtop_theme/*.py              17
 handtop-desktop    /usr/local/lib/rg35xxh-media/handtop_media/*.py               7
 handtop-desktop    /usr/local/lib/handtop-report/handtop_report/*.py            11
+# Date & time (07i)
+handtop-core       /etc/polkit-1/rules.d/50-handtop-datetime.rules             1
+handtop-desktop    /usr/local/lib/handtop-datetime/handtop_datetime/*.py         4
+handtop-desktop    /usr/local/share/icons/hicolor/scalable/apps/handtop-datetime.png 1
 handtop-desktop    /usr/share/rg35xxh/themes/*/theme.json                       10
 handtop-desktop    /usr/share/icons/Handtop/index.theme                          1
 handtop-desktop    /usr/local/bin/nwg-drawer                                     1

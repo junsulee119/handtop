@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Date & time
+Comment=See the local time and choose a timezone
+Exec=handtop-datetime
+Icon=handtop-datetime
+Terminal=false
+Categories=Settings;

@@ -185,7 +185,7 @@ BORDERS = (1, 3)                 # line width multiplier (taskbar line, notifica
 INPUT_MODES = ("desktop", "gamepad", "bt", "wired")
 SHAKES = (-2, -1, 1, 2)
 HANDTOP_APPS = ("theme", "external-controller", "display", "enable-ssh", "recenter-sticks", "controls",
-                "videos", "music", "update", "reporter")
+                "videos", "music", "update", "reporter", "datetime")
 DEFAULT_APPS = ("foot", "thunar", "mousepad", "chromium", "htop", "micro", "qpdfview", "xarchiver",
                 "blueman", "ristretto")
 APP_ICON_NAMES = {            # slot -> icon name looked up by GTK / labwc / Waybar
@@ -194,6 +194,7 @@ APP_ICON_NAMES = {            # slot -> icon name looked up by GTK / labwc / Way
     "recenter-sticks": "rg35xxh-recenter-sticks", "controls": "rg35xxh-controls",
     "videos": "rg35xxh-videos", "music": "rg35xxh-music", "update": "rg35xxh-update",
     "reporter": "handtop-report",
+    "datetime": "handtop-datetime",
     "foot": "foot", "thunar": "org.xfce.thunar", "mousepad": "org.xfce.mousepad",
     "chromium": "chromium", "htop": "htop", "micro": "micro", "qpdfview": "qpdfview",
     "xarchiver": "xarchiver", "blueman": "blueman", "ristretto": "org.xfce.ristretto",

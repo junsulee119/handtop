@@ -9,14 +9,78 @@
 #   - ends with the session (no Wayland socket left)
 # Each exit is logged with its status to waybar.log (the autostart's redirection).
 R="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+pidfile="$R/rg35xxh-waybar.pid"
+
+clock_format() {
+  config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+  # Waybar also checks its explicit config directory and the legacy user locations.
+  for dir in "${WAYBAR_CONFIG_DIR:-}" "$config_home/waybar" "$HOME/.config/waybar" "$HOME/waybar"; do
+    [ -n "$dir" ] || continue
+    if [ -e "$dir/config" ] || [ -e "$dir/config.jsonc" ]; then
+      echo custom
+      return
+    fi
+  done
+  pref="$config_home/rg35xxh/clock-format"
+  if [ -f "$pref" ] && [ "$(cat "$pref" 2>/dev/null)" = 12 ]; then
+    echo 12
+  else
+    echo 24
+  fi
+}
+
+reload_waybar() {
+  supervisor=$(pgrep -u "$(id -u)" -L -F "$pidfile" -fx '/bin/sh /usr/local/bin/rg35xxh-waybar') ||
+    return 1
+  kill -USR1 "$supervisor"
+}
+
+case "${1:-}" in
+  --clock-format) clock_format; exit ;;
+  --reload) reload_waybar; exit ;;
+esac
+
+child=
+reload=0
+stop_child() {
+  [ -z "$child" ] || kill -TERM "$child" 2>/dev/null || :
+}
+stop_supervisor() {
+  trap '' USR1 TERM INT HUP
+  stop_child
+  [ -z "$child" ] || wait "$child" 2>/dev/null
+  exit 0
+}
+trap stop_supervisor TERM INT HUP
+trap 'reload=1; stop_child' USR1
+# Keep the taskbar available if the runtime file cannot be opened for reload requests.
+if command exec 9>>"$pidfile"; then
+  flock -n 9 || exit 0
+  printf '%s\n' "$$" > "$pidfile"
+fi
+
 wait_s=1
 while :; do
   start=$(date +%s)
-  rg35xxh-themed waybar
-  rc=$?
+  reload=0
+  set --
+  if [ "$(clock_format)" = 12 ]; then
+    set -- -c /etc/xdg/waybar/handtop-clock-12.jsonc
+  fi
+  rg35xxh-themed waybar "$@" 9>&- &
+  child=$!
+  # A request can arrive between reading the preference and starting Waybar.
+  [ "$reload" -eq 0 ] || stop_child
+  while :; do
+    wait "$child"
+    rc=$?
+    # Dash can return from wait when it handles USR1, before the child exits.
+    [ "$reload" -eq 1 ] && [ "$rc" -gt 128 ] && kill -0 "$child" 2>/dev/null || break
+  done
+  child=
   [ -S "$R/${WAYLAND_DISPLAY:-wayland-0}" ] || exit 0
   ran=$(( $(date +%s) - start ))
-  if [ "$rc" -eq 143 ]; then          # stopped on purpose (SIGTERM: theme switch): no backoff
+  if [ "$reload" -eq 1 ] || [ "$rc" -eq 143 ]; then  # a format or theme switch: no backoff
     wait_s=1
   elif [ "$ran" -lt 10 ]; then
     wait_s=$((wait_s * 2)); [ "$wait_s" -gt 60 ] && wait_s=60

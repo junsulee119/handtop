@@ -24,7 +24,7 @@ _HL = "src/theme/art/icons/Handtop-Light"
 _APP_FILES = {"theme": "app-theme", "external-controller": "app-external-controller",
               "display": "app-display", "enable-ssh": "app-ssh", "recenter-sticks": "app-recenter",
               "controls": "app-controls", "videos": "app-videos", "music": "app-music",
-              "update": "app-update", "reporter": "app-reporter"}
+              "update": "app-update", "reporter": "app-reporter", "datetime": "app-datetime"}
 
 
 def sources(repo, light):

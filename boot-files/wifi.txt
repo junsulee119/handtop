@@ -5,3 +5,5 @@ SSID=
 PASSWORD=
 # Optional: two-letter country code for Wi-Fi channels (e.g. US, GB, DE, JP)
 COUNTRY=
+# Optional: your timezone, e.g. Asia/Seoul, Europe/Berlin, America/New_York (default UTC)
+TIMEZONE=

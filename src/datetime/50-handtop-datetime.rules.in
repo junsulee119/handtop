@@ -1,0 +1,7 @@
+// The build fills in the Handtop desktop account from USER_NAME.
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.freedesktop.timedate1.set-timezone" &&
+        subject.local && subject.active && subject.user === @DESKTOP_USER@) {
+        return polkit.Result.YES;
+    }
+});
