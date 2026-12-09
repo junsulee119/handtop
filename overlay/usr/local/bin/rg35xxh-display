@@ -21,28 +21,35 @@ While the picker is open only the handheld screen is on (the external display is
 pointer cannot end up on the monitor (flag file rg35xxh-display-picker in $XDG_RUNTIME_DIR); the
 chosen or saved mode's layout follows when it closes.
 
-Resolution & refresh rate: per monitor (make + model + serial) in ~/.config/rg35xxh/display-modes.json,
+Resolution, refresh rate and rotation are kept per monitor (make + model + serial) in
+~/.config/rg35xxh/display-modes.json. The current transform is preserved until a rotation is kept.
+Mirror uses normal on the monitor and remembers its original transform for the other layouts.
+Without a kept mode, the default is
 otherwise the monitor's preferred mode if the handheld can drive it, else the largest listed mode at
 the rate closest to 60 Hz (a 1920x1200 monitor offers 1920x1200 as preferred, but the H700's HDMI
 lists only lower modes; asking for it left the monitor in an unlisted mode with no taskbar, 2026-11-06).
 Every mode is set explicitly from the monitor's list, never with --preferred.
 
-After each layout change the result is checked: the monitor must be on in a listed mode. If not, the
-default mode is tried once; if that fails too, the handheld screen is turned on (so there is always a
+After each layout change the result is checked: the monitor must be on in a listed mode with the
+wanted transform. A rejected rotation is retried at normal, then the default mode is tried if
+needed. If that fails too, the handheld screen is turned on (so there is always a
 usable screen) and a notification says so. Then mako re-reads its outputs (makoctl reload: a toast
 open while its screen went away stayed frozen there and later ones never showed, 2026-11-06) and the
 pointer layout for the input daemon is written. Each change is logged to
-~/.local/state/session/display.log (kept across sessions, trimmed at 256 KB). The picker's Resolution / Refresh steppers and Test try a mode
-on the monitor (placed apart from the handheld, so the pointer stays on it) and switch back after
+~/.local/state/session/display.log (kept across sessions, trimmed at 256 KB). Test applies the
+chosen mode and rotation on the monitor (apart from the handheld), verifies both, and switches back after
 15 s unless kept (a real-time deadline; every wlr-randr and notify-send call has a time limit, so a
 slow or stuck one cannot hold the switch-back up for good). Refresh rates are passed exactly as the monitor lists them (e.g. 239.998 Hz): a
 rounded value is an "unknown mode" to wlr-randr.
 """
+import fcntl
 import json
+import math
 import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, "/usr/local/lib/handtop-profile")
@@ -60,6 +67,8 @@ except ImportError:
 
 INTERNAL = internal_output()
 MODES = ("monitor", "extend", "mirror")
+ROTATIONS = ("normal", "90", "180", "270")
+TRANSFORMS = ROTATIONS + ("flipped", "flipped-90", "flipped-180", "flipped-270")
 THEME_LIB = "/usr/local/lib/rg35xxh-theme"                     # rg35xxh-theme's code (colours)
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "rg35xxh")
 STATE = os.path.join(CONF, "display-mode")
@@ -69,7 +78,8 @@ PICKER_FLAG = os.path.join(RUN, "rg35xxh-display-picker")
 DOCKED_FLAG = os.path.join(RUN, "rg35xxh-docked")   # a monitor was connected in this session
 PICKER_PID = os.path.join(RUN, "rg35xxh-display-picker.pid")
 POINTER_LAYOUT = os.path.join(RUN, "rg35xxh-pointer-layout")   # for the input daemon's pointer speed
-MODES_FILE = os.path.join(CONF, "display-modes.json")          # resolution/refresh per monitor
+MODES_FILE = os.path.join(CONF, "display-modes.json")
+MIRROR_STATE = os.path.join(RUN, "rg35xxh-display-mirror.json")
 LOG = os.path.join(os.path.expanduser("~/.local/state/session"), "display.log")
 LOG_MAX = 256 * 1024
 CONFIRM = 15.0                                                 # s before a tested mode switches back
@@ -122,13 +132,14 @@ def preferred_mode(o):
 
 
 def summary(outs):
-    """One line per output: name on/off, current mode, number of modes, preferred mode."""
+    """Each output's state, mode, transform and mode list."""
     parts = []
     for n, o in outs.items():
         cur = current_mode(o)
         pref = preferred_mode(o)
         parts.append(f"{n} {'on' if o.get('enabled') else 'off'} "
-                     f"cur={mode_spec(cur) if cur else '-'} modes={len(o.get('modes', []))} "
+                     f"cur={mode_spec(cur) if cur else '-'} transform={output_transform(o) or '-'} "
+                     f"modes={len(o.get('modes', []))} "
                      f"pref={mode_spec(pref) if pref else '-'}")
     return "; ".join(parts) or "no outputs (wlr-randr failed?)"
 
@@ -148,6 +159,16 @@ def external(outs):
 
 def monitor_key(ext):
     return " ".join(str(ext.get(k) or "") for k in ("make", "model", "serial")).strip() or ext["name"]
+
+
+def matching_monitor(outs, ext):
+    current = outs.get(ext["name"])
+    return current if current and monitor_key(current) == monitor_key(ext) else None
+
+
+def output_transform(o):
+    transform = o.get("transform")
+    return transform if transform in TRANSFORMS else None
 
 
 def mode_spec(md):
@@ -171,31 +192,85 @@ def spec_text(spec):
     return f"{p[0]}x{p[1]} @ {int(rate) if rate == int(rate) else rate} Hz"
 
 
-def saved_modes():
+def read_json_dict(path):
     try:
-        with open(MODES_FILE) as f:
+        with open(path, encoding="utf-8-sig") as f:
             d = json.load(f)
         return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
 
 
-def saved_spec(ext):
-    """The kept mode for this monitor, if it still offers it."""
-    spec = saved_modes().get(monitor_key(ext))
+def saved_settings(ext):
+    """Read the kept mode and transform independently, including old mode-only entries."""
+    entry = read_json_dict(MODES_FILE).get(monitor_key(ext))
+    spec, transform = (entry.get("mode"), entry.get("transform")) if isinstance(entry, dict) else (entry, None)
     p = parse_spec(spec)
-    if p and any((md["width"], md["height"]) == p[:2] and abs(md["refresh"] - p[2]) < 0.01
-                 for md in ext.get("modes", [])):
-        return spec
-    return None
+    matches = [md for md in ext.get("modes", []) if p and (md["width"], md["height"]) == p[:2]
+               and abs(md["refresh"] - p[2]) < 0.01]
+    # Use the monitor's exact rate, including for an older entry with a rounded rate.
+    md = min(matches, key=lambda md: abs(md["refresh"] - p[2]), default=None)
+    return mode_spec(md) if md else None, transform if transform in ROTATIONS else None
 
 
-def save_spec(ext, spec):
-    d = saved_modes()
-    d[monitor_key(ext)] = spec
-    os.makedirs(CONF, exist_ok=True)
-    with open(MODES_FILE, "w") as f:
-        json.dump(d, f, indent=1)
+def atomic_json(path, data, *, durable=False):
+    directory = os.path.dirname(path)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,
+                                     prefix=os.path.basename(path) + ".", delete=False) as f:
+        tmp = f.name
+        try:
+            json.dump(data, f, indent=1)
+            if durable:
+                f.flush()
+                os.fsync(f.fileno())
+            f.close()
+            os.replace(tmp, path)
+        finally:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+    if durable:
+        try:
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError as e:
+            log(f"  could not sync the display settings directory: {e}")
+
+
+def save_spec(ext, spec, transform=None):
+    os.makedirs(os.path.dirname(MODES_FILE), exist_ok=True)
+    # Lock the read, merge and rename. Locking the JSON itself would lock the replaced inode.
+    with open(MODES_FILE + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        d = read_json_dict(MODES_FILE)
+        key = monitor_key(ext)
+        previous = d.get(key)
+        if transform is None and isinstance(previous, dict):
+            transform = previous.get("transform")
+        entry = {"mode": spec}
+        if transform in ROTATIONS:
+            entry["transform"] = transform
+        d[key] = entry
+        atomic_json(MODES_FILE, d, durable=True)
+
+
+def mirror_transforms():
+    state = read_json_dict(MIRROR_STATE)
+    transforms = state.get("transforms")
+    if state.get("session") == os.environ.get("LABWC_PID", "") and isinstance(transforms, dict):
+        return transforms
+    return {}
+
+
+def write_mirror_transforms(transforms):
+    try:
+        atomic_json(MIRROR_STATE, {"session": os.environ.get("LABWC_PID", ""), "transforms": transforms})
+    except OSError as e:
+        log(f"  could not record the transform before Mirror: {e}")
 
 
 def preferred_spec(ext):
@@ -224,12 +299,15 @@ def default_spec(ext):
 
 
 def wanted_spec(ext):
-    return saved_spec(ext) or default_spec(ext)
+    return saved_settings(ext)[0] or default_spec(ext)
 
 
-def mode_args(ext, spec=None):
+def mode_args(ext, spec=None, transform=None):
     spec = spec or wanted_spec(ext)
-    return ["--mode", spec + "Hz"] if spec else ["--preferred"]
+    args = ["--mode", spec + ("Hz" if "@" in spec else "")] if spec else ["--preferred"]
+    if transform is not None:
+        args.extend(("--transform", transform))
+    return args
 
 
 def resolutions(ext):
@@ -276,8 +354,8 @@ def enable_panel(outs, pos="0,0"):
 
 
 def mirror_size(outs):
-    md = panel_mode(outs, native=True)
-    return f"{md['width']}x{md['height']}"
+    w, h = logical_size(outs.get(INTERNAL, {}), panel_mode(outs, native=True))
+    return f"{w}x{h}"
 
 
 # Both run in the picker's UI loop, which also counts down a mode test: each has a time limit,
@@ -285,9 +363,13 @@ def mirror_size(outs):
 # (codebase audit 2026-10-30, M10).
 def randr(*args):
     try:
-        subprocess.run(["wlr-randr", *args], check=False, timeout=5)
+        subprocess.run(["wlr-randr", *args], check=True, timeout=5)
+        return True
     except (OSError, subprocess.SubprocessError) as e:
-        print(f"rg35xxh-display: wlr-randr {' '.join(args)}: {e}", file=sys.stderr)
+        msg = f"wlr-randr {' '.join(args)}: {e}"
+        print(f"rg35xxh-display: {msg}", file=sys.stderr)
+        log("  " + msg)
+        return False
 
 
 def notify(text):
@@ -330,45 +412,43 @@ def was_docked():
     return pid == os.environ.get("LABWC_PID", "")
 
 
-def apply(osk=None, why="apply"):
-    _apply(osk)
-    check(why)
+def apply(osk=None, why="apply", *, before_picker=None, restore=False):
+    outs = _apply(osk, before_picker=before_picker, restore=restore)
+    log(f"{why}: mode={mode()} picker={'yes' if picker_open() else 'no'} | {summary(outs)}")
     mako_reload()
-    write_pointer_layout()
+    write_pointer_layout(outs)
+    return outs
 
 
-def ext_ok(outs, name):
-    """The external output is on, in a mode from its own list."""
-    o = outs.get(name)
-    return bool(o and o.get("enabled") and current_mode(o))
+def ext_ok(o, transform):
+    return bool(o and o.get("enabled") and current_mode(o)
+                and (transform is None or output_transform(o) == transform))
 
 
-def check(why):
-    """After a layout change: the monitor, if it should be on, must be on in a listed mode. Try the
-    default mode once; failing that, keep the handheld screen on so a screen is always usable."""
+def check(ext, spec, transform, layout):
+    """Return the read-back state and whether the monitor accepted a usable configuration."""
     outs = outputs()
-    ext = external(outs)
-    log(f"{why}: mode={mode()} picker={'yes' if os.path.exists(PICKER_FLAG) else 'no'} | {summary(outs)}")
-    if ext is None or os.path.exists(PICKER_FLAG):
-        if not (outs.get(INTERNAL) or {}).get("enabled") and outs:
-            enable_panel(outs)
-            log("  handheld screen was off with no monitor: turned on")
-        return
+    current = matching_monitor(outs, ext)
+    wanted = transform or output_transform(ext)
+    if not current or ext_ok(current, wanted):
+        return outs, current is not None
     name = ext["name"]
-    if ext_ok(outs, name):
-        return
-    spec = f"{mirror_size(outs)}@60.000" if mode() == "mirror" else default_spec(ext)
-    log(f"  {name} not on in a listed mode; trying {spec}")
-    if spec:
-        randr("--output", name, "--on", *mode_args(ext, spec))
+    fallback = (f"{mirror_size(outs)}@60.000" if layout == "mirror" else default_spec(current))
+    if wanted not in (None, "normal") and output_transform(current) != wanted:
+        log(f"  {name} did not apply transform {wanted}; trying normal | {summary(outs)}")
+        randr("--output", name, "--on", *mode_args(current, spec, "normal"), "--pos", "0,0")
         outs = outputs()
-        if ext_ok(outs, name):
-            log(f"  ok: {summary(outs)}")
-            return
-    enable_panel(outs)
-    log(f"  still not: handheld screen kept on | {summary(outputs())}")
-    notify_later("The monitor did not accept a mode. Handheld screen stays on; pick another "
-                 "resolution in the Display app.", delay=1, ms=8000)
+        current = matching_monitor(outs, ext)
+        if not current or ext_ok(current, "normal") or fallback == spec:
+            return outs, ext_ok(current, "normal")
+        wanted = transform = "normal"
+    if fallback:
+        log(f"  {name} did not accept a mode with transform {wanted or 'unchanged'}; "
+            f"trying {fallback} | {summary(outs)}")
+        randr("--output", name, "--on", *mode_args(current, fallback, transform), "--pos", "0,0")
+        outs = outputs()
+        current = matching_monitor(outs, ext)
+    return outs, ext_ok(current, wanted)
 
 
 def mako_reload():
@@ -381,24 +461,24 @@ def mako_reload():
         pass
 
 
-def write_pointer_layout():
+def write_pointer_layout(outs=None):
     """The enabled outputs and a pointer speed factor for each (its diagonal vs. the handheld's),
     so the input daemon moves the pointer across a big screen in about the same time."""
-    for attempt in range(10):
-        rects = _rects(outputs())
+    if outs is None:
+        outs = outputs()
+    for _ in range(10):
+        rects = _rects(outs)
         if rects:
             break
         time.sleep(0.3)
+        outs = outputs()
     else:
         # Never hand the input daemon an empty layout (it would drop to speed x1 on a big
         # monitor, 2026-11-06): keep the last one and note it.
-        log(f"  pointer layout: no output on with a known mode, kept the previous one | {summary(outputs())}")
+        log(f"  pointer layout: no output on with a known mode, kept the previous one | {summary(outs)}")
         return
-    tmp = POINTER_LAYOUT + ".tmp"
     try:
-        with open(tmp, "w") as f:
-            json.dump(rects, f)
-        os.replace(tmp, POINTER_LAYOUT)
+        atomic_json(POINTER_LAYOUT, rects)
     except OSError:
         pass
 
@@ -423,37 +503,69 @@ def _rects(outs):
     return rects
 
 
-def _apply(osk=None):
+def _apply(osk=None, *, before_picker=None, restore=False):
     outs = outputs()
     ext = external(outs)
-    if ext is None:            # handheld only: kanshi already enabled the panel
+    picking = picker_open()
+    if ext is None or picking:
         enable_panel(outs)
-        return
-    name = ext["name"]
+        if ext:
+            randr("--output", ext["name"], "--off")
+        return outputs()
+
     m = mode()
     if osk is None:
         osk = os.path.exists(OSK_FLAG)
-    if os.path.exists(PICKER_FLAG):
-        # picker open: handheld only, so the pointer stays on it
+    if m != "monitor" and not outs.get(INTERNAL, {}).get("enabled"):
+        # The compositor only reports a panel's transform while it is on.
         enable_panel(outs)
-        randr("--output", name, "--off")
-    elif m == "monitor":
-        randr("--output", name, "--on", *mode_args(ext), "--pos", "0,0")
-        if osk:
-            enable_panel(outs, FAR)
-        else:
-            randr("--output", INTERNAL, "--off")
-    elif m == "extend":            # handheld below the monitor, centred (how the two usually sit)
-        randr("--output", name, "--on", *mode_args(ext), "--pos", "0,0")
-        # In layout coordinates: a 3840x2160 monitor at scale 2 is 1920x1080 there (audit M09)
-        o = outputs().get(name, ext)
-        cur = current_mode(o)
-        width, height = logical_size(o, cur) if cur else (1920, 1080)
-        panel_width, _ = logical_size(outs.get(INTERNAL, {}), panel_mode(outs, native=True))
-        enable_panel(outs, f"{max(0, (width - panel_width) // 2)},{height}")
+        outs = outputs() or outs
+        ext = matching_monitor(outs, ext)
+        if ext is None:
+            return outs
+
+    key = monitor_key(ext)
+    transforms = mirror_transforms()
+    original = transforms.get(key)
+    if original not in TRANSFORMS:
+        original = None
+    previous = None
+    if before_picker and matching_monitor(outs, before_picker):
+        previous = output_transform(before_picker)
+    if m == "mirror":
+        spec, transform = mirror_size(outs), "normal"
+        before = output_transform(ext) or previous
+        if original is None and before is not None:
+            transforms[key] = before
+            write_mirror_transforms(transforms)
     else:
-        randr("--output", name, "--on", "--mode", mirror_size(outs), "--pos", "0,0")
-        enable_panel(outs)
+        spec, transform = saved_settings(ext)
+        spec = spec or default_spec(ext)
+        transform = transform or original or (previous if restore else None)
+    randr("--output", ext["name"], "--on", *mode_args(ext, spec, transform), "--pos", "0,0")
+    applied, ok = check(ext, spec, transform, m)
+    monitor = matching_monitor(applied, ext)
+    if m != "mirror" and original is not None and ext_ok(monitor, transform):
+        del transforms[key]
+        write_mirror_transforms(transforms)
+
+    pos = "0,0"
+    if m == "extend" and ext_ok(monitor, None):
+        width, height = logical_size(monitor, current_mode(monitor))
+        panel_width, _ = logical_size(applied.get(INTERNAL, {}), panel_mode(applied, native=True))
+        pos = f"{max(0, (width - panel_width) // 2)},{height}"
+    elif m == "monitor" and ok and osk:
+        pos = FAR
+    if m == "monitor" and ok and not osk:
+        randr("--output", INTERNAL, "--off")
+    else:
+        enable_panel(applied or outs, pos)
+    result = outputs()
+    if not ok and monitor is not None:
+        log(f"  handheld screen kept on | {summary(result)}")
+        notify_later("The monitor did not accept a mode or rotation. Handheld screen stays on; "
+                     "pick another setting in the Display app.", delay=1, ms=8000)
+    return result
 
 
 def model_name(ext):
@@ -467,14 +579,37 @@ def describe(ext):
     return "  ·  ".join(x for x in (model_name(ext), spec_text(wanted_spec(ext) or "")) if x)
 
 
+def rotation_text(transform):
+    if transform in ROTATIONS[1:]:
+        return f"rotated {transform}°"
+    if transform and transform.startswith("flipped"):
+        angle = transform.removeprefix("flipped-")
+        return f"flipped {angle}°" if transform != "flipped" else "flipped"
+    return ""
+
+
+def result_text(m, outs):
+    ext = external(outs)
+    if ext and ext.get("enabled") and (current := current_mode(ext)):
+        return " · ".join(filter(None, (NAMES[m], spec_text(mode_spec(current)),
+                                        rotation_text(output_transform(ext)))))
+    return None
+
+
 def picker_running():
     try:
         with open(PICKER_PID) as f:
-            pid = int(f.read())
-        os.kill(pid, 0)
-        return pid
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return int(f.read())
     except (OSError, ValueError):
-        return None
+        pass
+    return None
+
+
+def picker_open():
+    return os.path.exists(PICKER_FLAG) and picker_running() is not None
 
 
 # ---------------------------------------------------------------------------------- drawing
@@ -566,7 +701,6 @@ def illustration(cr, m, cx, top, P, z=5):
 
 
 def rrect(cr, x, y, w, h, r):
-    import math
     cr.new_sub_path()
     cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
     cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
@@ -587,26 +721,31 @@ def text(cr, s, x, y, size, col, bold=False, align="left"):
         cr.show_text(line)
 
 
-CARD_H, CARD_Y, GAP, MARGIN = 150, 84, 14, 24
-LIST_Y, ROW_H = 262, 28
+CARD_H, CARD_Y, GAP, MARGIN = 150, 64, 14, 24
+LIST_Y, ROW_H = 238, 28
 SB_W = 12
 
 
 class PickerLayout:
     def __init__(self, width, height):
         self.card_width = (width - 2 * MARGIN - (len(MODES) - 1) * GAP) // len(MODES)
-        self.close = (width - MARGIN - 104, height - 70, 104, 40)
+        self.close = (width - MARGIN - 104, height - 52, 104, 40)
         self.test = (width - MARGIN - 110, LIST_Y, 110, 40)
         # Use extra width for both lists and extra height for whole rows.
         lists_width = self.test[0] - MARGIN - 24
         res_width = round(lists_width * 4 / 7)
-        rows = max(1, (self.close[1] - LIST_Y - 8) // ROW_H)
+        self.rotation_y = self.close[1] - 42
+        self.rotation_width = (width - 2 * MARGIN - 120 - 3 * 8) // len(ROTATIONS)
+        rows = max(1, (self.rotation_y - LIST_Y - 8) // ROW_H)
         self.res_list = (MARGIN, LIST_Y, res_width, ROW_H * rows)
         self.rate_list = (MARGIN + res_width + 12, LIST_Y, lists_width - res_width, ROW_H * rows)
         self.box = ((width - 440) // 2, (height - 208) // 2, 440, 208)
 
     def card_rect(self, i):
         return MARGIN + i * (self.card_width + GAP), CARD_Y, self.card_width, CARD_H
+
+    def rotation_rect(self, i):
+        return MARGIN + 120 + i * (self.rotation_width + 8), self.rotation_y, self.rotation_width, 34
 
 
 def button(cr, st, tid, rect, label, P, primary=False, enabled=True):
@@ -625,7 +764,7 @@ def button(cr, st, tid, rect, label, P, primary=False, enabled=True):
 
 def render(cr, st, P, width, height):
     """st: current, hover, info, remaining, ext (wlr-randr output or None),
-    res_sel, rate_sel, confirm ({"spec", "remaining"} or None). Clickable areas -> st["_t"]."""
+    res_sel, rate_sel, rotation_sel and confirm. Clickable areas -> st["_t"]."""
     st["_t"] = []
     layout = st["layout"] = PickerLayout(width, height)
     cr.set_source_rgb(*P["bg"])
@@ -636,8 +775,8 @@ def render(cr, st, P, width, height):
 
 
 def render_main(cr, st, P, layout):
-    text(cr, "External display", MARGIN, 46, 22, P["text"], bold=True)
-    text(cr, st["info"] or "Not connected. Your choice applies when one is.", MARGIN, 72, 13, P["dim"])
+    text(cr, "External display", MARGIN, 32, 22, P["text"], bold=True)
+    text(cr, st["info"] or "Not connected. Your choice applies when one is.", MARGIN, 54, 13, P["dim"])
     for i, m in enumerate(MODES):
         x, y, w, h = layout.card_rect(i)
         hot = st.get("hover") == ("card", i) or st.get("selected") == i
@@ -670,7 +809,7 @@ def render_main(cr, st, P, layout):
     text(cr, "Refresh rate", layout.rate_list[0] + 2, LIST_Y - 8, 12, P["dim"], bold=True)
     if ext and st.get("res_sel") is not None:
         res = resolutions(ext)
-        w_, h_, rates, pr = res[st["res_sel"]]
+        _, _, rates, pr = res[st["res_sel"]]
         listbox(cr, st, "res", layout.res_list, [(f"{w} x {h}", "recommended" if p is not None else "")
                                          for w, h, _r, p in res], st["res_sel"], P)
         ri = next((i for i, r in enumerate(rates) if abs(r - st["rate_sel"]) < 0.01), 0)
@@ -680,8 +819,7 @@ def render_main(cr, st, P, layout):
             rate_items.append((f"{int(rr) if rr == int(rr) else rr} Hz",
                                "*" if pr is not None and abs(r - pr) < 0.01 else ""))
         listbox(cr, st, "rate", layout.rate_list, rate_items, ri, P)
-        chosen = f"{w_}x{h_}@{st['rate_sel']:.3f}"
-        button(cr, st, "test", layout.test, "Test", P, primary=True, enabled=chosen != wanted_spec(ext))
+        button(cr, st, "test", layout.test, "Test", P, primary=True, enabled=candidate(st) is not None)
         pref = preferred_spec(ext)
         if pref:
             text(cr, "* recommended:\n" + spec_text(pref), layout.test[0] + 2, layout.test[1] + 66, 11, P["dim"])
@@ -693,6 +831,7 @@ def render_main(cr, st, P, layout):
         x, y, w, h = layout.res_list
         text(cr, "Connect a display", x + w / 2, y + h / 2 + 4, 13, P["dim"], align="center")
         button(cr, st, "test", layout.test, "Test", P, enabled=False)
+    render_rotation(cr, st, P, layout)
     # countdown / hint
     close_y = layout.close[1]
     rem = st.get("remaining")
@@ -701,8 +840,44 @@ def render_main(cr, st, P, layout):
         text(cr, f"Keeping {cur_name} in {max(0, int(rem + 0.999))} s", MARGIN, close_y + 14, 14, P["text"])
         progress(cr, MARGIN, close_y + 28, 360, rem / COUNTDOWN, P)
     else:
-        text(cr, "Pick a layout. Close keeps " + cur_name + ".", MARGIN, close_y + 24, 14, P["dim"])
+        hint = st.get("error") or st.get("notice") or "Pick a layout. Close keeps " + cur_name + "."
+        strong = st.get("error") or st.get("notice")
+        text(cr, hint, MARGIN, close_y + 24, 14, P["text"] if strong else P["dim"])
     button(cr, st, "close", layout.close, "Close", P)
+
+
+def render_rotation(cr, st, P, layout):
+    mirror = st["current"] == "mirror"
+    enabled = bool(st["ext"]) and not mirror
+    selected = st.get("rotation_sel") or st.get("rotation")
+    if mirror:
+        note = "Not used in Mirror"
+    elif enabled:
+        note = rotation_text(selected).capitalize() if selected not in ROTATIONS else "Counterclockwise"
+    else:
+        note = ""
+    text(cr, "Rotation", MARGIN, layout.rotation_y + 13, 12, P["dim"], bold=True)
+    text(cr, note, MARGIN, layout.rotation_y + 28, 11, P["dim"])
+    for i, rotation in enumerate(ROTATIONS):
+        target = ("rotation", rotation)
+        x, y, w, h = rect = layout.rotation_rect(i)
+        active = enabled and rotation == selected
+        hovered = enabled and st.get("hover") == target
+        rrect(cr, *rect, 8)
+        cr.set_source_rgb(*(P["accent"] if active else P["card_hi"] if hovered else P["btn"]))
+        cr.fill()
+        fg = P["bg"] if active else P["text"] if enabled else P["dim"]
+        cr.save()
+        cr.translate(x + w / 2 - 22, y + h / 2)
+        if rotation != "normal":
+            cr.rotate(math.radians(-int(rotation)))
+        icon = dict(P, body=fg) if enabled else dict(P, body=fg, desk=P["btn"], win=fg, bar=P["track"])
+        draw_pix(cr, "screen", -10, -6, 1, "upper", icon)
+        cr.restore()
+        label = "Normal" if rotation == "normal" else f"{rotation}°"
+        text(cr, label, x + w / 2 + 13, y + h / 2 + 4, 12, fg, bold=True, align="center")
+        if enabled:
+            st["_t"].append((target, rect))
 
 
 def progress(cr, x, y, w, frac, P):
@@ -775,7 +950,8 @@ def render_confirm(cr, st, P, box):
     cr.stroke()
     c = st["confirm"]
     text(cr, "Keep this mode?", x + 24, y + 42, 20, P["text"], bold=True)
-    text(cr, spec_text(c["spec"]) + " on the monitor", x + 24, y + 70, 14, P["text"])
+    result = " · ".join(filter(None, (spec_text(c["spec"]), rotation_text(c["transform"]))))
+    text(cr, result, x + 24, y + 70, 14, P["text"])
     text(cr, f"Switching back in {max(0, int(c['remaining'] + 0.999))} s", x + 24, y + 104, 13, P["dim"])
     progress(cr, x + 24, y + 116, w - 48, c["remaining"] / CONFIRM, P)
     keep = (x + w - 24 - 120, y + h - 24 - 40, 120, 40)
@@ -792,34 +968,186 @@ def hit(st, px, py):
 
 
 # ---------------------------------------------------------------------------------- picker
+def sync_selection(st):
+    """Select the kept mode and the orientation the monitor uses in this layout."""
+    ext = st["ext"]
+    st["rotation_sel"] = None
+    if not ext:
+        return
+    spec, saved_transform = saved_settings(ext)
+    if st["current"] == "mirror":
+        st["rotation"] = "normal"
+    else:
+        st["rotation"] = saved_transform or output_transform(ext)
+    st["saved_transform"] = saved_transform
+    st["kept_spec"] = spec or default_spec(ext)
+    res = resolutions(ext)
+    p = parse_spec(st["kept_spec"])
+    st["res_sel"] = next((i for i, r in enumerate(res) if p and r[:2] == p[:2]), 0) if res else None
+    st["rate_sel"] = p[2] if p else None
+    if p:
+        st["res_scroll"] = max(0, st["res_sel"] - 2)
+        rates = res[st["res_sel"]][2]
+        ri = next((i for i, r in enumerate(rates) if abs(r - st["rate_sel"]) < 0.01), 0)
+        st["rate_scroll"] = max(0, ri - 2)
+
+
+def candidate(st):
+    if st.get("res_sel") is None or st.get("cleanup") is not None:
+        return None
+    w, h = resolutions(st["ext"])[st["res_sel"]][:2]
+    spec = f"{w}x{h}@{st['rate_sel']:.3f}"
+    transform = st["rotation_sel"] or st["rotation"]
+    if (spec, transform) != (st["kept_spec"], st["rotation"]):
+        return spec, transform
+    return None
+
+
+def verified_monitor(outs, ext, spec, transform):
+    current = matching_monitor(outs, ext)
+    if ext_ok(current, transform) and output_transform(current) and mode_spec(current_mode(current)) == spec:
+        return current
+    return None
+
+
+def restore_picker(st, outs, kept, rejected):
+    """Restore the kept pair after rejection, then return to the handheld-only picker."""
+    ext = st["ext"]
+    current = matching_monitor(outs, ext)
+    st["cleanup"] = None
+    if not outs:
+        # Avoid acting on a connector whose monitor could have changed. Retry when it can be read.
+        st["cleanup"] = kept, rejected
+        st["restore"] = not kept
+        return
+    if not current:
+        return
+    prior = st["rotation"]
+    rotation_changed = prior is not None and prior != output_transform(current)
+    if not kept and (rejected or (current.get("enabled") and rotation_changed)):
+        transform = prior if rotation_changed and (current.get("enabled") or st["rotation_sel"]) else None
+        randr("--output", ext["name"], "--on", *mode_args(ext, st["kept_spec"], transform), "--pos", FAR)
+        outs = outputs(timeout=2)
+        current = matching_monitor(outs, ext)
+        st["restore"] = not ext_ok(current, prior)
+        log(f"  restore kept pair | {summary(outs)}")
+        if not current:
+            if not outs:
+                st["cleanup"] = kept, rejected
+            return
+    if not randr("--output", ext["name"], "--off"):
+        st["cleanup"] = kept, rejected
+    log(f"  picker after test | {summary(outputs(timeout=2))}")
+
+
+def test_mode(st):
+    chosen = candidate(st)
+    if chosen is None:
+        return
+    spec, transform = chosen
+    ext = st["ext"]
+    st["error"] = None
+    st["notice"] = None
+    if not matching_monitor(outputs(timeout=2), ext):
+        st["error"] = "Couldn't apply this rotation"
+        return
+    on = "normal" if st["current"] == "mirror" else st["rotation_sel"] or st["saved_transform"]
+    # Keep the monitor apart from the handheld while the confirmation is open.
+    ok = randr("--output", ext["name"], "--on", *mode_args(ext, spec, on), "--pos", FAR)
+    deadline = time.monotonic() + CONFIRM
+    outs = outputs(timeout=2)
+    log(f"test: mode={spec} transform={transform or 'unchanged'} | {summary(outs)}")
+    if ok and verified_monitor(outs, ext, spec, transform):
+        st["confirm"] = {"spec": spec, "transform": transform, "remaining": CONFIRM, "deadline": deadline}
+    else:
+        st["error"] = "Couldn't apply this rotation"
+        restore_picker(st, outs, False, True)
+        sync_selection(st)
+
+
+def end_test(st, keep, *, rejected=False, outs=None):
+    confirmation = st["confirm"]
+    st["confirm"] = None
+    if outs is None:
+        outs = outputs(timeout=2)
+    ext = st["ext"]
+    kept = False
+    if keep and time.monotonic() < confirmation["deadline"]:
+        current = verified_monitor(outs, ext, confirmation["spec"], confirmation["transform"])
+        if current:
+            try:
+                rotation = output_transform(current) if st["rotation_sel"] else None
+                save_spec(current, mode_spec(current_mode(current)), rotation)
+                st["info"] = describe(ext)
+                st["kept"] = kept = True
+                # While the picker is open only the handheld screen is on; say how to get the monitor back.
+                st["notice"] = "Kept. Close or pick a layout to use the monitor."
+            except OSError as e:
+                log(f"  could not save the tested display mode: {e}")
+                st["error"] = "Couldn't save this mode"
+        else:
+            rejected = True
+    if rejected:
+        st["error"] = "Couldn't apply this rotation"
+    log(f"test {'kept' if kept else 'cancelled'} | {summary(outs)}")
+    restore_picker(st, outs, kept, rejected)
+    sync_selection(st)
+
+
+def confirm_click(target, button):
+    if button == 3 or (button == 1 and target == "revert"):
+        return False
+    if button == 1 and target == "keep":
+        return True
+    return None
+
+
 def picker(auto):
+    with open(PICKER_PID, "a+") as pid_file:
+        try:
+            fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            other = picker_running()
+            if other and not auto:
+                try:
+                    os.kill(other, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+            return 0
+        pid_file.seek(0)
+        pid_file.truncate()
+        pid_file.write(str(os.getpid()))
+        pid_file.flush()
+        try:
+            if os.path.exists(PICKER_FLAG):
+                os.unlink(PICKER_FLAG)
+            return run_picker(auto)
+        finally:
+            if os.path.exists(PICKER_FLAG):
+                os.unlink(PICKER_FLAG)
+
+
+def run_picker(auto):
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
     gi.require_version("GtkLayerShell", "0.1")
     from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
 
-    other = picker_running()
-    if other:
-        if not auto:                      # the app again: close the open picker (toggle)
-            os.kill(other, signal.SIGTERM)
-        return 0
-    with open(PICKER_PID, "w") as f:
-        f.write(str(os.getpid()))
-
-    docked = external(outputs()) is not None
+    outs = outputs()
+    ext = external(outs)                 # a disabled output no longer reports its transform
+    docked = ext is not None
     if docked:
         open(PICKER_FLAG, "w").close()
-        apply(why="picker open")
+        outs = apply(why="picker open")
     P = palette()
-    outs = outputs()
-    ext = external(outs)
     st = {"current": mode(), "selected": None, "hover": None, "ext": ext,
           "info": describe(ext), "mirror_size": mirror_size(outs),
           "remaining": COUNTDOWN if (auto and docked) else None, "deadline": time.monotonic() + COUNTDOWN,
           "res_sel": None, "rate_sel": None, "confirm": None, "_t": []}
     moved = {"origin": None}
     done = {"v": False}
+    loop = GLib.MainLoop()
 
     win = Gtk.Window()
     GtkLayerShell.init_for_window(win)
@@ -847,31 +1175,28 @@ def picker(auto):
         if done["v"]:
             return
         done["v"] = True
-        if st["confirm"]:                         # a mode test still running: undo it
-            st["confirm"] = None
-            randr("--output", st["ext"]["name"], "--off")
+        if st["confirm"]:
+            end_test(st, False)
         if choice:
             save_mode(choice)
-        for f in (PICKER_FLAG, PICKER_PID):
-            try:
-                os.unlink(f)
-            except FileNotFoundError:
-                pass
-        if reapply and external(outputs()):
-            apply(why="picker closed" + (f", chose {choice}" if choice else ""))
+        try:
+            os.unlink(PICKER_FLAG)
+        except FileNotFoundError:
+            pass
+        outs = outputs()
+        if reapply and external(outs):
+            outs = apply(why="picker closed" + (f", chose {choice}" if choice else ""),
+                         before_picker=st["ext"], restore=st.get("restore", False))
         # One toast for what changed, after the final layout, so it shows on the screen in use (a
         # toast while the picker is open shows on the handheld for 2.5 s while you look at the
         # monitor, 2026-11-06).
-        outs = outputs()
-        ext = external(outs)
         if choice or st.get("kept"):
             m = choice or st["current"]
-            if ext:
-                spec = wanted_spec(ext) if m != "mirror" else f"{mirror_size(outs)}@60.000"
-                notify_later(NAMES[m] + "  ·  " + spec_text(spec))
-            else:
+            if result := result_text(m, outs):
+                notify_later(result)
+            elif not external(outs):
                 notify(NAMES[m] + " (applies when a display is connected)")
-        Gtk.main_quit()
+        loop.quit()
 
     def on_draw(w, cr):
         render(cr, st, P, w.get_allocated_width(), w.get_allocated_height())
@@ -895,29 +1220,14 @@ def picker(auto):
             st["hover"] = h
             area.queue_draw()
 
-    def sync_sel():
-        """Steppers show the monitor's kept (or preferred) mode."""
-        ext = st["ext"]
-        if not ext:
-            return
-        res = resolutions(ext)
-        p = parse_spec(wanted_spec(ext) or "")
-        st["res_sel"] = next((i for i, r in enumerate(res) if p and r[:2] == p[:2]), 0) if res else None
-        st["rate_sel"] = p[2] if p else (res[0][2][0] if res else None)
-        if st["res_sel"] is not None:
-            st["res_scroll"] = max(0, st["res_sel"] - 2)
-            rates = res[st["res_sel"]][2]
-            ri = next((i for i, r in enumerate(rates) if abs(r - st["rate_sel"]) < 0.01), 0)
-            st["rate_scroll"] = max(0, ri - 2)
-
-    sync_sel()
+    sync_selection(st)
 
     def pick_res(i):
         res = resolutions(st["ext"])
         st["res_sel"] = i
         st["rate_scroll"] = 0
         w, h, rates, pr = res[i]
-        cur = parse_spec(wanted_spec(st["ext"]) or "")
+        cur = parse_spec(st["kept_spec"])
         if pr is not None:
             st["rate_sel"] = pr
         elif cur and cur[:2] == (w, h):
@@ -925,28 +1235,15 @@ def picker(auto):
         else:                                     # the rate closest to 60 Hz
             st["rate_sel"] = min(rates, key=lambda r: abs(r - 60))
 
-    def test_mode():
-        res = resolutions(st["ext"])
-        w, h = res[st["res_sel"]][:2]
-        spec = f"{w}x{h}@{st['rate_sel']:.3f}"
-        # The monitor comes on with that mode, apart from the handheld (no shared edge), so the
-        # pointer stays on the handheld where the confirmation is.
-        randr("--output", st["ext"]["name"], "--on", "--mode", spec + "Hz", "--pos", FAR)
-        st["confirm"] = {"spec": spec, "remaining": CONFIRM, "deadline": time.monotonic() + CONFIRM}
-
-    def end_test(keep):
-        c = st["confirm"]
-        st["confirm"] = None
-        randr("--output", st["ext"]["name"], "--off")   # back to the picker's layout (handheld only)
-        if keep:
-            save_spec(st["ext"], c["spec"])
-            st["info"] = describe(st["ext"])
-            st["kept"] = True                     # the toast follows when the picker closes
-        else:
-            sync_sel()
-
     def on_press(_w, ev):
         h = hit(st, ev.x, ev.y)
+        if st["confirm"]:
+            action = confirm_click(h, ev.button)
+            if action is not None:
+                end_test(st, action)
+                st["hover"] = None
+                area.queue_draw()
+            return
         if h is None:
             return
         if isinstance(h, tuple) and h[0] == "card":
@@ -956,7 +1253,11 @@ def picker(auto):
             finish()
             return
         st["remaining"] = None                    # choosing a mode: no auto-close
-        if isinstance(h, tuple) and h[1] == "row":
+        st["error"] = None
+        st["notice"] = None
+        if isinstance(h, tuple) and h[0] == "rotation":
+            st["rotation_sel"] = h[1]
+        elif isinstance(h, tuple) and h[1] == "row":
             if h[0] == "res":
                 pick_res(h[2])
             else:
@@ -964,9 +1265,7 @@ def picker(auto):
         elif isinstance(h, tuple) and h[1] == "bar":
             bar_press(h[0], ev.y)
         elif h == "test":
-            test_mode()
-        elif h in ("keep", "revert"):
-            end_test(h == "keep")
+            test_mode(st)
         st["hover"] = None
         area.queue_draw()
 
@@ -1018,9 +1317,7 @@ def picker(auto):
         restart_countdown()
         if st["confirm"]:
             if k in ("Escape", "BackSpace"):
-                end_test(False)
-            elif k in ("Return", "KP_Enter"):
-                end_test(True)
+                end_test(st, False)
         elif k in ("Escape", "BackSpace"):
             finish()
         elif k in ("Left", "Right"):
@@ -1043,7 +1340,7 @@ def picker(auto):
         if st["confirm"]:
             st["confirm"]["remaining"] = max(0.0, st["confirm"]["deadline"] - now)
             if st["confirm"]["remaining"] <= 0:
-                end_test(False)                   # not confirmed: switch back
+                end_test(st, False)               # not confirmed: switch back
             area.queue_draw()
         elif st["remaining"] is not None:
             st["remaining"] = max(0.0, st["deadline"] - now)
@@ -1052,9 +1349,20 @@ def picker(auto):
                 finish()
                 return False
         ticks["n"] += 1
-        if docked and ticks["n"] % 10 == 0 and external(outputs(timeout=2)) is None:
-            finish(reapply=False)                 # display unplugged meanwhile
-            return False
+        if docked and ticks["n"] % 10 == 0:
+            outs = outputs(timeout=2)
+            c = st["confirm"]
+            if outs and not matching_monitor(outs, ext):
+                st["confirm"] = None              # unplug or replacement: skip rolling back the test
+                log(f"picker monitor changed | {summary(outs)}")
+                finish(reapply=external(outs) is not None)
+                return False
+            if c and not verified_monitor(outs, ext, c["spec"], c["transform"]):
+                end_test(st, False, rejected=True, outs=outs)
+                area.queue_draw()
+            elif st.get("cleanup") is not None:
+                restore_picker(st, outs, *st["cleanup"])
+                area.queue_draw()
         return True
 
     area.connect("draw", on_draw)
@@ -1067,7 +1375,7 @@ def picker(auto):
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (finish(), False)[1])
     GLib.timeout_add(100, tick)
     win.show_all()
-    Gtk.main()
+    loop.run()
     return 0
 
 
@@ -1077,6 +1385,7 @@ def preview(path, docked, m, confirm=False):
              (1600, 900): [60], (1440, 900): [119.85, 59.9], (1366, 768): [59.79], (1280, 1024): [75.03, 60.02],
              (1280, 720): [60, 59.94, 50], (1024, 768): [75.03, 60], (800, 600): [60.32], (640, 480): [60]}
     ext = {"name": "HDMI-A-1", "make": "Hansung Co., Ltd", "model": "TFG24F24P", "serial": "0",
+           "transform": "normal",
            "modes": [{"width": w, "height": h, "refresh": r, "preferred": (w, h, r) == (1920, 1080, 60)}
                      for (w, h), rs in rates.items() for r in rs]} if docked else None
     outs = outputs()
@@ -1085,8 +1394,15 @@ def preview(path, docked, m, confirm=False):
     st = {"current": m, "selected": None, "hover": ("res", "row", 2) if docked else None,
           "mirror_size": mirror_size(outs),
           "info": describe(ext), "remaining": 3.4 if docked and not confirm else None, "ext": ext,
-          "res_sel": 0, "rate_sel": 120.0 if confirm else 60.0, "_t": [], "rate_scroll": 2,
-          "confirm": {"spec": "1920x1080@120.000", "remaining": 11.2} if confirm else None}
+          "res_sel": None, "_t": []}
+    sync_selection(st)
+    if ext:
+        st["rate_scroll"] = 2
+    if confirm and ext:
+        st["res_sel"], st["rate_sel"] = 0, 120.0
+        st["rotation_sel"] = "90" if m != "mirror" else None
+        st["confirm"] = {"spec": "1920x1080@120.000", "transform": st["rotation_sel"] or "normal",
+                         "remaining": 11.2}
     render(cairo.Context(surf), st, palette(), w, h)
     surf.write_to_png(path)
 
@@ -1119,7 +1435,7 @@ def main(argv):
             open(OSK_FLAG, "w").close()
         elif os.path.exists(OSK_FLAG):
             os.unlink(OSK_FLAG)
-        if mode() == "monitor" and external(outputs()) and not os.path.exists(PICKER_FLAG):
+        if mode() == "monitor" and external(outputs()) and not picker_open():
             apply(osk=argv[2] == "on", why=f"keyboard panel {argv[2]}")
     elif cmd == "status":
         print(mode(), "docked" if external(outputs()) else "handheld")
