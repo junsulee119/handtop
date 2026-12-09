@@ -89,6 +89,11 @@ A profile can be linked to apps (Advanced → Profiles → **Apps…** → **Add
 - An overlay that takes the keyboard (app drawer, power menu, on-screen keyboard, the External Controller status screen) doesn't count as a switch: the app behind it stays the app in front.
 - The boot file's rescue switch and locked lines win over a linked profile as over any profile. During a trial ("Keep these controls?") the trial is used, whatever is in front.
 
+## Planned
+
+- **Show what can be changed.** The drawing doesn't show live button presses, and a tester read the still picture as "buttons don't work" (#66). Make the buttons that can be changed easier to spot, for example a slow breathing highlight in `status.lit` on every unlocked button, with the button under the pointer still drawn as pressed. Locked buttons stay still.
+- **Per-model drawings.** Every model is drawn as the RG35XX H today (sticks hidden on models without them, one stick on the RG40XX V). Draw each model's own handheld: the RG35XX SP (clamshell), RG40XX V and RG CubeXX together. From then on, every newly supported model ships with its own drawing from its first release. The drawing is shared with the External Controller status screen (`art.py`), so both get it.
+
 ## Files
 
 | Path | What |
