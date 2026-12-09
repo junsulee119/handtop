@@ -346,8 +346,23 @@ class App:
         self.logout.connect("clicked", self.on_logout)
         st.pack_end(self.logout, False, False, 0)
         right.pack_start(st, False, False, 0)
-        box.pack_start(right, True, True, 0)
+        # The column scrolls: on 640x480 in December (the snow switch) the status line and
+        # "Log out now" sit below the screen's edge otherwise.
+        self.right_sc = Gtk.ScrolledWindow()
+        self.right_sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.right_sc.add(right)
+        box.pack_start(self.right_sc, True, True, 0)
         return box
+
+    def _show_status_end(self):
+        """Scroll the right column to its end, so a new status line and "Log out now" are seen."""
+        sc = getattr(self, "right_sc", None)
+        if sc is not None:
+            def end():
+                adj = sc.get_vadjustment()
+                adj.set_value(adj.get_upper() - adj.get_page_size())
+                return False
+            GLib.idle_add(end)
 
     def _seasonal_switched(self, switch, _param):
         try:
@@ -367,6 +382,7 @@ class App:
             t = self.apply_fn(tid)
         except Exception as e:                       # never leave the app half-way
             self.status.set_text(f"Could not apply: {e}")
+            self._show_status_end()
             self.apply_btn.set_sensitive(True)
             return False
         self._marks(t.id)
@@ -378,6 +394,7 @@ class App:
         else:
             self.logout.hide()
         self.status.set_text(msg)
+        self._show_status_end()
         self.apply_btn.set_sensitive(True)
         return False
 
