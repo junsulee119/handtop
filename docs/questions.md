@@ -22,7 +22,7 @@ Credit: [us3r-d0e5nt-3x1st](https://github.com/us3r-d0e5nt-3x1st), [the report (
 ## Updates
 
 ### The screen went black during "Restart and install"
-The update installs while the handheld restarts, so this can take a while. Leave it on. If it is switched off anyway, the next start goes back and continues the install. On the RG35XX SP a tester saw only a black screen with a blinking cursor instead of the progress text; that's being looked into. If it happens to you, please send the files from `logs/` on the card's boot partition.
+The update installs while the handheld restarts, so this can take a while. Leave it on. If it is switched off anyway, the next start goes back and continues the install. On the RG35XX SP a tester saw only a black screen with a blinking cursor for several minutes; after a restart the update finished. It couldn't be reproduced; the possible causes and what to send if it happens to you are in [services/update.md](services/update.md#open-report-a-black-screen-with-a-cursor-for-minutes-66). A message as soon as the install starts, and progress while it runs, are planned.
 
 Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [RG35XX SP test report (#66)](https://github.com/junsulee119/handtop/issues/66).
 

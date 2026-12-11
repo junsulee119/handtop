@@ -46,7 +46,7 @@ bluetooth = true
 
 [usb]
 ports = [
-  { name = "otg", role = "otg", host_mode = "off" },
+  { name = "otg", role = "otg", host_mode = "on" },
 ]
 
 [sources]
@@ -74,7 +74,7 @@ ram = "evidence/h700.md#ram-type"
 "radios.bluetooth" = "evidence/rg35xx-sp.md#from-the-device-tree"
 "usb.ports[0].name" = "evidence/h700.md#usb"
 "usb.ports[0].role" = "evidence/h700.md#usb"
+"usb.ports[0].host_mode" = "testing/reports/2026-12-09-usb-otg-host-rg35xx-sp.md#result"
 
 [unconfirmed]
 "input.l3_r3" = "Physical L3/R3 buttons are undocumented. H700 uses shared button codes (evidence/h700.md#the-same-on-every-model)."
-"usb.ports[0].host_mode" = "OTG host operation and connector 5 V output on this model await a test (evidence/h700.md#usb)."

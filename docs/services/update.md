@@ -98,6 +98,32 @@ records the interruption (with `dpkg --audit`) and removes the stale service blo
 
 Power button: a long press is a hard cut by the power chip, not a clean shutdown; the next start resumes.
 
+### Open report: a black screen with a cursor for minutes (#66)
+
+On an RG35XX SP (v0.6.0), "Restart and install" showed only a black screen with a blinking cursor
+for several minutes. The tester power-cycled it and the update then finished. No logs survived, and
+it didn't happen again after a reflash. Not reproduced on the RG35XX H. Possible causes, most likely
+first (traced from the code, none confirmed):
+
+1. **A long quiet stretch before the first line.** Nothing is drawn from labwc's exit through the
+   shutdown and the splash-less maintenance boot until `cmd_apply`'s first `console()` line. Before that
+   line it waits up to 60 s for the lock and 20 s for the fuel gauge, then hashes the cache and the
+   kept release. On its own this explains about a minute, not several.
+2. **A stop job during the desktop's shutdown.** Units such as the input daemon (motor release), BlueZ,
+   NetworkManager and the controller services each get systemd's 90 s default; a few in a row would
+   explain several minutes.
+3. **The text not reaching the panel.** `console()` writes to `/dev/tty1` and ignores errors; the unit
+   also logs to `journal+console` (`console=ttyS0,115200 console=tty0`).
+4. **SP panel or lid** (low): the maintenance boot uses the same device tree as the normal boot, and
+   logind ignores the lid.
+
+If it is reported again, ask for: the time until the cursor appeared and until the reset,
+`journalctl --list-boots`, then `journalctl -b <that boot> -o short-monotonic` for the boot before
+the maintenance boot and the maintenance boot itself, `/var/log/handtop-update/`,
+`/var/lib/handtop-update/last-result.json` and `logs/update-*.txt` on the boot partition. The Reporter
+only covers the current and previous boot. Planned regardless: a line on screen as soon as the
+maintenance boot starts, progress per step, and a note on the restart screen.
+
 ## recovery.txt
 
 On the boot partition, editable from any PC; read (at most 64 KiB) early in every boot. The request is saved
