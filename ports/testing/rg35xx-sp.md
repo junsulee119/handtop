@@ -14,7 +14,13 @@ One row per test report, newest first. W = works, ✗ = doesn't, – = not on th
 
 | Image (SHA-256, first 12) | RAM | Tester / report | Boot | Screen | Buttons | Sticks | Pointer, keyboard | Wi-Fi | Bluetooth | Sound | Sleep | Power | HDMI | Video | Ext. controller | Vibration | Update | Reporter |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `af36766a206b` (v0.6.0) | DDR4 | [StoneLeprecon](https://github.com/StoneLeprecon), [#66](https://github.com/junsulee119/handtop/issues/66) | W | W | W ¹ | – | W | W | W | W | W | W | W | W | ? | W | W ² | ? |
+
+¹ Reported as "doesn't work" because the Controls app shows no live presses (by design); the buttons work.
+² The update installed, after a black screen (below).
 
 ## Known problems
 
-None reported yet.
+- **Black screen with a cursor for minutes during "Restart and install"** ([#66](https://github.com/junsulee119/handtop/issues/66)); the update finished after a restart, and it couldn't be reproduced after a reflash. Possible causes: [docs/services/update.md](../../docs/services/update.md#open-report-a-black-screen-with-a-cursor-for-minutes-66).
+- **No charging through a USB-C dongle** while it hosts a keyboard or mouse (three dongles): hardware, no USB Power Delivery. Host mode itself works ([report](reports/2026-12-09-usb-otg-host-rg35xx-sp.md)).
+- **The Controls app draws an RG35XX H** (no SP drawing yet): planned, [docs/apps/controls.md](../../docs/apps/controls.md#planned).
