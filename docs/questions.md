@@ -10,7 +10,7 @@ That's by design: the drawing is for picking what a button does, not for testing
 Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [RG35XX SP test report (#66)](https://github.com/junsulee119/handtop/issues/66).
 
 ### "Reconfigure desktop" in the right-click menu does nothing
-It reloads the desktop's (labwc's) settings files, which you normally never edit, so nothing visible happens. It will be removed from the menu in v0.6.2.
+It reloads the desktop's (labwc's) settings files, which you normally never edit, so nothing visible happens. v0.6.2 removes it from the menu.
 
 Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [RG35XX SP test report (#66)](https://github.com/junsulee119/handtop/issues/66).
 

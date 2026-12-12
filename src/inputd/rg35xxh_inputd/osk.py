@@ -12,6 +12,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 
 import gi
 
@@ -277,8 +278,10 @@ class OnScreenKeyboard:
         self.win.hide()
         if self.panel:
             self.panel = False
-            subprocess.Popen(["rg35xxh-display", "osk", "off"], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            p = subprocess.Popen(["rg35xxh-display", "osk", "off"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Wait for it in a thread, as the daemon's spawn() does, so it never stays a zombie.
+            threading.Thread(target=p.wait, name="reap-osk-off", daemon=True).start()
 
     # ------------------------------------------------------------- navigation
     def move(self, dx, dy):
