@@ -22,7 +22,7 @@ BUILTIN_DIR = "/usr/share/rg35xxh/themes"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}\Z")    # font / GTK / cursor theme names
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 TOP_KEYS = ("schema", "id", "name", "base", "author", "description", "palette", "colors",
-            "wallpaper", "gtk", "cursor", "fonts", "borders", "icons", "names",
+            "wallpaper", "wallpaper_scaling", "gtk", "cursor", "fonts", "borders", "icons", "names",
             "version", "license", "tags",        # these three: for sharing (docs/theme-store)
             "effects")
 # Optional desktop effects a theme can switch on (drawn by handtop-seasonal, docs/apps/seasonal.md).
@@ -59,6 +59,7 @@ class Theme:
         self.effects = []           # optional desktop effects (EFFECTS)
         self.palette, self.colors, self.images, self.names = {}, {}, {}, {}
         self.wallpaper = {"color": None, "image": None, "mode": "center"}
+        self.wallpaper_scaling = "smooth"
         self.wallpaper_variants = {}
         self.borders = 1
         self.gtk, self.cursor, self.fonts = {}, {}, {}
@@ -73,6 +74,7 @@ class Theme:
         return [p for p in self.problems if p.level == "error"]
 
     def wallpaper_for(self, size):
+        """Original internal-screen file for legacy WALLPAPER readers."""
         return self.wallpaper_variants.get(size, self.wallpaper["image"])
 
     def is_builtin(self):
@@ -196,6 +198,8 @@ def validate(data):
             err(f"colors.{k}", f"{v!r} is not #rrggbb or #rrggbbaa"
                 + (" or null" if S.COLORS[k][2] else ""))
 
+    if data.get("wallpaper_scaling", "smooth") not in S.WALLPAPER_SCALING:
+        err("wallpaper_scaling", "one of " + ", ".join(S.WALLPAPER_SCALING))
     wp = section("wallpaper")
     for k in wp:
         if k not in ("color", "image", "mode"):
@@ -376,6 +380,8 @@ def load(path, builtin_dir=BUILTIN_DIR, decode=False, _stack=()):
     for k, (rule, _d, _n) in S.COLORS.items():
         t.colors[k] = own_col[k] if k in own_col else derive(rule, t.palette)
 
+    # An older user theme keeps smooth scaling even when its base opts into pixel art.
+    t.wallpaper_scaling = data.get("wallpaper_scaling", "smooth")
     wp = data.get("wallpaper", {})
     # wallpaper colour missing: the theme's own background if it sets one, else the base's
     default_wp = base.wallpaper["color"] if base and "bg" not in own_pal else t.palette["bg"]

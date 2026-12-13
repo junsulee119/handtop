@@ -17,6 +17,19 @@ External display over mini HDMI and the **Display** app (`rg35xxh-display`). Ver
 - **Saved settings** are keyed by make, model and serial in `~/.config/rg35xxh/display-modes.json`. New entries have a `mode` field and an optional `transform` field, for example `{"mode": "1920x1080@60.000", "transform": "90"}`. A legacy string such as `"1920x1080@60.000"` still supplies a mode. Each field is validated independently. When the transform is absent, Handtop preserves the compositor's current orientation. Keeping a setting replaces the file atomically and preserves the other monitors' entries.
 - **Pointer speed per screen**: after each layout change the tool writes the enabled outputs and a speed factor based on the monitor's layout diagonal divided by the handheld panel's diagonal (1080p ≈ 2.75 on the RG35XX H) to `$XDG_RUNTIME_DIR/rg35xxh-pointer-layout`. The input daemon follows the pointer over that layout (its own relative motion, clamped like wlroots) and scales the stick / D-pad speed by the factor of the screen it is on (`display_speed_scale` in `input.conf`, 0 = off). It moves the pointer to the layout's top-left corner when a two-screen layout starts, so the estimate starts exact; its virtual mouse has no libinput acceleration (labwc `rc.xml`), so the estimate stays exact. Motion from other mice is not seen.
 
+## Wallpaper on each screen
+
+[Theme](theme.md) chooses a wallpaper separately for every enabled output. A 1080p display
+turned 90° gets a 1080×1920 composition. A 4K display at scale 2 uses the same layout as
+1920×1080, with the PNG drawn at the Wayland buffer scale so it reaches all four edges.
+Extend keeps the handheld composition on the panel. Mirror uses the actual shared size
+and Normal rotation. Pixel-art themes use whole-number zoom and nearest-neighbour sampling.
+
+The session helper reads the active modes from `wlr-randr --json` after layout changes,
+including hot-plug, opening and closing the picker, testing or reverting a mode, and showing
+or hiding the keyboard panel. Rendering runs in the background, so the 15-second test timer
+and pointer setup can proceed. Screens whose image and size stay the same keep their client.
+
 ## Default mode, the layout check, notifications (v0.3.9)
 
 Found 2026-11-06 on a 1920×1200 monitor: the Display app listed nothing above about 1600 wide, Monitor only left the monitor at 1920×1200 with **no taskbar and a slow pointer**, and the input daemon's log showed an empty pointer layout (`[] -> x1.00`). The monitor's preferred mode was most likely beyond what the H700's HDMI accepts (1920×1200 at 60 Hz needs a slightly higher pixel clock than 1080p), so it was missing from the mode list; v0.3.8 still asked for it with `wlr-randr --preferred`, and the monitor ended up in a mode outside the list, which none of the code that reads the list could handle. Not reproduced on that monitor yet; the fixes below are made to hold whatever the exact cause.

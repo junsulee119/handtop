@@ -16,7 +16,11 @@ case "$1" in
     [ -e "$C/mako/config" ] && exec mako      # mako does not read /etc/xdg/mako/config by itself
     [ -r "$S/mako.conf" ] && exec mako -c "$S/mako.conf"
     exec mako -c /etc/xdg/mako/config ;;
-  swaybg)      # the wallpaper image (centred by default) on its colour, which fills bigger screens
+  swaybg)
+    # One session helper owns the per-output clients. Keep the old path during package upgrades.
+    if command -v rg35xxh-wallpaper >/dev/null; then
+      exec rg35xxh-wallpaper
+    fi
     col=$(val WALLPAPER_COLOR); img=$(val WALLPAPER); mode=$(val WALLPAPER_MODE)
     if [ -z "$col" ]; then                   # not rendered yet: Handtop dark
       col='#1e2430' img=/usr/local/share/rg35xxh/wallpaper-dark.png mode=center

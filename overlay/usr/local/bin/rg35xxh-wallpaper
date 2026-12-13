@@ -1,0 +1,213 @@
+#!/usr/bin/python3
+"""Session side of rg35xxh-themed swaybg. One owner, one swaybg per enabled output.
+
+rg35xxh-wallpaper --preview FILE WIDTHxHEIGHT   draw the applied theme outside Wayland
+"""
+import errno
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, "/usr/local/lib/rg35xxh-theme")
+from handtop_theme import current, display, wallpaper as wp  # noqa: E402
+
+
+def log(message):
+    print(f"rg35xxh-wallpaper: {message}", file=sys.stderr, flush=True)
+
+
+def outputs():
+    reply = subprocess.run(["wlr-randr", "--json"], capture_output=True, check=True, timeout=5)
+    sizes = wp.output_sizes(json.loads(reply.stdout))
+    if not sizes:
+        raise ValueError("no enabled output with a current mode")
+    return sizes
+
+
+def stop(child):
+    try:
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=1)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        log(f"stopping swaybg: {error}")
+    finally:
+        child.stderr.close()
+
+
+def read_client(child):
+    chunk = os.read(child.stderr.fileno(), 65536)
+    if os.environ.get("WAYLAND_DEBUG"):  # preserve traces for the headless desktop tests
+        sys.stderr.buffer.write(chunk)
+    return chunk
+
+
+def start(name, args, replacing):
+    """swaybg has no ready fd. Wait for its first *buffered* commit and a compositor
+    reply. Its initial empty layer-shell commit or a fixed sleep can leave a blank frame."""
+    child = subprocess.Popen(["swaybg", "-o", name, *args], stderr=subprocess.PIPE,
+                             env=dict(os.environ, WAYLAND_DEBUG="client") if replacing else None)
+    if not replacing:  # no previous image to retire, including at session start
+        return child
+    deadline = time.monotonic() + 5
+    trace = b""
+    try:
+        while select.select([child.stderr], [], [], max(0, deadline - time.monotonic()))[0]:
+            data = read_client(child)
+            if not data or time.monotonic() >= deadline:
+                break
+            trace = (trace + data)[-65536:]
+            _, attached, rest = trace.partition(b".attach(wl_buffer")
+            _, commit, rest = rest.partition(b".commit()")
+            if attached and commit and b".delete_id(" in rest and child.poll() is None:
+                return child
+        raise RuntimeError(f"{name}: swaybg did not present an image")
+    except BaseException:
+        stop(child)
+        raise
+
+
+def prepare(theme, size, buffer_scale=1):
+    before = time.monotonic()
+    path, hit = wp.cached(theme, size, buffer_scale=buffer_scale)
+    elapsed = (time.monotonic() - before) * 1000
+    log(f"{'hit' if hit else 'render'} {path.name} scale={buffer_scale} {elapsed:.2f} ms")
+    return path
+
+
+def generation():
+    """Theme changes replace the entire directory, including theme.env."""
+    try:
+        return os.stat(os.path.join(current.STATE, "theme.env")).st_ino
+    except FileNotFoundError:
+        return None
+
+
+def refresh(clients, requests):
+    original = generation()
+
+    def stale():
+        # A layout can overtake a slow first render. A theme's files can also change
+        # before its refresh request arrives (the Theme app still has GTK work to do).
+        return original != generation() or bool(select.select([requests], [], [], 0)[0])
+
+    theme = wp.snapshot(current.STATE)
+    try:
+        sizes = outputs()
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, subprocess.SubprocessError) as error:
+        log(f"output read-back failed: {error}")
+        if clients:
+            return
+        sizes = {"*": None}  # first boot with wlr-randr unavailable
+
+    for name, output in sizes.items():
+        if stale():
+            return
+        old = clients.get(name)
+        path = None
+        if output:
+            try:
+                path = prepare(theme, *output)
+            except Exception as error:  # includes Cairo errors and a full cache partition
+                log(f"{name}: {error}")
+                if old:
+                    continue
+        if path:
+            args = ["-i", str(path), "-m", "center"]
+        else:
+            args = ["-c", theme.color]
+            if theme.image:
+                args += ["-i", str(theme.image), "-m", theme.mode]
+        if path and old and old[0] == path and old[1].poll() is None:
+            continue
+        if stale():
+            return
+        try:
+            child = start(name, args, old is not None or "*" in clients)
+        except (OSError, RuntimeError) as error:
+            log(error)
+            continue
+        if stale():
+            stop(child)
+            return
+        clients[name] = path, child
+        if old:
+            stop(old[1])
+    if stale():
+        return
+    for name in set(clients) - sizes.keys():
+        if name != "*" or all(n in clients for n in sizes):
+            stop(clients.pop(name)[1])
+    if wp.CACHE.is_dir():
+        wp.prune(wp.CACHE, {path for path, child in clients.values()})
+
+
+def serve(requests, compositor):
+    clients = {}
+    try:
+        while True:
+            try:
+                refresh(clients, requests)
+            except Exception as error:
+                log(f"refresh failed: {error}")
+            # No timer or polling while idle. Drain the clients' pipes on layout changes,
+            # and reap a failed client without a restart loop. Next refresh repairs it.
+            while True:
+                pipes = {child.stderr: name for name, (_, child) in clients.items()}
+                ready = select.select([requests, compositor, *pipes], [], [])[0]
+                if compositor in ready:
+                    return
+                for pipe in pipes.keys() & set(ready):
+                    name = pipes[pipe]
+                    if not read_client(clients[name][1]):
+                        log(f"{name}: swaybg exited")
+                        stop(clients.pop(name)[1])
+                if requests in ready:
+                    while select.select([requests], [], [], 0)[0]:
+                        requests.recv(64)
+                    break
+    finally:
+        for _, child in clients.values():
+            stop(child)
+
+
+def main(argv):
+    if len(argv) == 3 and argv[0] == "--preview":
+        w, h = map(int, argv[2].split("x"))
+        if min(w, h) < 1 or w * h > 3840 * 2160:
+            raise ValueError("invalid preview size")
+        image = prepare(wp.snapshot(current.STATE), (w, h))
+        shutil.copyfile(image, argv[1])
+        wp.prune(wp.CACHE, {image})
+        return
+    if argv:
+        sys.exit(__doc__)
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, lambda *_: sys.exit(0))
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as requests:
+        try:
+            requests.bind(display.wallpaper_address())
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE and display.refresh_wallpaper():
+                return
+            raise
+        # An idle Wayland connection wakes select on log-out, even with no live clients.
+        with socket.socket(socket.AF_UNIX) as compositor:
+            compositor.settimeout(3)
+            compositor.connect(str(Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]))
+            serve(requests, compositor)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

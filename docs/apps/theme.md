@@ -25,7 +25,11 @@ From a terminal:
 The choice is the theme id in `~/.config/rg35xxh/theme` (v0.3.x's `dark` / `light` are read as the built-in themes and rewritten at the next log-in). Built-in themes are in `/usr/share/rg35xxh/themes/`, yours in `~/.local/share/rg35xxh/themes/`.
 
 The Theme window and file chooser size themselves to the internal output. The main and Duplicate
-previews use that output's aspect ratio and wallpaper.
+previews use that output's aspect ratio and wallpaper. Import checks the optional top-level
+`wallpaper_scaling` field in `theme.json`. It accepts `"pixel"` or `"smooth"`. A missing field
+always means `"smooth"`, including for a theme based on Handtop dark or light. Export and
+Duplicate preserve the setting and all compositions. Picking a new background in Duplicate
+removes the images and keeps the setting for any art added later.
 
 ## How a theme reaches the desktop
 
@@ -36,7 +40,7 @@ Applying renders the theme into **`~/.local/state/rg35xxh/theme/`** (replaced as
 | Taskbar (Waybar) | `waybar.css` via `rg35xxh-themed waybar` | Waybar is stopped; its restart loop (`rg35xxh-waybar`) starts it again |
 | Taskbar icons (input mode, battery) | `icons/` (`rg35xxh-inputmode`, `rg35xxh-battery`) | the icon scripts are signalled |
 | Notifications (mako) | `mako.conf` via `rg35xxh-themed mako` | restarted |
-| Wallpaper (swaybg) | `WALLPAPER*` in `theme.env`, `wallpaper.png` selected for the internal output | restarted |
+| Wallpaper (swaybg) | `WALLPAPER*` in `theme.env` and the checked PNGs in `images/` | `rg35xxh-themed swaybg` replaces only the clients whose wallpaper changed |
 | Window title bars (labwc) | the user theme `Handtop`: `~/.local/share/themes/Handtop/labwc/themerc` links to `labwc/themerc` (a file of your own there wins) | `labwc --reconfigure` |
 | App and tray icons | the GTK icon theme **`Handtop-Current`** = `~/.local/share/icons/Handtop-Current` → `icon-theme/` (inherits the theme's GTK icon theme); labwc's window icons too (`<theme><icon>` in `rc.xml`). Handtop's apps name their icons (`Icon=rg35xxh-theme`, ...) | at once in new windows; Waybar's tray after its restart |
 | App drawer (nwg-drawer) | `nwg-drawer.css`, copied to `~/.config/nwg-drawer/handtop.css` by `rg35xxh-drawer` | when it opens |
@@ -51,12 +55,26 @@ Applying renders the theme into **`~/.local/state/rg35xxh/theme/`** (replaced as
 
 `--ensure` compares a stamp (renderer version, internal output size, theme folder, a fingerprint of every file in it (name, size, time) and of the built-in theme it builds on) with `.stamp` in the rendered folder, and checks that every rendered file the stamp lists is still there, so a normal log-in costs one quick check; after an update that changes the renderer (`RENDER_VERSION`), an edited theme or base, or a rendered file gone, it renders again before anything that reads the files starts. The stamp is written last, only when the whole change worked (rendering, the links, GTK settings): a change cut short (an error, a power cut, gsettings not reachable) is done again at the next log-in.
 
-At log-in and on theme application, Handtop chooses the wallpaper for the internal output's
-reported mode. The model's panel size covers rendering outside a running session. Each built-in
-theme has art for 720×720 and 720×480. At 640×480 and sizes without a variant, the theme uses its
-usual image or solid colour. User themes can supply optional `images/wallpaper-<width>x<height>.png`
-files, all displayed with the theme's chosen swaybg mode. A theme with one wallpaper uses that
-file at every size. The power menu gives its three columns equal shares of extra width.
+**Wallpaper on each screen.** One picture for every output left portrait monitors with the
+handheld composition and blurred pixel art. Handtop now picks the closest aspect ratio per
+screen and renders at runtime, so a theme needs extra images only for different compositions.
+Handtop dark and light, Retro, Pocket, Christmas Eve, Grayscale, High contrast and Debian use
+`pixel`. Glass and Signal use `smooth`. See the [variant and zoom rules](../theme-format.md#wallpaper-on-each-screen).
+
+The session starts `rg35xxh-wallpaper` through `rg35xxh-themed swaybg`. The Theme app and
+[Display](display.md) send it a refresh request without waiting for a render. It keeps one
+`swaybg` per enabled output and waits for the replacement's first Wayland buffer commit and
+compositor response before retiring the old client. It reads the applied snapshot, so a
+subsequent import cannot change one screen in isolation. The original `wallpaper.png` for
+the internal screen is still available to older readers.
+
+Finished PNGs live in `~/.cache/handtop/wallpaper/` (or under `XDG_CACHE_HOME`). The filename
+includes the theme id, a hash of the theme settings, selected source bytes and buffer scale,
+and the logical size. The cache keeps recent images up to 12 files and 64 MiB, protecting
+active images. A missing or truncated file is rebuilt on demand. If rendering fails, the
+current wallpaper stays up. Check `~/.local/state/session/swaybg.log` for errors, render
+times and hits. Run `rg35xxh-wallpaper --preview /tmp/portrait.png 1080x1920` to render the
+applied theme without changing a screen.
 
 **Safety of a change** (review of 2026-11-11): every change (apply, `--ensure`, import, duplicate, delete) takes one lock (`~/.local/state/rg35xxh/theme.lock`), so the Theme app, a command over ssh and the log-in never mix two themes. A folder is replaced by moving the old one aside and the new one in (`handtop_theme/fsutil.py`); if the second step fails the old one goes back, and a copy left aside by a crash is put back before the next change. fc-cache, fc-list, gsettings and labwc run with a time limit. `labwc --reconfigure` gets `LABWC_PID` from the running labwc when it is not set (over ssh), so title bars change at once there too. Applying a theme also starts the wallpaper and notifications when they are not running (in the desktop session only), so going back to a good theme repairs them. Not done yet: the Theme app still applies and imports in its window's thread (it does not respond until done). A missing or broken theme falls back to Handtop dark (logged in `~/.local/state/session/theme.log`).
 

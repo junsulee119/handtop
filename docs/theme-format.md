@@ -24,6 +24,7 @@ This file is written by Handtop's Theme app and ignored when the theme is import
 | `palette` | the shared colours (below) |
 | `colors` | optional per-part colours (below), `"<part>.<key>": "#rrggbb"` |
 | `wallpaper` | `color` (an alpha part is dropped: the wallpaper is opaque), `image` (`"images/wallpaper.png"` or `null`), `mode` (center, fill, fit, stretch, tile) |
+| `wallpaper_scaling` | optional top-level field, `"smooth"` (default) or `"pixel"` for pixel art |
 | `gtk` | `color_scheme` (prefer-dark, default, prefer-light), `theme`, `icon_theme`: installed names |
 | `cursor` | `theme` (installed; ignored when the theme draws its own pointer), `size` 16-64, `hotspots` (`"<shape>": [x, y]` on the 48 px drawing). Applies at the next log-in |
 | `fonts` | `ui`, `mono` (installed font names, or the family of the theme's own font file), `scale` 0.75-1.5 (GTK apps, taskbar, notifications, app drawer; the power menu's large labels and window titles stay as they are) |
@@ -377,7 +378,13 @@ PNG only, exact pixel size, at the path shown (relative to the theme folder). Pi
 | `images/wallpaper-<width>x<height>.png` | dimensions in the filename, same limits as `images/wallpaper.png` | usual wallpaper image or colour |
 | `preview.png` | 256×192 | drawn by the Theme app |
 
-Handtop chooses a wallpaper variant whose dimensions match the internal output. The same `wallpaper.mode` applies to each image. Leave the variants out to use one wallpaper at every size. A `wallpaper.image` of `null` gives a solid colour at sizes without a variant.
+### Wallpaper on each screen
+
+Supply one image or draw different compositions for wide, square and portrait screens. Handtop compares the aspect ratios of the declared `images/wallpaper.png` and all valid `images/wallpaper-<width>x<height>.png` files against each screen after rotation and scaling. The closest shape wins. For equal shapes the closest dimensions win, with a named variant first at an exact match. A `null` image leaves just the variants. With no images the screen shows `wallpaper.color`.
+
+Put `"wallpaper_scaling": "pixel"` alongside `wallpaper` for sharp, square pixels. `fill` and `stretch` use the smallest whole-number zoom that covers the screen and crop the edges. `fit` and `center` use the largest whole-number zoom that fits, with a minimum of 1×. Handtop centres the result and fills any margins with `wallpaper.color`. For example, 640×480 on 1920×1080 uses 3× for fill or 2× for fit.
+
+Leaving the field out always selects `smooth`, even with a pixel-art base. It resamples photos and gradients to fill, fit or stretch, and keeps a centred image at its original size. Both settings repeat a `tile` at its original size. Import, Export and Duplicate keep the scaling choice. Choosing a new background in Duplicate removes the wallpaper images.
 
 Input-mode icons shake on a mode change: `…-shake-2`, `-shake-1`, `-shake1`, `-shake2` are the frames (the drawing moved that many pixels). Handtop moves only the drawing inside its glass frame; without your own frames the whole icon moves.
 

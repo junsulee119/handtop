@@ -38,6 +38,7 @@ def cli(tmp_path, monkeypatch, builtins):
     monkeypatch.setattr(mod, "_session_cursor", lambda: None)
     monkeypatch.setattr(mod, "_session", lambda t: True)
     monkeypatch.setattr(mod, "_pids", lambda name: [])
+    monkeypatch.setattr(mod, "refresh_wallpaper", lambda: False)
     real_render = render.render
     monkeypatch.setattr(render, "render", lambda t, d: real_render(t, d, StubOps(), ()))
     from handtop_theme import current
@@ -320,6 +321,14 @@ def test_r10_stopped_components_start_in_the_session(cli, monkeypatch, live):
     assert started == (["swaybg", "mako"] if live else [])
 
 
+def test_wallpaper_refresh_keeps_live_clients(cli, monkeypatch):
+    monkeypatch.setattr(cli, "refresh_wallpaper", lambda: True)
+    monkeypatch.setattr(cli, "_pids", lambda name: [1] if name == "swaybg" else [])
+    monkeypatch.setattr(cli, "_restart", lambda name: pytest.fail(name))
+    monkeypatch.setattr(cli, "_start", lambda name: pytest.fail(name))
+    cli.apply("audit-a")
+
+
 # ---- R12: external commands have a time limit ----------------------------------------------------
 def test_r12_stuck_command_counts_as_failed(cli):
     r = cli._run(["sleep", "5"], 0.2)
@@ -366,6 +375,7 @@ def test_d04_preview_tiles_a_tiled_wallpaper(tmp_path, builtins):
     s.write_to_png(str(tile))
     t = theme.load(os.path.join(builtins, "handtop-dark"), builtins)
     t.wallpaper = {"color": "#000000", "image": str(tile), "mode": "tile"}
+    t.wallpaper_variants = {}  # only the test tile, without Handtop's other compositions
     out = preview.draw(t, 640, 480, own_picture=False)
     data, stride = out.get_data(), out.get_stride()
     b, g, r, a = data[2 * stride + 4 * 2: 2 * stride + 4 * 2 + 4]       # (2, 2): a corner tile

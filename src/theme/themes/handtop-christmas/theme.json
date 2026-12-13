@@ -83,6 +83,7 @@
     "osd.brightness_level": "#f2b54a",
     "osd.text": "#f3ead8"
   },
+  "wallpaper_scaling": "pixel",
   "wallpaper": {
     "color": "#131a2c",
     "image": "images/wallpaper.png",

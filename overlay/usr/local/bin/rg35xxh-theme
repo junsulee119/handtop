@@ -14,8 +14,9 @@
 Themes are folders (built-in: /usr/share/rg35xxh/themes, yours: ~/.local/share/rg35xxh/themes).
 Only this program reads them. Applying one renders every component's own files into
 ~/.local/state/rg35xxh/theme/ (src/theme/handtop_theme/render.py) and then:
-  - taskbar, notifications, wallpaper: restarted through rg35xxh-themed (Waybar under its
-    restart loop is only stopped);
+  - wallpaper: tell rg35xxh-themed swaybg to prepare and swap the per-screen images;
+  - taskbar and notifications: restarted through rg35xxh-themed (Waybar under its restart
+    loop is only stopped);
   - window title bars: the user labwc theme "Handtop" links to the rendered themerc;
     labwc --reconfigure;
   - default-app names: the rendered .desktop copies go into ~/.local/share/applications;
@@ -51,6 +52,7 @@ from handtop_theme import fsutil, package, render, xcursor  # noqa: E402
 from handtop_theme import schema as S  # noqa: E402
 from handtop_theme import theme as T  # noqa: E402
 from handtop_theme.current import STATE  # noqa: E402
+from handtop_theme.display import refresh_wallpaper  # noqa: E402
 
 CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
@@ -570,8 +572,13 @@ def apply(tid):
         _save_choice(t.id)
         done = _session(t)
         _waybar_refresh()                         # (a Waybar < 3 s old is skipped: it is new anyway)
+        # Never stop swaybg here. The existing client stays up until its successor has drawn.
         live = None
-        for name in ("swaybg", "mako", "waybar"):  # the new Waybar draws the new icons at start
+        if not refresh_wallpaper():
+            live = _in_session()
+            if live:
+                _start("swaybg")
+        for name in ("mako", "waybar"):  # the new Waybar draws the new icons at start
             if _pids(name):
                 _restart(name)
             elif name != "waybar":                # (Waybar has its own restart loop)

@@ -6,6 +6,7 @@ import os
 import cairo
 
 from . import schema as S
+from . import wallpaper
 from .display import DEFAULT_SIZE
 
 
@@ -47,29 +48,6 @@ def _paste(cr, img, x, y, h):
     return img.get_width() * z
 
 
-def _wallpaper(cr, img, mode, screen):
-    """Place the wallpaper with the theme's swaybg mode."""
-    w, h = screen
-    iw, ih = img.get_width(), img.get_height()
-    if mode == "tile":
-        cr.set_source_surface(img, 0, 0)
-        cr.get_source().set_extend(cairo.EXTEND_REPEAT)
-    elif mode in ("stretch", "fill", "fit"):
-        if mode == "stretch":
-            kx, ky = w / iw, h / ih
-        else:
-            kx = ky = (max if mode == "fill" else min)(w / iw, h / ih)
-        cr.translate((w - iw * kx) / 2, (h - ih * ky) / 2)
-        cr.scale(kx, ky)
-        cr.set_source_surface(img, 0, 0)
-    else:
-        # Keep the existing taskbar offset in the 640x480 preview.
-        center_h = h - 32 if screen == DEFAULT_SIZE else h
-        cr.set_source_surface(img, (w - iw) / 2, (center_h - ih) / 2)
-    cr.get_source().set_filter(cairo.FILTER_GOOD if mode in ("stretch", "fill", "fit") else cairo.FILTER_NEAREST)
-    cr.paint()
-
-
 def draw(t, W, H, font="Noto Sans", own_picture=True, screen=DEFAULT_SIZE):
     """A W x H preview surface showing the theme on the given screen size."""
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
@@ -94,16 +72,16 @@ def draw(t, W, H, font="Noto Sans", own_picture=True, screen=DEFAULT_SIZE):
     col = t.colors
     cr.set_source_rgba(*_rgb(t.wallpaper["color"]))
     cr.paint()
-    wallpaper = t.wallpaper_for(screen)
-    if wallpaper:
-        try:
-            img = cairo.ImageSurface.create_from_png(wallpaper)
-            cr.save()
+    cr.save()
+    try:
+        source = wallpaper.choose(screen, t.wallpaper["image"], t.wallpaper_variants)
+        if source:
+            img = cairo.ImageSurface.create_from_png(source)
             cr.scale(W / w, H / h)
-            _wallpaper(cr, img, t.wallpaper["mode"], screen)
-            cr.restore()
-        except (OSError, cairo.Error):
-            pass
+            wallpaper.paint(cr, img, t.wallpaper["mode"], t.wallpaper_scaling, screen)
+    except (OSError, ValueError, cairo.Error):
+        pass
+    cr.restore()
     cr.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     # a window: title bar and a terminal
     x0, y0, x1, y1 = 40 * s, 40 * s, 420 * s, 330 * s

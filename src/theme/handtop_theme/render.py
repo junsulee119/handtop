@@ -10,7 +10,8 @@ so a component never sees half a theme:
   wlogout.css        power menu
   nwg-drawer.css     app drawer
   foot.ini           terminal
-  wallpaper.png      when the theme has an image
+  images/            the validated wallpaper sources for all outputs
+  wallpaper.png      the internal screen's original file for older readers
   icons/             taskbar, power menu and External Controller images (flat file names)
   icon-theme/        GTK icon theme "Handtop-Current": app icons, Wi-Fi and Bluetooth tray icons
   applications/      .desktop copies of the default apps the theme renames (only Name= changed)
@@ -20,6 +21,7 @@ so a component never sees half a theme:
   fonts/             the theme's own fonts (only when it has them; installed by the Theme app)
 
 Components read these files. Applying them (gsettings, restarts) is the Theme app's job."""
+import hashlib
 import os
 import shutil
 import tempfile
@@ -35,7 +37,7 @@ class _RenderVersion:
     def __str__(self):
         # The session stamp also expires when the card moves to a different screen.
         width, height = screen_size()
-        return f"8/{width}x{height}"
+        return f"9/{width}x{height}"
 
 
 RENDER_VERSION = _RenderVersion()
@@ -271,6 +273,7 @@ def theme_env(t, final_dir, screen=DEFAULT_SIZE):
            ("ICON_THEME", ICON_THEME),
            ("WALLPAPER", os.path.join(final_dir, "wallpaper.png") if t.wallpaper_for(screen) else ""),
            ("WALLPAPER_COLOR", t.wallpaper["color"]), ("WALLPAPER_MODE", t.wallpaper["mode"]),
+           ("WALLPAPER_SCALING", t.wallpaper_scaling),
            ("BORDERS", t.borders),
            ("GTK_COLOR_SCHEME", t.gtk["color_scheme"]), ("GTK_THEME", t.gtk["theme"]),
            ("GTK_ICON_THEME", t.gtk["icon_theme"]),
@@ -390,13 +393,26 @@ def render(theme, state_dir, ops=None, app_dirs=APP_DIRS):
                  "mako.conf": mako_conf(theme), "labwc/themerc": labwc_themerc(theme),
                  "wlogout.css": wlogout_css(theme, icons, screen[0]), "nwg-drawer.css": drawer_css(theme),
                  "foot.ini": foot_ini(theme), "gtk.css": gtk_css(theme)}
+        with open(os.path.join(theme.path, S.THEME_FILE), "rb") as f:
+            digest = hashlib.file_digest(f, "sha256").hexdigest()
+        files["theme.env"] += f"WALLPAPER_HASH='{digest}'\n"
         for rel, text in files.items():
             p = os.path.join(tmp, rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "w", encoding="utf-8") as f:
                 f.write(text)
-        if wallpaper:
-            shutil.copyfile(wallpaper, os.path.join(tmp, "wallpaper.png"))
+        # Snapshot the checked images in the same swap as theme.env. Layout changes never
+        # need the installed theme (it may have been replaced or deleted in the meantime).
+        images = {S.wallpaper_file(size): path for size, path in theme.wallpaper_variants.items()}
+        if theme.wallpaper["image"]:
+            images[S.WALLPAPER_FILE] = theme.wallpaper["image"]
+        if images:
+            os.mkdir(os.path.join(tmp, "images"))
+        for rel, source in images.items():
+            dest = os.path.join(tmp, rel)
+            shutil.copyfile(source, dest)
+            if source == wallpaper:
+                os.link(dest, os.path.join(tmp, "wallpaper.png"))
         for slot in S.IMAGE_SLOTS:
             if slot.split("/")[0] in ("taskbar", "power-menu", "controller"):
                 _place(theme, slot, os.path.join(tmp, "icons", _flat_name(slot)), ops)

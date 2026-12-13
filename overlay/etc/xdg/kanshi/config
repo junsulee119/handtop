@@ -12,4 +12,6 @@ profile docked {
 }
 profile fallback {
   output * enable scale 1
+  # No Display picker or apply hook in this profile. Wake the same session helper.
+  exec /usr/local/bin/rg35xxh-themed swaybg
 }

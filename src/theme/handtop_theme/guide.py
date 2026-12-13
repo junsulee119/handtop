@@ -39,6 +39,7 @@ def generate():
     a("| `palette` | the shared colours (below) |")
     a("| `colors` | optional per-part colours (below), `\"<part>.<key>\": \"#rrggbb\"` |")
     a(f"| `wallpaper` | `color` (an alpha part is dropped: the wallpaper is opaque), `image` (`\"{S.WALLPAPER_FILE}\"` or `null`), `mode` ({', '.join(S.WALLPAPER_MODES)}) |")
+    a("| `wallpaper_scaling` | optional top-level field, `\"smooth\"` (default) or `\"pixel\"` for pixel art |")
     a(f"| `gtk` | `color_scheme` ({', '.join(S.GTK_SCHEMES)}), `theme`, `icon_theme`: installed names |")
     a(f"| `cursor` | `theme` (installed; ignored when the theme draws its own pointer), `size` {S.CURSOR_SIZES[0]}-{S.CURSOR_SIZES[1]}, "
       f"`hotspots` (`\"<shape>\": [x, y]` on the {S.CURSOR_ART} px drawing). Applies at the next log-in |")
@@ -76,9 +77,23 @@ def generate():
       f"{S.MAX_WALLPAPER_BYTES >> 20} MB | no image (colour only) |")
     a(f"| `images/wallpaper-<width>x<height>.png` | dimensions in the filename, same limits as `{S.WALLPAPER_FILE}` | usual wallpaper image or colour |")
     a(f"| `{S.PREVIEW_FILE}` | {S.PREVIEW_SIZE[0]}×{S.PREVIEW_SIZE[1]} | drawn by the Theme app |\n")
-    a("Handtop chooses a wallpaper variant whose dimensions match the internal output. The "
-      "same `wallpaper.mode` applies to each image. Leave the variants out to use one wallpaper "
-      "at every size. A `wallpaper.image` of `null` gives a solid colour at sizes without a variant.\n")
+    a("### Wallpaper on each screen\n")
+    a("Supply one image or draw different compositions for wide, square and portrait screens. "
+      "Handtop compares the aspect ratios of the declared `images/wallpaper.png` and all valid "
+      "`images/wallpaper-<width>x<height>.png` files against each screen after rotation and scaling. "
+      "The closest shape wins. For equal shapes the closest dimensions win, with a named variant "
+      "first at an exact match. A `null` image leaves just the variants. With no images the "
+      "screen shows `wallpaper.color`.\n")
+    a("Put `\"wallpaper_scaling\": \"pixel\"` alongside `wallpaper` for sharp, square pixels. "
+      "`fill` and `stretch` use the smallest whole-number zoom that covers the screen and crop "
+      "the edges. `fit` and `center` use the largest whole-number zoom that fits, with a minimum "
+      "of 1×. Handtop centres the result and fills any margins with `wallpaper.color`. "
+      "For example, 640×480 on 1920×1080 uses 3× for fill or 2× for fit.\n")
+    a("Leaving the field out always selects `smooth`, even with a pixel-art base. "
+      "It resamples photos and gradients to fill, fit or stretch, and keeps a centred image "
+      "at its original size. Both settings repeat a `tile` at its original size. "
+      "Import, Export and Duplicate keep the scaling choice. Choosing a new background "
+      "in Duplicate removes the wallpaper images.\n")
     a("Input-mode icons shake on a mode change: `…-shake-2`, `-shake-1`, `-shake1`, `-shake2` are "
       "the frames (the drawing moved that many pixels). Handtop moves only the drawing inside its "
       "glass frame; without your own frames the whole icon moves.\n")

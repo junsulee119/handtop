@@ -412,8 +412,20 @@ def was_docked():
     return pid == os.environ.get("LABWC_PID", "")
 
 
+def refresh_wallpaper():
+    """Queue a read-back in the session helper, including during the 15 s mode test."""
+    if THEME_LIB not in sys.path:
+        sys.path.insert(0, THEME_LIB)
+    try:
+        from handtop_theme import display
+    except ImportError:  # an older desktop package
+        return
+    display.refresh_wallpaper()
+
+
 def apply(osk=None, why="apply", *, before_picker=None, restore=False):
     outs = _apply(osk, before_picker=before_picker, restore=restore)
+    refresh_wallpaper()
     log(f"{why}: mode={mode()} picker={'yes' if picker_open() else 'no'} | {summary(outs)}")
     mako_reload()
     write_pointer_layout(outs)
@@ -1037,6 +1049,7 @@ def restore_picker(st, outs, kept, rejected):
             return
     if not randr("--output", ext["name"], "--off"):
         st["cleanup"] = kept, rejected
+    refresh_wallpaper()
     log(f"  picker after test | {summary(outputs(timeout=2))}")
 
 
@@ -1058,6 +1071,7 @@ def test_mode(st):
     outs = outputs(timeout=2)
     log(f"test: mode={spec} transform={transform or 'unchanged'} | {summary(outs)}")
     if ok and verified_monitor(outs, ext, spec, transform):
+        refresh_wallpaper()
         st["confirm"] = {"spec": spec, "transform": transform, "remaining": CONFIRM, "deadline": deadline}
     else:
         st["error"] = "Couldn't apply this rotation"

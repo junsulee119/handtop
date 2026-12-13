@@ -168,6 +168,7 @@ COLORS = OrderedDict([
 
 # ---- other fields ------------------------------------------------------------------------------
 WALLPAPER_MODES = ("center", "fill", "fit", "stretch", "tile")
+WALLPAPER_SCALING = ("smooth", "pixel")
 GTK_SCHEMES = ("prefer-dark", "default", "prefer-light")
 CURSOR_SIZES = (16, 64)          # inclusive range
 FONT_SCALES = (0.75, 1.5)

@@ -41,6 +41,7 @@
     "osk.hit_border": "#d70a53",
     "osk.hit_fg": "#2e3436"
   },
+  "wallpaper_scaling": "pixel",
   "wallpaper": {
     "color": "#2b3e50",
     "image": null,

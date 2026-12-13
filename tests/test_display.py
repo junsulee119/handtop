@@ -315,6 +315,8 @@ def picker_state(ext, layout="extend"):
 
 def test_rotation_only_enables_test_and_keep(monkeypatch):
     ext = monitor(1920, 1080)
+    wallpapers = []
+    monkeypatch.setattr(display, "refresh_wallpaper", lambda: wallpapers.append(ext["enabled"]))
     panel = handheld()
     calls = simulated_compositor(monkeypatch, ext, panel)
     st = picker_state(ext)
@@ -335,6 +337,7 @@ def test_rotation_only_enables_test_and_keep(monkeypatch):
     applied = display.apply()
     assert panel["position"] == {"x": 220, "y": 1920}
     assert display.result_text("extend", applied) == "Extend · 1920x1080 @ 60 Hz · rotated 90°"
+    assert wallpapers == [True, False, True]  # test, picker restored, final layout
 
 
 def test_mode_only_keep_preserves_an_unsaved_current_transform(monkeypatch):

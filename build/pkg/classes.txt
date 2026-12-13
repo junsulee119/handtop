@@ -29,6 +29,9 @@ handtop-desktop  /usr/local/share/icons/hicolor/scalable/apps/handtop-datetime.p
 handtop-core     /etc/polkit-1/rules.d/50-handtop-datetime.rules
 handtop-desktop  /etc/xdg/waybar/handtop-clock-12.jsonc
 
+# ---- Per-output theme wallpaper (before the core bin catch-all) --------------------------------
+handtop-desktop  /usr/local/bin/rg35xxh-wallpaper
+
 # ---- Handtop: platform and model profiles (before core's bin and share catch-alls) --------------
 handtop-profiles /usr/local/bin/handtop-profile
 handtop-profiles /usr/local/lib/handtop-profile/*

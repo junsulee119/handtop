@@ -62,6 +62,10 @@ python3 -m pytest -q tests || bad "pytest (tests/: External Controller services)
 # (CI installs them), and is skipped otherwise.
 step "theme tests"
 python3 -m pytest -q -p no:cacheprovider src/theme/tests || bad "pytest (src/theme)"
+# The CI Python may lack the system Cairo bindings used to check actual wallpaper pixels.
+if ! python3 -c 'import cairo' 2>/dev/null && /usr/bin/python3 -c 'import cairo, pytest' 2>/dev/null; then
+  /usr/bin/python3 -m pytest -q -p no:cacheprovider src/theme/tests/test_wallpaper.py || bad "pytest (wallpaper, Cairo)"
+fi
 python3 -m pytest -q -p no:cacheprovider src/controls/tests || bad "pytest (src/controls)"
 python3 -m pytest -q -p no:cacheprovider src/media/tests || bad "pytest (src/media)"
 python3 -m pytest -q -p no:cacheprovider src/update/tests || bad "pytest (src/update)"

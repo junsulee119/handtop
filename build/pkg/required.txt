@@ -10,6 +10,9 @@ handtop-core       /usr/local/share/handtop/releases.tsv                        
 handtop-core       /usr/local/share/handtop/boot/recovery.txt                    1
 handtop-core       /usr/local/share/handtop/boot/rg35xxh-input.conf              1
 handtop-desktop    /usr/local/lib/rg35xxh-update/handtop_update/*.py             4
+# Per-output wallpaper renderer and session helper
+handtop-desktop    /usr/local/bin/rg35xxh-wallpaper                             1
+handtop-desktop    /usr/local/lib/rg35xxh-theme/handtop_theme/wallpaper.py      1
 handtop-desktop    /usr/local/lib/rg35xxh-theme/handtop_theme/*.py              17
 handtop-desktop    /usr/local/lib/rg35xxh-media/handtop_media/*.py               7
 handtop-desktop    /usr/local/lib/handtop-report/handtop_report/*.py            11
