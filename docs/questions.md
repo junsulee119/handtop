@@ -19,6 +19,11 @@ Fixed in v0.6.1: the game controller is there from the start, so a game started 
 
 Credit: [us3r-d0e5nt-3x1st](https://github.com/us3r-d0e5nt-3x1st), [the report (#11)](https://github.com/junsulee119/handtop/issues/11) and [finding the cause](https://github.com/junsulee119/handtop/issues/11#issuecomment-7052300520).
 
+### Bluetooth headphones pair but don't connect ("no audio endpoints")
+Handtop v0.6.1 and earlier lack PipeWire's Bluetooth audio plugin, so headphones and speakers pair but have nothing to connect to. v0.6.2 includes it. On an older card, install it in the Terminal with `sudo apt install libspa-0.2-bluetooth`, then restart the handheld.
+
+Credit: a report sent with the Reporter ([#69](https://github.com/junsulee119/handtop/issues/69)).
+
 ## Updates
 
 ### The screen went black during "Restart and install"

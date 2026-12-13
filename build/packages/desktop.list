@@ -7,6 +7,7 @@ pipewire
 pipewire-pulse
 pipewire-alsa
 wireplumber
+libspa-0.2-bluetooth      # Bluetooth headphones and speakers (only a Recommends of Debian's PipeWire packages)
 pavucontrol
 # Compositor and shell
 labwc
