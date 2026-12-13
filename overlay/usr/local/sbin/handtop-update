@@ -116,6 +116,7 @@ CONF = ["--force-confdef", "--force-confold"]
 # time-out stops (review 2026-11-26 #68).
 APT_CONF = ["-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
             "-o", "Dpkg::Use-Pty=0"]
+_PKG = r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?"
 
 
 class Fail(Exception):
@@ -321,16 +322,22 @@ def _stop_group(p):
     raise Stuck("a timed-out command left %s behind; not retrying until the restart" % why)
 
 
-def run(cmd, timeout, log=None, check=True, cwd=None):
+def command_failure(cmd, p):
+    return Fail("%s failed (%d): %s" % (" ".join(cmd[:2]), p.returncode, p.stdout.strip()[-600:]))
+
+
+def run(cmd, timeout, log=None, check=True, cwd=None, progress=None):
     """Run cmd in its own process group (a time-out stops all of it). With a log, output goes straight
     to the log file (so a power cut leaves what the command printed so far; synced every 2 s); the
     result's stdout is then the last part of it."""
     deadline = time.monotonic() + timeout
     if log:
+        if progress:
+            cmd = cmd[:2] + ["-o", "APT::Status-Fd=%d" % progress.fd] + cmd[2:]
         log("$ " + " ".join(cmd))
         start = log.f.tell()
         p = subprocess.Popen(cmd, env=APT_ENV, cwd=cwd, stdout=log.f, stderr=subprocess.STDOUT,
-                             start_new_session=True)
+                             start_new_session=True, pass_fds=(progress.fd,) if progress else ())
         try:
             while True:
                 try:
@@ -341,9 +348,13 @@ def run(cmd, timeout, log=None, check=True, cwd=None):
                     if time.monotonic() > deadline:
                         _stop_group(p)
                         raise subprocess.TimeoutExpired(cmd, timeout)
+                    if progress:
+                        progress.show()
         finally:
             log.f.flush()
             log.sync()
+        if progress:
+            progress.show()
         with open(log.path, "rb") as f:
             f.seek(0, 2)
             f.seek(max(start, f.tell() - 20000))
@@ -359,7 +370,7 @@ def run(cmd, timeout, log=None, check=True, cwd=None):
             raise
         p.stdout = out
     if check and p.returncode != 0:
-        raise Fail("%s failed (%d): %s" % (" ".join(cmd[:2]), p.returncode, p.stdout.strip()[-600:]))
+        raise command_failure(cmd, p)
     return p
 
 
@@ -384,28 +395,87 @@ def copy_log_to_fat(path, kind):
 
 
 def console(msg):
-    line = "Handtop: %s" % msg
-    print(line, flush=True)
+    line = ("Handtop: %s" % msg).encode("utf-8", "replace")
     try:
-        with open("/dev/tty1", "w") as t:
-            t.write("\r\n" + line + "\r\n")
+        # The journal gets its own copy even if tty1 is missing. Don't wait for a
+        # backed-up journal socket or pipe while apt's timeout is running.
+        blocking = os.get_blocking(1)
+        if blocking:
+            os.set_blocking(1, False)
+        try:
+            os.write(1, line + b"\n")
+        finally:
+            if blocking:
+                os.set_blocking(1, True)
+    except OSError:
+        pass
+    try:
+        # Never create a missing tty, acquire a controlling terminal or wait for room.
+        # The harness bind-mounts the host's /dev. Exercise an unavailable tty there.
+        path = "/dev/null/tty1" if CHROOT_TEST else "/dev/tty1"
+        fd = os.open(path, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            os.write(fd, b"\r\n" + line + b"\r\n")
+        finally:
+            os.close(fd)
     except OSError:
         pass
 
 
+class InstallProgress:
+    """Read apt's pmstatus records without sharing apt's file offset or waiting for EOF."""
+
+    def __init__(self, fd, packages):
+        self.fd = fd
+        self.offset = 0
+        self.names = {p["name"] for p in packages}
+        self.seen = set()
+        self.last = None
+
+    def show(self):
+        try:
+            data = os.pread(self.fd, 65536, self.offset)
+        except OSError:
+            return
+        # Leave a partial record for the next read. Bound the work at each log sync.
+        for line in data.split(b"\n")[:-1]:
+            self.offset += len(line) + 1
+            self.status(line.decode("ascii", "replace"))
+
+    def status(self, line):
+        # Ignore dpkg-exec, triggers outside the plan and apt's free-form message.
+        m = re.match(r"^pmstatus:(%s):(\d{1,3})(?:\.\d+)?:" % _PKG, line)
+        if not m or int(m[2]) > 100:
+            return
+        name = m[1] if m[1] in self.names else m[1].split(":")[0]
+        if name not in self.names:
+            return
+        now = time.monotonic()
+        if name in self.seen and now - self.last < 2:
+            return
+        self.seen.add(name)
+        self.last = now
+        # A package can be unpacked early and configured much later. Use apt's overall
+        # percentage, not a count that would reach the last package halfway through.
+        console("Installing updates (%d%%): %s" % (int(m[2]), name))
+
+
 # ---- system state -------------------------------------------------------------------------------
 
-def lock(wait=0):
+def lock(wait=0, announce=False):
     f = open(LOCK, "w")
     end = time.time() + wait
     while True:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return f
-        except OSError:
+        except OSError as e:
             if time.time() >= end:
                 f.close()
                 raise Fail("another update operation is running")
+            if announce and isinstance(e, BlockingIOError):
+                console("Waiting for another update operation to finish.")
+                announce = False
             time.sleep(1)
 
 
@@ -670,8 +740,66 @@ def parse_sim(text):
     return inst, removes
 
 
-def simulate(opts, extra=(), what=("dist-upgrade",)):
-    p = run(["apt-get", "-s", "-q"] + list(extra) + opts + list(what), timeout=300)
+def dependency_names(text):
+    """apt lists each package once, then indents its other dependencies underneath."""
+    pairs = {}
+    owner = None
+    for line in text.splitlines():
+        item = re.match(r"^\s*(%s)\s*:\s+(.*)$" % _PKG, line)
+        if item:
+            owner, line = item.groups()
+        elif not line.startswith((" ", "\t")):
+            owner = None
+        dep = re.match(r"\s*(?:Pre-?Depends|Depends):\s+(%s)(?=\s|$)" % _PKG, line)
+        if owner and dep:
+            pairs[(owner, dep[1])] = None
+    return ", ".join("%s needs %s" % pair for pair in pairs)
+
+
+def simulation_failure(cmd, p):
+    """Only explain an already failed desktop simulation. Never attempt a repair."""
+    original = command_failure(cmd, p)
+    try:
+        log = Log("simulation")
+        with log.f:
+            log("$ " + " ".join(cmd))
+            log(p.stdout)
+            audit = run(["dpkg", "--audit"], timeout=30, check=False)
+            log("$ dpkg --audit\n" + audit.stdout)
+            if audit.returncode:
+                return original
+            check = run(["apt-get", "check", "-q"] + APT_CONF, timeout=30, check=False)
+            log("$ apt-get check\n" + check.stdout)
+    except (Fail, OSError, subprocess.SubprocessError, UnicodeError):
+        return original
+
+    def unmet(text):
+        return bool(re.search(r"\b(?:unmet|unsatisfied) dependencies\b", text, re.I))
+
+    # Exit 100 can also mean e.g. a lock error. Only a dependency diagnostic is evidence.
+    if check.returncode and not (check.returncode == 100 and unmet(check.stdout)):
+        return original
+    # A .deb missing a dependency is *also* unpacked and unconfigured in dpkg --audit.
+    if unmet(p.stdout) or unmet(check.stdout):
+        names = dependency_names(p.stdout + "\n" + check.stdout)
+        msg = "A package installed outside Handtop is missing something it needs"
+        if names:
+            msg += ": " + names
+        msg += (". Fix it in the Terminal with sudo apt --fix-broken install. "
+                "Read what it will install or remove before confirming, then open Update again.")
+    elif re.search(r"^ +%s(?:[ \t]|$)" % _PKG, audit.stdout, re.M):
+        msg = ("Package installation was interrupted. Finish it in the Terminal with "
+               "sudo dpkg --configure -a, then open Update again.")
+    else:
+        return original
+    return Fail(msg + "\nLog: " + log.path)
+
+
+def simulate(opts, extra=(), what=("dist-upgrade",), diagnose=False):
+    cmd = ["apt-get", "-s", "-q"] + list(extra) + opts + list(what)
+    p = run(cmd, timeout=300, check=False)
+    if p.returncode:
+        raise simulation_failure(cmd, p) if diagnose else command_failure(cmd, p)
     inst, removes = parse_sim(p.stdout)
     if removes:
         raise Fail("the update would remove packages (%s); not doing it" % ", ".join(removes))
@@ -724,13 +852,13 @@ def modules_mismatch(inst, opts, want=None):
 
 def plan_transaction(frozen):
     """(updates, handtop_held, new_image_packages)."""
-    inst = simulate(apt_opts(frozen))
+    inst = simulate(apt_opts(frozen), diagnose=True)
     check_platform(inst)
     bad = modules_mismatch(inst, apt_opts(frozen))
     if not bad:
         return inst, False, []
     write_held_prefs()
-    inst = simulate(apt_opts(frozen, held=True))
+    inst = simulate(apt_opts(frozen, held=True), diagnose=True)
     still = [i["name"] for i in inst if is_handtop(i["name"].split(":")[0])
              or i["name"].split(":")[0] in FFMPEG_FAMILY + FFMPEG_DEV]          # name:arch too (#58)
     if still:    # e.g. an administrator's pin outranks ours: refuse rather than install them
@@ -1871,8 +1999,7 @@ def install_migrate(plan, log, budget):
     check_against_plan(plan, opts)
     mark_changed(plan)
     try:
-        run(["apt-get", "-q", "-y", "--no-download", "--no-remove", "-o", "Dir::Cache::archives=" + CACHE]
-            + opts + ["install"] + plan_targets(plan), timeout=budget(3600), log=log)
+        apt_install(plan, opts, budget(3600), log)
         run(["dpkg"] + CONF + ["--configure", "-a"], timeout=budget(1200), log=log)
     except Fail as e:
         # The package's postinst can reject a sudoers file before the final check runs.
@@ -2379,6 +2506,25 @@ def check_against_plan(plan, opts):
         raise Drift("this card changed since the download (%s); download the update again" % ", ".join(extra))
 
 
+def apt_install(plan, opts, timeout, log):
+    cmd = (["apt-get", "-q", "-y", "--no-download", "--no-remove", "-o", "Dir::Cache::archives=" + CACHE]
+           + opts + ["install"] + plan_targets(plan))
+    # A full pipe would block apt or make it fail with EAGAIN. A private RAM file
+    # needs no reader thread, no extra waits and no writes to the card.
+    try:
+        fd = os.memfd_create("handtop-apt-progress")
+    except (AttributeError, OSError):
+        run(cmd, timeout=timeout, log=log)
+        return
+    try:
+        run(cmd, timeout=timeout, log=log, progress=InstallProgress(fd, plan["packages"]))
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
 def install_update(plan, log, budget):
     opts = apt_opts(True, plan.get("handtop_held"))
     dpkg_state_check(plan)
@@ -2405,8 +2551,7 @@ def install_update(plan, log, budget):
     # before any package changed, it is the kept release again (review 2026-11-27 #89).
     mark_changed(plan)
     promote_previous(plan["id"])
-    run(["apt-get", "-q", "-y", "--no-download", "--no-remove", "-o", "Dir::Cache::archives=" + CACHE]
-        + opts + ["install"] + plan_targets(plan), timeout=t_install, log=log)
+    apt_install(plan, opts, t_install, log)
     run(["dpkg"] + CONF + ["--configure", "-a"], timeout=t_conf, log=log)
     # Naming packages makes apt mark them manually installed: give back the marks of the plan
     # (dependencies stay removable by autoremove).
@@ -2573,8 +2718,9 @@ def kept_config(since):
 def cmd_apply():
     if not our_marker():
         return 0                      # no marker, or another updater's: not ours to act on
+    console("Preparing the update. This can take a few minutes. Don't switch off.")
     log = Log("update")
-    with lock(wait=60):
+    with lock(wait=60, announce=True):
         if not our_marker():          # checked again under the lock: it may have changed meanwhile
             log("the marker is gone or not ours any more: nothing to do")
             return 0
@@ -2606,10 +2752,12 @@ def cmd_apply():
                                      "command again to resume it" if plan.get("kind") == "migrate" else
                                      "update stopped after %s attempts; recovery.txt can go back") % attempts, log)
                 return 1
-            for _ in range(20):        # the fuel gauge can take a moment after power-on
+            for reading in range(20):  # the fuel gauge can take a moment after power-on
                 why = power_ok(STOP_BATTERY)
                 if not why or "can't be read" not in why:
                     break
+                if reading == 0:
+                    console("Reading the battery level.")
                 time.sleep(1)
             if why:
                 deferrals = sched.get("deferrals", 0) + 1
@@ -2628,13 +2776,17 @@ def cmd_apply():
                                         "gen": sched.get("gen")})
                 budget = Budget(APPLY_BUDGET)
                 if plan["kind"] in ("update", "migrate"):
+                    console("Checking the downloaded files.")
                     verify_files(plan["packages"], CACHE)
                     mb, inodes = free_space(STATE)
                     if mb < plan.get("size_mb", 0) + plan.get("backup_mb", 0) + 150 or inodes < MIN_INODES:
                         raise Fail("not enough free space to install (%d MB, %d inodes free)" % (mb, inodes))
                     if plan["kind"] == "update":
+                        if plan.get("rollback", {}).get("needed"):
+                            console("Checking the release kept for going back.")
                         check_kept_release(plan)          # promoted by install_update, after its checks
                 else:
+                    console("Checking the release kept for going back.")
                     verify_files(plan["packages"], PREVIOUS)
             except Fail as e:
                 finish(plan, False, "update not installed: %s" % e, log)

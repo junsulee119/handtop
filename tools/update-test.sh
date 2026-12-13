@@ -185,6 +185,30 @@ chroot "$ROOTFS" id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx systemd-journal &&
   || bad "$USER_NAME is not in systemd-journal"
 hu download >/dev/null 2>&1 && bad "download without a check" || ok "download needs a check first"
 
+echo "== a local .deb with a missing dependency (#32)"
+mkdir -p "$WORK/broken/DEBIAN"
+cat > "$WORK/broken/DEBIAN/control" <<'DEB'
+Package: local-test-app
+Version: 1
+Architecture: all
+Depends: missing-test-lib
+Maintainer: Update test <test@example.invalid>
+Description: Test the missing dependency message
+DEB
+dpkg-deb --root-owner-group -b "$WORK/broken" "$ROOTFS/tmp/local-test-app.deb" >/dev/null
+if chroot "$ROOTFS" dpkg -i /tmp/local-test-app.deb; then
+  bad "the dummy package unexpectedly configured"
+fi
+if out=$(hu check); then
+  bad "check accepted broken dependencies"
+elif [[ "$out" == *"local-test-app needs missing-test-lib"* && "$out" == *"sudo apt --fix-broken install"* &&
+        "$out" == *"/var/log/handtop-update/"* ]] && no_marker && [ ! -e "$ROOTFS$S/schedule.json" ]; then
+  ok "check explains the missing dependency and schedules nothing"
+else
+  bad "missing dependency: $out"
+fi
+chroot "$ROOTFS" dpkg --purge local-test-app
+
 echo "== check"
 out=$(hu check || true); echo "$out" | head -20
 for p in handtop handtop-core handtop-desktop handtop-video handtop-keyring handtop-profiles handtop-platform-h700 "handtop-modules-h700-$KVER"; do
@@ -211,8 +235,11 @@ out2=$(hu schedule || true)
 [ "$(echo "$out2" | js 'd["ok"]')" = True ] && ok "scheduling the same plan again is harmless" || bad "reschedule: $out2"
 hu download >/dev/null 2>&1 && bad "download replaced a scheduled plan" || ok "download refused while scheduled"
 
-echo "== apply"
-fat_on; hu apply || true; fat_off
+echo "== apply with tty1 unavailable (HANDTOP_UPDATE_CHROOT)"
+fat_on; out=$(hu apply || true); fat_off; echo "$out"
+[[ "$out" == *"Preparing the update."*"Checking the downloaded files."*"Checking the release kept for going back."* ]] &&
+  grep -Eq 'Handtop: Installing updates \([0-9]+%\): [a-z0-9]' <<<"$out" &&
+  ok "preparation and apt progress without tty1" || bad "missing progress without tty1"
 # (captured first: with pipefail, grep -q closing the pipe early would fail the pipeline)
 autos=$(chroot "$ROOTFS" apt-mark showauto)
 grep -qx libavutil59 <<<"$autos" && ok "a dependency stays marked automatic" || bad "libavutil59 became manual"

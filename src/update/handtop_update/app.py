@@ -25,6 +25,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 from . import model as M  # noqa: E402
 from . import worker as W  # noqa: E402
 
+RESTART_NOTE = "The screen can stay black for a minute or more before text appears. Don't switch off."
 SEEN = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "rg35xxh",
                     "update-seen")
 CSS = b"""
@@ -423,9 +424,10 @@ class App:
         st = self.status
         p, body = _framed()
         body.pack_start(_title("Ready to install"), False, False, 0)
-        body.pack_start(_label("%d packages are downloaded. They are installed while the handheld restarts: "
-                            "a few minutes with text on the screen. Don't switch it off then." %
-                            (st.get("packages") or 0)), False, False, 0)
+        body.pack_start(_label("%d packages are downloaded. They'll install while the handheld restarts. "
+                               "This takes a few minutes. You'll see progress on screen."
+                               % (st.get("packages") or 0)), False, False, 0)
+        body.pack_start(_label(RESTART_NOTE), False, False, 0)
         body.pack_start(_label(M.rollback_text(st, st.get("previous_release")), dim=True), False, False, 0)
         body.pack_start(_label("Needs 40 % battery or the charger, and no controller mode running.", dim=True),
                      False, False, 0)
@@ -466,7 +468,7 @@ class App:
         self._run(lambda: W.call("repair"), done)
 
     def _restart_now(self):
-        self._show_busy("Restarting to install the update…")
+        self._show_busy("Restarting to install the update…\n" + RESTART_NOTE)
 
         def done(err):
             if err:                      # refused (e.g. by policy): say so, the update stays scheduled

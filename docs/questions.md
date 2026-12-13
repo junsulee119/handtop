@@ -27,12 +27,16 @@ Credit: a report sent with the Reporter ([#69](https://github.com/junsulee119/ha
 ## Updates
 
 ### The screen went black during "Restart and install"
-The update installs while the handheld restarts, so this can take a while. Leave it on. If it is switched off anyway, the next start goes back and continues the install. On the RG35XX SP a tester saw only a black screen with a blinking cursor for several minutes; after a restart the update finished. It couldn't be reproduced; the possible causes and what to send if it happens to you are in [services/update.md](services/update.md#open-report-a-black-screen-with-a-cursor-for-minutes-66). A message as soon as the install starts, and progress while it runs, are planned.
+**Leave the handheld on.** The screen may stay black for a minute or more before text appears. Starting with v0.6.2, Update warns you before the restart. Once the installer starts, it shows preparation, file checks, package progress and the result. The update that first installs v0.6.2 still uses the old installer. If power is lost, the next start resumes the installation.
+
+One RG35XX SP tester saw only a blinking cursor for several minutes. The update finished after a restart. If this happens to you, note how long the screen stayed black and [save the logs from both boots](services/update.md#open-report-a-black-screen-with-a-cursor-for-minutes-66).
 
 Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [RG35XX SP test report (#66)](https://github.com/junsulee119/handtop/issues/66).
 
 ### Update says "apt-get -s failed (100)" and "unmet dependencies"
-A package installed by hand (for example a downloaded `.deb`) needs something that isn't installed, so apt refuses to plan anything until that's fixed. Seen with LocalSend, which needs `xdg-user-dirs`. In the Terminal, run `sudo apt --fix-broken install`, read what it will install or remove, and confirm; then open Update again.
+A package installed by hand may need another package. For example, LocalSend needs `xdg-user-dirs`. Update now names the packages when apt can identify them. In **Terminal**, run `sudo apt --fix-broken install`. Read the proposed changes carefully. Apt may remove a package, so confirm only if you agree.
+
+If Update says **Package installation was interrupted**, run `sudo dpkg --configure -a` in **Terminal** instead. Once the repair finishes, open **Update** again. Both messages point to the full log in `/var/log/handtop-update/`.
 
 Credit: [LukaTV939](https://github.com/LukaTV939), [the LocalSend find (#32)](https://github.com/junsulee119/handtop/issues/32#issuecomment-7551704454).
 

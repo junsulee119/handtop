@@ -61,6 +61,13 @@ All print JSON (errors too) and take a lock (`/run/handtop-update.lock`); apt's 
   `handtop-testing.sources` (a fixed stanza). Packages from testing stay until stable has the same or newer.
 - `status`: plan, scheduled, after, going back possible, kept release, last result, joypad override, channel.
 
+When a check or download fails at the apt simulation, the worker keeps the full output in
+`/var/log/handtop-update/simulation-*.log`. Only then does it run `dpkg --audit` and `apt-get check`
+to explain the refusal. An unmet dependency takes priority because a local .deb missing a dependency
+can also appear as unpacked in the audit. An unrelated error, failed probe or time-out keeps the
+original error. The worker never runs the suggested repairs. Scheduling uses the saved plan and
+the maintenance boot keeps its own checks and retry rules.
+
 ## Maintenance boot
 
 systemd sees `/system-update` and boots into `system-update.target`: no session, no input daemon, no
@@ -98,6 +105,28 @@ records the interruption (with `dpkg --audit`) and removes the stale service blo
 
 Power button: a long press is a hard cut by the power chip, not a clean shutdown; the next start resumes.
 
+### What appears on screen
+
+The worker writes to the journal and tries a nonblocking write to `/dev/tty1`. A missing or busy
+console can lose a line. It doesn't stop installation.
+
+- As soon as the worker recognises Handtop's marker, before taking the lock, it says
+  “Preparing the update. This can take a few minutes. Don't switch off.”
+- “Waiting for another update operation to finish” appears only on lock contention.
+  “Reading the battery level” appears only if the first reading fails and the worker will retry.
+- “Checking the downloaded files” comes before hashing the archives. “Checking the release kept
+  for going back” appears when that release needs checking.
+- The attempt number is followed by lines such as `Installing updates (42%): libfoo`, then the result.
+  The percentage comes from apt's `pmstatus` records. A package may be unpacked and configured at
+  different times. The worker shows each new package at the next read and limits repeat messages
+  to one every two seconds.
+
+During an apt install, `APT::Status-Fd` points to an anonymous RAM file. A full pipe could block apt
+or make it fail. The worker uses `pread` at the existing two-second log syncs and on completion,
+without moving apt's write position, waiting for EOF or changing how time-outs stop a process group.
+If the file can't be created the install proceeds without package progress. The ordinary apt output
+still goes straight to the root log.
+
 ### Open report: a black screen with a cursor for minutes (#66)
 
 On an RG35XX SP (v0.6.0), "Restart and install" showed only a black screen with a blinking cursor
@@ -105,10 +134,10 @@ for several minutes. The tester power-cycled it and the update then finished. No
 it didn't happen again after a reflash. Not reproduced on the RG35XX H. Possible causes, most likely
 first (traced from the code, none confirmed):
 
-1. **A long quiet stretch before the first line.** Nothing is drawn from labwc's exit through the
-   shutdown and the splash-less maintenance boot until `cmd_apply`'s first `console()` line. Before that
-   line it waits up to 60 s for the lock and 20 s for the fuel gauge, then hashes the cache and the
-   kept release. On its own this explains about a minute, not several.
+1. **A long quiet stretch before the first line.** On the reported version nothing was drawn from
+   labwc's exit through shutdown and the splash-less maintenance boot until after the wait for the
+   lock (up to 60 s), the fuel gauge (20 s) and hashing the cache and kept release. That could explain
+   about a minute on its own.
 2. **A stop job during the desktop's shutdown.** Units such as the input daemon (motor release), BlueZ,
    NetworkManager and the controller services each get systemd's 90 s default; a few in a row would
    explain several minutes.
@@ -121,8 +150,16 @@ If it is reported again, ask for: the time until the cursor appeared and until t
 `journalctl --list-boots`, then `journalctl -b <that boot> -o short-monotonic` for the boot before
 the maintenance boot and the maintenance boot itself, `/var/log/handtop-update/`,
 `/var/lib/handtop-update/last-result.json` and `logs/update-*.txt` on the boot partition. The Reporter
-only covers the current and previous boot. Planned regardless: a line on screen as soon as the
-maintenance boot starts, progress per step, and a note on the restart screen.
+only covers the current and previous boot.
+
+**v0.6.2** warns about the black screen in Update and moves the first line ahead of those waits.
+The [progress lines](#what-appears-on-screen) start when Handtop's worker recognises the marker.
+Shutdown and the start of the maintenance boot can still be quiet. Measurements on the RG35XX H
+DDR4 are pending for both gaps. Use `journalctl -o short-monotonic` within each boot to time the
+last desktop session stop job to kernel reboot, and kernel start to the start of
+`handtop-update-apply.service` to “Preparing the update”. A journal line alone can't confirm the
+panel showed it. Time the screen too. Investigate either gap over about 15 seconds before changing
+unit ordering or stop time-outs.
 
 ## recovery.txt
 

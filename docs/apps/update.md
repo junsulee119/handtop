@@ -26,7 +26,9 @@ The app fills the available desktop space. Every page works with the pointer (st
 - **Ready to install:** what is downloaded and whether going back will be possible; **Restart and
   install** (the desktop comes back), **Install and power off**, **Cancel update**, **Advanced ›**. A
   refusal (battery under 40 % without the charger, a controller mode running, damaged files) is shown
-  on the page.
+  on the page. Here and while restarting, Update warns that the screen can stay black for a minute
+  or more before text appears. Don't switch off. The [install screen](../services/update.md#what-appears-on-screen)
+  shows preparation, file checks, package progress and the result.
 - **Scheduled:** "The update installs at the next restart": **Restart now**, **Cancel update**.
 - **Advanced:** the channel (Stable / Testing; switching cancels a downloaded update; packages from
   testing stay until stable catches up), the release kept for going back, and what `recovery.txt` can do.
@@ -34,6 +36,20 @@ The app fills the available desktop space. Every page works with the pointer (st
   app leaves it alone.
 
 One window at a time (`$XDG_RUNTIME_DIR/rg35xxh-update.lock`).
+
+## When Update can't plan the installation
+
+If a check or download fails because of earlier package work, Update can explain what needs attention.
+It leaves the repair to you. Open **Terminal** and follow the message.
+
+- **A package is missing something it needs.** Update names the packages when apt identifies them,
+  for example “localsend needs xdg-user-dirs”. Run `sudo apt --fix-broken install`. Read what apt
+  proposes before confirming. It may remove a package. Decline if you don't want those changes.
+- **Package installation was interrupted.** Run `sudo dpkg --configure -a` to finish configuring
+  the unpacked packages.
+
+After the repair, open **Update** again. Both messages give the path to the full diagnostic log
+under `/var/log/handtop-update/`. If the cause is unclear, Update shows the original error.
 
 ## Taskbar badge
 
