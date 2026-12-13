@@ -154,12 +154,13 @@ only covers the current and previous boot.
 
 **v0.6.2** warns about the black screen in Update and moves the first line ahead of those waits.
 The [progress lines](#what-appears-on-screen) start when Handtop's worker recognises the marker.
-Shutdown and the start of the maintenance boot can still be quiet. Measurements on the RG35XX H
-DDR4 are pending for both gaps. Use `journalctl -o short-monotonic` within each boot to time the
-last desktop session stop job to kernel reboot, and kernel start to the start of
-`handtop-update-apply.service` to “Preparing the update”. A journal line alone can't confirm the
-panel showed it. Time the screen too. Investigate either gap over about 15 seconds before changing
-unit ordering or stop time-outs.
+Measured on the RG35XX H DDR4 (2026-12-13, an update of 8 packages from the device test archive):
+the desktop's shutdown took about 6 s from tapping Restart; in the maintenance boot, kernel start to
+`handtop-update-apply.service` 3.3 s and on to "Preparing the update" 1.0 s. The first text appeared
+17 s after the tap, and the desktop was back after 1 min 35 s. One quiet stretch remains with text on
+screen: about 30 s between "Installing 8 updates" and the first progress line, while the install
+checks the card against the plan and apt loads its lists. The SP's several minutes stay unexplained;
+if it comes back, time each gap within its own boot with `journalctl -o short-monotonic`.
 
 ## recovery.txt
 
