@@ -48,6 +48,7 @@ under `src/theme/themes/handtop-<theme>/fonts/`, unmodified, with their licences
 
 | What | License | Source |
 |---|---|---|
+| Mozart, Piano Sonata K. 545, I. Allegro (Ogg Vorbis, tags added for Music) | Public domain, rendered from a public-domain MIDI | [Wikimedia Commons, K545 allegro.ogg](https://commons.wikimedia.org/wiki/File:K545_allegro.ogg) |
 | Xbox Wireless Controller (model 1914) BLE HID report descriptor, 283 bytes, in `overlay/usr/local/sbin/rg35xxh-btpad` | MIT | [Mystfit/ESP32-BLE-CompositeHID](https://github.com/Mystfit/ESP32-BLE-CompositeHID), `XboxDescriptors.h` (`XboxOneS_1914_HIDDescriptor`), read from a physical controller; matches the BLE dump in [DJm00n/ControllersInfo](https://github.com/DJm00n/ControllersInfo). How Windows picks its driver (PnP ID, product IDs): [WikDra/esp32-hid-gamepad-bridge](https://github.com/WikDra/esp32-hid-gamepad-bridge) (MIT) |
 | wlr-layer-shell protocol description, `src/osd/protocol/wlr-layer-shell-unstable-v1.xml` (used to build `rg35xxh-osd` and `handtop-seasonal`) | HPND-style (notice inside the file) | [wlroots/wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), Copyright © 2017 Drew DeVault |
 | wlr-foreign-toplevel-management protocol description, `src/seasonal/protocol/wlr-foreign-toplevel-management-unstable-v1.xml` (used to build `handtop-seasonal`) | HPND-style (notice inside the file) | [wlroots/wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), Copyright © 2018 Ilia Bozhinov |
@@ -81,6 +82,8 @@ THE SOFTWARE.
 ## Packages
 
 - **Debian 13 "trixie"** packages, unmodified from deb.debian.org; licenses in `/usr/share/doc/*/copyright` on the device. The FFmpeg libraries are the exception: `libavcodec61`, `libavdevice61`, `libavfilter10`, `libavformat61`, `libavutil59`, `libpostproc58`, `libswresample5` and `libswscale8` are replaced by the build above and held with `apt-mark`, so an upgrade cannot overwrite them.
+- **[Chocolate Doom](https://packages.debian.org/trixie/chocolate-doom)**, Debian package `chocolate-doom`, primarily GPL-2.0-or-later. See `/usr/share/doc/chocolate-doom/copyright` for the individual components.
+- **[Freedoom](https://packages.debian.org/trixie/freedoom)**, Debian package `freedoom`, primarily BSD-3-Clause. COLORMAP and PLAYPAL use GPL-2.0-or-later. See `/usr/share/doc/freedoom/copyright`.
 - **Moonlight (moonlight-qt)**, GPL-3.0, from the official Moonlight repository (dl.cloudsmith.io). Source: https://github.com/moonlight-stream/moonlight-qt
 - **Tailscale**, BSD-3-Clause, from the official repository (pkgs.tailscale.com). Source: https://github.com/tailscale/tailscale
 

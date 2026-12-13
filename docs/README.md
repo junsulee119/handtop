@@ -29,6 +29,7 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | [apps/external-controller.md](apps/external-controller.md) | External Controller: the handheld as a Bluetooth (Xbox), USB (Xbox 360) or Nintendo Switch game controller, status screen |
 | [apps/display.md](apps/display.md) | External display (mini HDMI) and the Display app: layouts, resolution, refresh rate |
 | [apps/datetime.md](apps/datetime.md) | Date & time: timezone, clock sync and setup from Windows |
+| [apps/doom.md](apps/doom.md) | Doom hub, Freedoom, controller setup and adding your own game data |
 | [apps/videos.md](apps/videos.md) | Videos app and the video player (mpv): themed controls, buttons, resume, thumbnails |
 | [apps/update.md](apps/update.md) | Update app: check, download and install updates at restart; taskbar badge |
 | [apps/music.md](apps/music.md) | Music app: folders, Now playing, no auto-sleep while playing, screen off with the music on |

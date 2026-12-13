@@ -282,6 +282,11 @@ def app_glyph(name, w=3.0):
         v.line([(10, 31), (10, 46), (46, 46), (46, 31)], w, C)
         v.line([(28, 8), (28, 33)], w * 1.2, G)
         v.line([(19, 25), (28, 35), (37, 25)], w * 1.2, G)
+    elif name == "doom":                                           # a lit hearth with a snowy mantel
+        v.line([(12, 45), (12, 16), (44, 16), (44, 45)], w, C)
+        v.line([(8, 10), (48, 10)], w * 1.4, C)
+        v.line([(8, 45), (48, 45)], w, C)
+        v.poly([(20, 39), (19, 27), (24, 31), (30, 21), (37, 33), (35, 39)], fill=G)
     elif name == "datetime":                                       # a bedside alarm clock
         v.ellipse(13, 14, 43, 44, outline=C, width=w)
         v.line([(28, 21), (28, 29), (34, 33)], w, G)

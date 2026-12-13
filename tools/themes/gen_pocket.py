@@ -475,6 +475,9 @@ MINI = {
     "reporter": ["___dddddd___", "__dbbbbbbd__", "_dbbbddbbbd_", "_dbbbddbbbd_", "_dbbbddbbbd_",
                  "_dbbbbbbbbd_", "__dbbddbbd__", "___dbbbbd___", "____dddd____", "____dccd____",
                  "____dddd____", "_____dd_____"],   # a light bulb with a "!" (Reporter)
+    "doom": ["dddddddddddd", "dbbbdccdbbbd", "dcccdbbdcccd", "dddddbbddddd",
+             "dbbd_dd_dbbd", "dccd____dccd", "dddd_dd_dddd", "dbbd_d__dbbd",
+             "dccd____dccd", "dddddddddddd", "dbbbbbbbbbbd", "dddddddddddd"],
     "datetime": ["___dddddd___", "__ddbbbbdd__", "_ddbbbbbbdd_", "_dbbbddbbbd_",
                  "dbbbbddbbbbd", "dbbbbddbbbbd", "dbbbbddddbbd", "dbbbbbbbdbbd",
                  "_dbbbbbbbbd_", "_ddbbbbbbdd_", "__ddbbbbdd__", "___dddddd___"],

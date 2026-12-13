@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Doom
+Comment=Play Freedoom and set up Chocolate Doom
+Exec=handtop-doom
+Icon=handtop-doom
+Terminal=false
+Categories=Game;ActionGame;

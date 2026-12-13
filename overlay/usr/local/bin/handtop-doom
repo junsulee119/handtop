@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+"""Launch the Doom hub from Apps."""
+import sys
+
+sys.path[:0] = ["/usr/local/lib/handtop-doom", "/usr/local/lib/handtop-profile"]
+from handtop_doom.app import run
+
+if __name__ == "__main__":
+    run()

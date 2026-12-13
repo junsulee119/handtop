@@ -604,6 +604,12 @@ def app(name):
             n.hline(8 + i, 18 - i, 8 + i, "V")
         n.vline(11, 0, 7, "E")
         a.paste(n.outlined("K"), 0, 0)
+    elif name == "doom":
+        window(a, 1, 2, 26, 25, content="K")
+        a.rect(7, 12, 20, 22, "M")
+        a.rect(10, 10, 17, 22, "R")
+        a.rect(12, 14, 15, 21, "Y")
+        a.hline(7, 20, 22, "Y")
     elif name == "datetime":
         window(a, 1, 2, 26, 25, content="S")
         a.box(6, 10, 21, 22, "G")

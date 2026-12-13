@@ -106,6 +106,22 @@ mkdir -p "$home"/.cache "$home"/.config "$home"/.local/share "$home"/.local/stat
 chroot "$ROOTFS" chown -R "$USER_NAME:$USER_NAME" "/home/$USER_NAME"
 chmod 700 "$home"
 
+# Only here, after replacing the test home with /etc/skel. Run the same
+# updater as the user unit. Never replay provisioning when building packages.
+chroot "$ROOTFS" runuser -u "$USER_NAME" -- env -i HOME="/home/$USER_NAME" \
+  LC_ALL=C XDG_CONFIG_DIRS=/etc/xdg/handtop:/etc/xdg /usr/bin/xdg-user-dirs-update
+[ -s "$home/.config/user-dirs.dirs" ] || die "missing user-dirs.dirs"
+for folder in Downloads Music Pictures Videos; do
+  [ -d "$home/$folder" ] && [ ! -L "$home/$folder" ] || die "missing home folder: $folder"
+done
+for folder in Music Pictures Videos; do
+  install -m644 "$TOP/assets/samples/$folder/"* "$home/$folder/"
+done
+for theme in pocket signal; do
+  install -m644 "$TOP/src/theme/themes/handtop-$theme/images/wallpaper.png" "$home/Pictures/${theme^}.png"
+done
+chroot "$ROOTFS" chown -R "$USER_NAME:$USER_NAME" "/home/$USER_NAME"
+
 ROOT_USED_MIB=$(du -smx "$ROOTFS" | cut -f1)
 ROOT_SIZE_MIB=$(( (ROOT_USED_MIB * 125 / 100 + 300 + 63) / 64 * 64 ))   # +25 % +300 MiB headroom
 TOTAL_MIB=$(( BOOT_START_MIB + BOOT_SIZE_MIB + ROOT_SIZE_MIB + 1 ))

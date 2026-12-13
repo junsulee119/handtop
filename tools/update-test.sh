@@ -54,6 +54,7 @@ chmod 0440 "$ROOTFS"/etc/sudoers.d/rg35xxh-*
 "$TOP/build/07g-profiles.sh" >/dev/null
 "$TOP/build/07h-reporter.sh" >/dev/null
 "$TOP/build/07i-datetime.sh" >/dev/null
+"$TOP/build/07j-doom.sh" >/dev/null
 
 echo "== release 1: the packages 09b builds and installs"
 # 09b mounts this private rootfs too. Include any mounts it leaves on failure.

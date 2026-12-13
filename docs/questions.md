@@ -14,6 +14,14 @@ It reloads the desktop's (labwc's) settings files, which you normally never edit
 
 Credit: [StoneLeprecon](https://github.com/StoneLeprecon), [RG35XX SP test report (#66)](https://github.com/junsulee119/handtop/issues/66).
 
+### I updated and have no samples or Doom
+
+Updates add the four home folders at the next login and put [Doom](apps/doom.md) in Apps.
+Only newly flashed images include the sample files and games. To play on your current card,
+run `sudo apt install chocolate-doom freedoom` in Terminal, then reopen Doom.
+For the whole sample collection, [flash a new image](flashing.md). Back up your files first
+or use a spare card.
+
 ### A game doesn't react to the controller
 Fixed in v0.6.1: the game controller is there from the start, so a game started in desktop mode sees it too. In the game's controller settings, pick **Microsoft X-Box 360 pad** (not "H700 Gamepad"), then press Start for gamepad mode.
 

@@ -21,6 +21,24 @@ handtop-desktop  /usr/local/bin/handtop-moonlight
 handtop-desktop  /usr/local/bin/handtop-report-send
 handtop-desktop  /usr/local/sbin/handtop-report-online
 
+# ---- Handtop: home folders and Doom (before user units and the bin/share catch-alls)
+handtop-desktop  /etc/systemd/user/handtop-user-dirs.service
+handtop-desktop  /etc/xdg/handtop/user-dirs.defaults
+handtop-desktop  /usr/local/bin/handtop-doom
+handtop-desktop  /usr/local/lib/handtop-doom/*
+handtop-desktop  /usr/local/share/applications/handtop-doom.desktop
+handtop-desktop  /usr/local/share/applications/org.chocolate_doom.*.desktop
+handtop-desktop  /usr/local/share/applications/io.github.freedoom.Phase?.desktop
+handtop-desktop  /usr/local/share/icons/hicolor/scalable/apps/handtop-doom.png
+
+# Debian's update-alternatives links on images with Chocolate Doom and TimGM6mb.
+generated        /usr/games/doom
+generated        /usr/games/heretic
+generated        /usr/games/hexen
+generated        /usr/games/strife
+generated        /usr/share/sounds/sf2/default-GM.sf2
+generated        /usr/share/sounds/sf3/default-GM.sf3
+
 # ---- Handtop: Date & time (before the bin, polkit and share catch-alls) --------------------------
 handtop-desktop  /usr/local/bin/handtop-datetime
 handtop-desktop  /usr/local/lib/handtop-datetime/*

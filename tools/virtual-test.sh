@@ -192,6 +192,8 @@ VIEWS = {
     "music": (("music", "rg35xxh-music"),),
     "files": (("files", "thunar"),),
     "reporter": (("reporter", "handtop-report"),),
+    "doom": (("doom", "handtop-doom", "--preview", "installed"),),
+    "doom-missing": (("doom-missing", "handtop-doom", "--preview", "missing"),),
     "datetime": (("datetime", "handtop-datetime", "--preview", "home"),
                  ("datetime-regions", "handtop-datetime", "--preview", "regions"),
                  ("datetime-cities", "handtop-datetime", "--preview", "cities")),

@@ -20,7 +20,7 @@ Sway (ROCKNIX's default) is a keyboard-driven tiling WM — unsuitable for gamep
 ## Hardware acceleration
 
 - OpenGL/GLES via Panfrost (Mesa) for the compositor and GL apps (browser rendering, Moonlight).
-- **Hardware video decode for Moonlight** (H.264/HEVC, up to 1080p60) via the Cedrus V4L2 stateless decoder — see [video-decode.md](video-decode.md). Other players (mpv, browsers) still decode on the CPU.
+- **Hardware video decode for Moonlight** (H.264/HEVC, up to 1080p60) via the Cedrus V4L2 stateless decoder — see [video-decode.md](video-decode.md). Handtop’s Videos app uses mpv with hardware decoding for H.264, HEVC and VP9.
 
 ## Bluetooth without blueman's tray: trade-offs
 
@@ -51,6 +51,27 @@ Since 2026-10-26 blueman's applet and tray no longer run all the time (they took
 ## Session start and log out
 
 Auto-login on tty1 starts labwc (`/etc/profile.d/zz-rg35xxh-session.sh`); **Log out** ends labwc, getty logs in again and a fresh session starts. labwc runs `/etc/xdg/labwc/autostart` in its own process group. Wayland clients (Waybar, applets, …) end with labwc, but the helpers that are not (input daemon loop, battery icon animation, Tailscale tray) would outlive it: so each autostart first stops the previous session's process group (its id is kept in `$XDG_RUNTIME_DIR/rg35xxh-autostart.pgid`; `SIGTERM`, then it **waits until the group is gone**, up to 5 s, then `SIGKILL`) and only then starts the new helpers, and resets the failed-start counter that `zz-rg35xxh-session.sh` uses (3 failed starts in a row leave a shell on tty1). It also leaves Screen off if the previous session ended in it ([apps/power-menu.md](apps/power-menu.md)). Found 2026-10-26: after a log-out the taskbar showed two Tailscale icons and two input daemons were running. The first fix stopped the old group without waiting, and the next log-out froze the whole handheld: the old input daemon died while the new one was taking over the gamepad and vibration motor. The wait, and the input daemon's clean exit and single-instance lock, are what prevent this; see [services/input-daemon.md](services/input-daemon.md#stopping-restarting-one-instance) before changing either.
+
+## Home folders and samples
+
+**Downloads**, **Pictures**, **Videos** and **Music** use English names in every language.
+A new image already has the folders. After an update the systemd user service
+`handtop-user-dirs.service` runs Debian's `xdg-user-dirs-update` when the user manager starts.
+It uses `LC_ALL=C` and puts `/etc/xdg/handtop` first in its own `XDG_CONFIG_DIRS` to select
+just these four defaults. Debian's original configuration stays in place. This also works with
+a personal labwc autostart script. Handtop's labwc session runs its shell script and doesn't
+start the XDG autostart target, so Debian's autostart entry doesn't run a second copy.
+
+To change a location, edit `~/.config/user-dirs.dirs`. If you delete one of the folders, the
+next run points its entry at your home directory and leaves the folder deleted. A regular file
+with the same name is left alone. Videos and Music still open `~/Videos` and `~/Music` directly.
+
+New images include **Fractal** and **Game of Life** clips in H.264, HEVC and VP9, Mozart's
+**Piano Sonata K. 545, I. Allegro**, two handheld pictures and the Pocket and Signal wallpapers.
+Edit, move or delete them like any other files. Updates leave them alone. The build copies
+them after it resets the image home in `10-image.sh`. The six 30-second clips are stored in
+`assets/samples/Videos`. Run `bash tools/sample-videos.sh` on a build host with FFmpeg,
+libx264, libx265 and libvpx to regenerate them.
 
 ## Shell components: Waybar + nwg-drawer + wlogout
 
@@ -109,6 +130,7 @@ Selection rule: light apps for 1 GB RAM; Qt apps preferred where equal, since mo
 | Brightness / volume | `brightnessctl`, `wireplumber` (`wpctl`) | Used by F + Vol and Vol keys; the pop-up bar is Handtop's own `rg35xxh-osd`, see [services/osd.md](services/osd.md) |
 | Screenshots | `grim`, `slurp` | |
 | Viewers | `ristretto` (images, "Image Viewer"), `qpdfview` (PDF), `mpv` (video, VPU decode — see [video-decode.md](video-decode.md); Handtop controls and buttons in [apps/videos.md](apps/videos.md)), `imv` (hidden second choice for images) | Ristretto since 2026-11-17: GTK3, so it follows the theme, has a thumbnail strip and big toolbar buttons; imv has no interface to browse with. The strip needs `tumbler` (only a recommendation of Ristretto, so listed itself since v0.4.1); it also gives the File Manager picture thumbnails |
+| Games | [Doom](apps/doom.md) | One hub for Freedoom, controller setup and three games that need your own data files. Updated cards can install the games from Debian. |
 | Media apps | Handtop's **Videos** and **Music** (`src/media`, libmpv through `python3-mpv`) | [apps/videos.md](apps/videos.md), [apps/music.md](apps/music.md) |
 | Archives | `xarchiver` | |
 | System | `htop`, `git`, `zram-tools`, `systemd-timesyncd` | zram = compressed RAM swap |

@@ -1,5 +1,5 @@
 # One path glob, a literal tab, and the reason for allowing that path.
-# Compares an RG35XX H image built from this branch with the v0.5.1 release image (tools/image-diff.py).
+# RG35XX H release comparisons (tools/image-diff.py). The v0.6.2 additions use v0.6.1 as the baseline.
 
 # ---- added by the profiles package
 /usr/local/bin/handtop-profile	Reader installed by handtop-profiles.
@@ -119,3 +119,142 @@
 
 # ---- per build
 /var/cache/apt/*.bin	apt's package caches, rewritten whenever the build runs apt update.
+
+# ---- v0.6.2 desktop menu pre-patch
+/etc/xdg/labwc/menu.xml	Remove Reconfigure desktop.
+
+# ---- v0.6.2 home folders, image-only samples and Doom (against v0.6.1)
+/etc/systemd/user/handtop-user-dirs.service	Initialise the four home folders at login.
+/etc/systemd/user/default.target.wants/handtop-user-dirs.service	Enable the user unit once.
+/etc/xdg/handtop	Handtop's folder defaults.
+/etc/xdg/handtop/user-dirs.defaults	Only Downloads, Music, Pictures and Videos.
+/etc/xdg/user-dirs.conf	Debian xdg-user-dirs.
+/etc/xdg/user-dirs.defaults	Debian xdg-user-dirs.
+/etc/xdg/autostart/xdg-user-dirs.desktop	Debian xdg-user-dirs.
+/usr/bin/xdg-user-dir	Debian xdg-user-dirs.
+/usr/bin/xdg-user-dirs-update	Debian xdg-user-dirs.
+/usr/share/locale/*/LC_MESSAGES/xdg-user-dirs.mo	Debian xdg-user-dirs translations.
+/usr/share/locale/sr@Latn	Debian xdg-user-dirs translation directory.
+/usr/share/locale/sr@Latn/LC_MESSAGES	Debian xdg-user-dirs translation directory.
+/usr/share/man/man1/xdg-user-dir*.1.gz	Folder tools.
+/usr/share/man/man5/user-dirs.*.5.gz	Folder settings.
+/home/rg/.config/user-dirs.dirs	Initial folder choices.
+/home/rg/.config/user-dirs.locale	Initial folder locale.
+/home/rg/Downloads	Initial folder.
+/home/rg/Music	Initial folder.
+/home/rg/Pictures	Initial folder.
+/home/rg/Videos	Initial folder.
+/home/rg/Music/Mozart - Piano Sonata K. 545 - I. Allegro.ogg	Public domain sample.
+/home/rg/Pictures/Handtop - RG35XX H.jpg	Device photo.
+/home/rg/Pictures/Pocket.png	Pocket wallpaper.
+/home/rg/Pictures/Signal.png	Signal wallpaper.
+/home/rg/Videos/Fractal - H.264.mp4	Fractal sample.
+/home/rg/Videos/Fractal - HEVC.mp4	Fractal sample.
+/home/rg/Videos/Fractal - VP9.webm	Fractal sample.
+/home/rg/Videos/Game of Life - H.264.mp4	Game of Life sample.
+/home/rg/Videos/Game of Life - HEVC.mp4	Game of Life sample.
+/home/rg/Videos/Game of Life - VP9.webm	Game of Life sample.
+/usr/local/bin/handtop-doom	Doom hub launcher.
+/usr/local/lib/handtop-doom	Doom hub.
+/usr/local/lib/handtop-doom/**	Doom hub.
+/usr/local/share/applications/handtop-doom.desktop	Doom in Apps.
+/usr/local/share/applications/org.chocolate_doom.*.desktop	Hide the engine launchers.
+/usr/local/share/applications/io.github.freedoom.Phase[12].desktop	Hide the generic launchers.
+/usr/local/share/icons/hicolor/scalable/apps/handtop-doom.png	Doom fallback icon.
+/usr/local/share/rg35xxh/icons/app-doom*.png	Handtop dark and light icons.
+/usr/share/rg35xxh/themes/*/icons/apps/doom*.png	Doom theme icons.
+/usr/local/lib/rg35xxh-theme/handtop_theme/schema.py	Doom icon slots.
+/usr/local/lib/rg35xxh-theme/handtop_theme/builtin.py	Map Doom icons.
+
+# ---- Debian games and their dependencies, installed by the image build
+/usr/games/chocolate-*	Chocolate Doom engines, setup and server.
+/usr/games/freedoom[12]	Debian Freedoom launchers.
+/usr/share/games	Freedoom data directory.
+/usr/share/games/doom	Freedoom data directory.
+/usr/share/games/doom/freedoom[12].wad	Freedoom data.
+/usr/share/applications/org.chocolate_doom.*.desktop	Chocolate Doom launchers.
+/usr/share/applications/io.github.freedoom.Phase[12].desktop	Freedoom launchers.
+/usr/share/applications/screensavers	Chocolate Doom screensaver directory.
+/usr/share/applications/screensavers/org.chocolate_doom.Doom_Screensaver.desktop	Chocolate Doom screensaver.
+/usr/share/bash-completion/completions/chocolate-*	Chocolate Doom completions.
+/usr/share/icons/hicolor/128x128/apps/chocolate-*.png	Chocolate Doom icons.
+/usr/share/icons/io.github.freedoom.Phase[12].png	Freedoom icons.
+/usr/share/icons/hicolor/icon-theme.cache	Cache includes the game icons.
+/usr/share/lintian/overrides/chocolate-doom	Debian packaging.
+/usr/share/metainfo/io.github.freedoom.Phase[12].metainfo.xml	Freedoom metadata.
+/usr/share/metainfo/org.chocolate_doom.*.metainfo.xml	Chocolate Doom metadata.
+/usr/share/man/man5/chocolate-*.cfg.5.gz	Chocolate Doom settings.
+/usr/share/man/man5/default.cfg.5.gz	Chocolate Doom settings.
+/usr/share/man/man6	Manual pages for games.
+/usr/share/man/man6/chocolate-*.6.gz	Chocolate Doom commands.
+/usr/share/man/man6/freedoom*.6.gz	Freedoom commands.
+/usr/lib/aarch64-linux-gnu/libSDL2_mixer-2.0.so.0*	SDL audio.
+/usr/lib/aarch64-linux-gnu/libSDL2_net-2.0.so.0*	SDL networking.
+/usr/lib/aarch64-linux-gnu/libfluidsynth.so.3*	MIDI playback.
+/usr/lib/aarch64-linux-gnu/libinstpatch-1.0.so.2*	SoundFont support.
+/usr/lib/aarch64-linux-gnu/libopusfile.so.0*	SDL mixer dependency.
+/usr/lib/aarch64-linux-gnu/libopusurl.so.0*	SDL mixer dependency.
+/usr/lib/aarch64-linux-gnu/libxmp.so.4*	SDL mixer dependency.
+/etc/timidity	SoundFont settings.
+/etc/timidity/timgm6mb.cfg	SoundFont settings.
+/usr/share/sounds/sf[23]	SoundFont directory.
+/usr/share/sounds/sf2/TimGM6mb.sf2	TimGM6mb SoundFont.
+/usr/share/sounds/sf[23]/default-GM.sf[23]	SoundFont alternatives.
+/etc/alternatives/default-GM.sf[23]	SoundFont alternatives.
+/var/lib/dpkg/alternatives/default-GM.sf[23]	SoundFont alternatives.
+/usr/games/doom	Chocolate Doom alternatives.
+/etc/alternatives/doom	Chocolate Doom alternatives.
+/etc/alternatives/doom.6.gz	Chocolate Doom alternatives.
+/usr/share/man/man6/doom.6.gz	Chocolate Doom alternatives.
+/var/lib/dpkg/alternatives/doom	Chocolate Doom alternatives.
+/usr/games/heretic	Chocolate Doom alternatives.
+/etc/alternatives/heretic	Chocolate Doom alternatives.
+/etc/alternatives/heretic.6.gz	Chocolate Doom alternatives.
+/usr/share/man/man6/heretic.6.gz	Chocolate Doom alternatives.
+/var/lib/dpkg/alternatives/heretic	Chocolate Doom alternatives.
+/usr/share/man/man5/heretic.cfg.5.gz	Chocolate Doom settings.
+/usr/games/hexen	Chocolate Doom alternatives.
+/etc/alternatives/hexen	Chocolate Doom alternatives.
+/etc/alternatives/hexen.6.gz	Chocolate Doom alternatives.
+/usr/share/man/man6/hexen.6.gz	Chocolate Doom alternatives.
+/var/lib/dpkg/alternatives/hexen	Chocolate Doom alternatives.
+/usr/share/man/man5/hexen.cfg.5.gz	Chocolate Doom settings.
+/usr/games/strife	Chocolate Doom alternatives.
+/etc/alternatives/strife	Chocolate Doom alternatives.
+/etc/alternatives/strife.6.gz	Chocolate Doom alternatives.
+/usr/share/man/man6/strife.6.gz	Chocolate Doom alternatives.
+/var/lib/dpkg/alternatives/strife	Chocolate Doom alternatives.
+/usr/share/man/man5/strife.cfg.5.gz	Chocolate Doom settings.
+
+# ---- package records for the new Debian packages
+/var/lib/dpkg/info	The additional package records grow the directory.
+/usr/share/doc/chocolate-doom	Debian documentation.
+/usr/share/doc/chocolate-doom/*	Debian documentation.
+/var/lib/dpkg/info/chocolate-doom.*	dpkg records.
+/usr/share/doc/freedoom	Debian documentation.
+/usr/share/doc/freedoom/*	Debian documentation.
+/var/lib/dpkg/info/freedoom.*	dpkg records.
+/usr/share/doc/libfluidsynth3	Debian documentation.
+/usr/share/doc/libfluidsynth3/*	Debian documentation.
+/var/lib/dpkg/info/libfluidsynth3:arm64.*	dpkg records.
+/usr/share/doc/libinstpatch-1.0-2	Debian documentation.
+/usr/share/doc/libinstpatch-1.0-2/*	Debian documentation.
+/var/lib/dpkg/info/libinstpatch-1.0-2:arm64.*	dpkg records.
+/usr/share/doc/libopusfile0	Debian documentation.
+/usr/share/doc/libopusfile0/*	Debian documentation.
+/var/lib/dpkg/info/libopusfile0:arm64.*	dpkg records.
+/usr/share/doc/libsdl2-mixer-2.0-0	Debian documentation.
+/usr/share/doc/libsdl2-mixer-2.0-0/*	Debian documentation.
+/var/lib/dpkg/info/libsdl2-mixer-2.0-0:arm64.*	dpkg records.
+/usr/share/doc/libsdl2-net-2.0-0	Debian documentation.
+/usr/share/doc/libsdl2-net-2.0-0/*	Debian documentation.
+/var/lib/dpkg/info/libsdl2-net-2.0-0:arm64.*	dpkg records.
+/usr/share/doc/libxmp4	Debian documentation.
+/usr/share/doc/libxmp4/*	Debian documentation.
+/var/lib/dpkg/info/libxmp4:arm64.*	dpkg records.
+/usr/share/doc/timgm6mb-soundfont	Debian documentation.
+/usr/share/doc/timgm6mb-soundfont/*	Debian documentation.
+/var/lib/dpkg/info/timgm6mb-soundfont.*	dpkg records.
+/usr/share/doc/xdg-user-dirs	Debian documentation.
+/usr/share/doc/xdg-user-dirs/*	Debian documentation.
+/var/lib/dpkg/info/xdg-user-dirs.*	dpkg records.

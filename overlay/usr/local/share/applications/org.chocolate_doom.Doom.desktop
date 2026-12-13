@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Chocolate Doom
+Exec=chocolate-doom
+NoDisplay=true

@@ -1,0 +1,11 @@
+[Unit]
+Description=Set up Handtop home folders
+ConditionUser=!root
+
+[Service]
+Type=oneshot
+Environment=LC_ALL=C XDG_CONFIG_DIRS=/etc/xdg/handtop:/etc/xdg
+ExecStart=/usr/bin/xdg-user-dirs-update
+
+[Install]
+WantedBy=default.target

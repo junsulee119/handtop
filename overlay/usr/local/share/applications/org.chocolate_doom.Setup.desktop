@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Chocolate Setup
+Exec=chocolate-setup
+NoDisplay=true

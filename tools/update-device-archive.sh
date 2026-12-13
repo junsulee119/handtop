@@ -26,10 +26,11 @@ ln -sfn "$SRC_WORK/rocknix" "$ROCKNIX_EX"
 rsync -a --chown=root:root --chmod=D755,F644 "$TOP/overlay/" "$ROOTFS/"
 chmod 755 "$ROOTFS"/usr/local/sbin/* "$ROOTFS"/usr/local/bin/*
 chmod 0440 "$ROOTFS"/etc/sudoers.d/rg35xxh-*
-# Reinstall the theme system and its icons, Update and Date & time from this checkout.
+# Reinstall the theme system and its icons, Update, Date & time and Doom from this checkout.
 "$TOP/build/07d-theme.sh" >/dev/null
 "$TOP/build/07f-update-app.sh" >/dev/null
 "$TOP/build/07i-datetime.sh" >/dev/null
+"$TOP/build/07j-doom.sh" >/dev/null
 
 echo "== release 1"
 HANDTOP_FFMPEG_PKGS="$SRC_WORK/pkg-ffmpeg" "$TOP/build/09b-packages.sh"

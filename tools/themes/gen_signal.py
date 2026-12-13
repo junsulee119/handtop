@@ -277,6 +277,10 @@ def app_glyph(name, w=3.2):
         v.line([(10, 30), (10, 46), (46, 46), (46, 30)], w, INK)
         v.rrect(25, 8, 31, 26, 0, fill=RED)
         v.poly([(17, 24), (39, 24), (28, 37)], fill=RED)
+    elif name == "doom":
+        v.poly([(10, 46), (10, 18), (28, 8), (46, 18), (46, 46)], fill=INK)
+        v.rrect(20, 22, 36, 46, 0, fill=WHITE)
+        v.rrect(24, 27, 32, 46, 0, fill=RED)
     elif name == "datetime":
         v.ellipse(9, 9, 47, 47, fill=INK)
         v.line([(28, 18), (28, 28), (35, 28)], w, WHITE)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install all packages (base + desktop + Moonlight) into the rootfs.
+# Install all packages (base + desktop + image extras + Moonlight) into the rootfs.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/lib/chroot.sh"
@@ -7,7 +7,7 @@ trap chroot_umount EXIT
 chroot_mount
 
 read_list() { sed 's/#.*//' "$@" | tr -s ' \t\n' ' '; }   # inline comments allowed
-PKGS="$(read_list "$TOP/build/packages/base.list" "$TOP/build/packages/desktop.list")"
+PKGS="$(read_list "$TOP/build/packages/base.list" "$TOP/build/packages/desktop.list" "$TOP/build/packages/image.list")"
 
 # Moonlight's official repository (Cloudsmith), debian/trixie arm64.
 # Recover from an interrupted earlier run.

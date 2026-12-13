@@ -29,7 +29,13 @@ Mark each step **works**, **doesn't work**, **not tested**, or "not on this mode
     your model and logs for you, and you see everything before it's sent.
 11. **Extras, if you have time.**
     - HDMI (if your model has it): plug in a monitor, unplug it.
-    - Videos: play a video, it should be smooth.
+    - Videos on a fresh image. Play the H.264, HEVC and VP9 samples. Check for smooth motion
+      and correct colours. Note the clip and codec if one fails. For a [VPU check](../../docs/video-decode.md),
+      run `mpv ~/Videos/*` in Terminal and look for `Using hardware decoding (drm)` for each clip.
+    - Music and Image Viewer. Play Mozart and open the photos in Pictures.
+    - Gamepad mode. Open [Doom](../../docs/apps/doom.md) and choose Freedoom. Tap Start for
+      gamepad mode, start a game, move and turn. Tap Start to open the menu and quit. Hold
+      Start for a second to return to desktop mode. Launch the game again and open the menu with L1.
     - External Controller: try one mode (Bluetooth or USB) with a phone, PC or console.
     - Vibration: Controls → Pointer & more → move the vibration slider; it buzzes (if your model has a motor).
     - Apps → Update: says it's up to date.

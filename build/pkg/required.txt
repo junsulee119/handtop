@@ -16,6 +16,13 @@ handtop-desktop    /usr/local/lib/rg35xxh-theme/handtop_theme/wallpaper.py      
 handtop-desktop    /usr/local/lib/rg35xxh-theme/handtop_theme/*.py              17
 handtop-desktop    /usr/local/lib/rg35xxh-media/handtop_media/*.py               7
 handtop-desktop    /usr/local/lib/handtop-report/handtop_report/*.py            11
+# Home folders and Doom (overlay and 07j)
+handtop-desktop    /etc/systemd/user/handtop-user-dirs.service                  1
+handtop-desktop    /etc/xdg/handtop/user-dirs.defaults                          1
+handtop-desktop    /usr/local/lib/handtop-doom/handtop_doom/*.py                3
+handtop-desktop    /usr/local/share/icons/hicolor/scalable/apps/handtop-doom.png 1
+handtop-desktop    /usr/local/share/applications/org.chocolate_doom.*.desktop    5
+handtop-desktop    /usr/local/share/applications/io.github.freedoom.Phase?.desktop 2
 # Date & time (07i)
 handtop-core       /etc/polkit-1/rules.d/50-handtop-datetime.rules             1
 handtop-desktop    /usr/local/lib/handtop-datetime/handtop_datetime/*.py         4

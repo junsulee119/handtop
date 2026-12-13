@@ -1,0 +1,3 @@
+# Installed explicitly on new images. This list never feeds handtop-desktop's Depends.
+chocolate-doom
+freedoom
