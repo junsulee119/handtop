@@ -84,7 +84,7 @@ class V:
 
 class VSharp(V):
     """V with square line ends and sharp (mitred) corners: the app and power-menu glyphs
-    (Jason 2026-11-11: edges instead of rounded tips). Each segment is painted as a quad and each
+    (edges instead of rounded tips). Each segment is painted as a quad and each
     corner filled with its mitre (bevelled when the angle is very sharp, so a Bluetooth rune gets
     no spikes); arcs end square too."""
     def line(self, pts, width, c, joint=None, caps=False):
@@ -218,8 +218,8 @@ def panel_power():
 
 # ---- pixel-exact images -------------------------------------------------------------------------------
 # External Controller shows the Bluetooth / wired input-mode, battery and USB-cable images enlarged 2-3x with hard
-# pixel scaling (made for pixel art), so smooth edges turned blocky and blurred there (Jason
-# 2026-11-11). These are drawn pixel-exact: thin ink lines on whole pixels, no smoothing.
+# pixel scaling (made for pixel art), so smooth edges turned blocky and blurred there.
+# These are drawn pixel-exact: thin ink lines on whole pixels, no smoothing.
 def grid(rows, colours, w=None, h=None):
     """An image from a string grid ('.' clear), centred in w x h."""
     gw, gh = len(rows[0]), len(rows)
@@ -262,7 +262,7 @@ def handheld23(v, y):
 
 
 def inputmode(mode):
-    """Desktop and gamepad are only shown on the taskbar: smooth (Jason liked the smooth mouse).
+    """Desktop and gamepad are only shown on the taskbar: smooth (the smooth mouse reads better).
     Bluetooth and wired are also enlarged by External Controller: pixel-exact."""
     if mode in ("desktop", "gamepad"):
         v = V(23, 23)
@@ -498,7 +498,7 @@ def app_glyph(name, c=INK, w=3):
 
 
 def app(name):
-    """Just the line glyph, in ink: the drawer's glass tile is the frame (Jason 2026-11-11)."""
+    """Just the line glyph, in ink: the drawer's glass tile is the frame."""
     return centred_in(app_glyph(name), (0, 0, 56, 56))
 
 
@@ -579,7 +579,7 @@ def power(action, c):
 
 
 def power_button(action, focus):
-    """Just the glyph, in ink: the power menu's glass button is the frame (Jason 2026-11-11).
+    """Just the glyph, in ink: the power menu's glass button is the frame.
     Highlighted, the button itself brightens; the glyph stays the same."""
     return power(action, INK)
 

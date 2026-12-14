@@ -13,7 +13,7 @@
 #   repo.sh list                         snapshots and published suites
 #
 # Suites: trixie-testing, trixie-stable. Promotion = publishing the same snapshot to trixie-stable.
-# Signing is a separate step (sign.sh) because it needs Jason's passphrase.
+# Signing is a separate step (sign.sh) because it needs the signer's passphrase.
 set -euo pipefail
 APT_HOME="${HANDTOP_APT_HOME:-$HOME/.handtop-apt}"
 CONF="$APT_HOME/aptly.conf"

@@ -2,7 +2,7 @@
 -- into scroll-wheel steps, more of them the further it is pushed (8.4 a second at full tilt by
 -- default, "scroll_speed" in Controls). Each step seeks a share of the video's length, so a
 -- short clip and a film take the same push, and the seek speed is capped at MAX_PER_SECOND of
--- the length per second however fast the steps come (Jason, 2026-11-17: speed grows with the
+-- the length per second however fast the steps come (speed grows with the
 -- push, at most 10 % of the video a second). Each step also shows the on-screen controls.
 --
 -- A token bucket: it refills at MAX_PER_SECOND and holds at most one step, so a burst of steps
@@ -15,7 +15,7 @@ local tokens, last = STEP, mp.get_time()
 local target, target_at = nil, 0           -- where the steps so far are heading
 
 local function seek(dir)
-    -- Show the on-screen controls too, as moving the pointer does (Jason, 2026-11-17): the seek
+    -- Show the on-screen controls too, as moving the pointer does: the seek
     -- bar shows where the stick is taking you. They hide again after the OSC's hidetimeout.
     mp.commandv("script-message-to", "osc", "osc-show")
     local now = mp.get_time()

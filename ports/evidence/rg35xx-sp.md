@@ -1,6 +1,6 @@
 # RG35XX SP
 
-Evidence for the Handtop profile of this model (phase P1; tester results added since).
+Evidence for the Handtop profile of this model, collected from public sources in November 2026; tester results added since. Current status: [../README.md](../README.md).
 
 ## Sources
 

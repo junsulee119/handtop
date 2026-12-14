@@ -1,6 +1,6 @@
 # RG CubeXX
 
-Evidence for the Handtop profile of this model (phase P1). Nothing here is built or tested yet.
+Evidence for the Handtop profile of this model, collected from public sources in November 2026. Which images exist and what testers confirmed: [../README.md](../README.md).
 
 ## Sources
 
@@ -26,7 +26,7 @@ Evidence for the Handtop profile of this model (phase P1). Nothing here is built
 
 ## Notes
 
-- **720×720** square panel (`rgcubexx-panel`, 71×71 mm), panel supply 2.8 V (H: 3.3 V); needs the screen-size work of P3.
+- **720×720** square panel (`rgcubexx-panel`, 71×71 mm), panel supply 2.8 V (H: 3.3 V); needed the screen-size work done in v0.6.0.
 - Two sticks, right stick inverted in the device tree; RGB stick LEDs as on the RG40XX H.
 - One device tree, no panel variant listed in the 20261001 image.
 - A CubeXX owner offered to test (Reddit; earlier plan).

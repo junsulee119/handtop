@@ -1,6 +1,6 @@
-# Evidence for other models (phase P1)
+# Evidence for other models
 
-What public sources say about each H700 model ROCKNIX 20261001 supports, collected on 2026-11-18 for choosing the first targets ([../PLAN.md](../PLAN.md)). Facts are kept apart from conclusions: each model page lists what its sources say, then what is not confirmed. Conclusions below are marked as such.
+What public sources say about each H700 model ROCKNIX 20261001 supports, collected on 2026-11-18 for choosing the first targets (how models are supported: [../DESIGN.md](../DESIGN.md); current status: [../README.md](../README.md)). Facts are kept apart from conclusions: each model page lists what its sources say, then what is not confirmed. Conclusions below are marked as such.
 
 ## Sources and method
 
@@ -37,7 +37,7 @@ Thin so far; no sales figures found.
 - **RG CubeXX:** an owner offered to test Handtop (Reddit, recorded in the earlier plan).
 - **RG SP:** announced July 2026, the newest model.
 
-Better data would come from Handtop's own users: a short "which H700 do you have, and would you test?" question where Handtop is discussed (Reddit, Discord). Posting it is Jason's call.
+Better data would come from Handtop's own users: a short "which H700 do you have, and would you test?" question where Handtop is discussed (Reddit, Discord).
 
 ## Effort from the RG35XX H (conclusion)
 
@@ -48,18 +48,18 @@ Judged from the device-tree differences only:
 | Profile only | RG35XX Pro | Nothing in the device tree except the missing second USB port |
 | One new piece | RG40XX H, RG40XX V | Panel variant (v2) with no known check; RGB stick LEDs (can stay off); RG40XX V: stick count |
 | | RG35XX Plus, RG35XX SP, RG35XX 2024 | No sticks (controls for scroll and copy / paste); panel variant; SP: lid; 2024: no radios |
-| Needs the screen-size work (P3) | RG CubeXX | 720×720; no panel variant |
+| Needed the screen-size work (done in v0.6.0) | RG CubeXX | 720×720; no panel variant |
 | | RG34XX, RG34XX SP, RG SP | 720×480; no sticks (except 34XX SP); lid on the SPs; 34XX SP: panel variant |
 | | RG28XX | Rotated panel; no sticks |
 
 Every model except the H also needs USB keyboards and hubs on its charging port (host mode, untested). Every model with two panels can use the H's PE6 check ([stock-firmware.md](stock-firmware.md)).
 
-## Targets (decided 2026-11-18, Jason)
+## Targets (chosen 2026-11-18)
 
 1. **First:** RG40XX V, RG CubeXX and RG35XX SP, next to the RG35XX H. Between them they bring every new piece but rotation: 720×720, no sticks, a lid, the RG40XX family's panel check and RGB LEDs.
 2. **Then every other model in the list**, most of them profile-only after the first three: RG35XX Pro (H), RG40XX H (RG40XX V), RG35XX Plus and RG35XX 2024 (RG35XX SP), RG34XX, RG34XX SP and RG SP (720×480 once the CubeXX's screen work is done), RG28XX (rotation).
 
-## Still open after P1
+## Still open after this survey
 
 - Panel variants: the stock U-Boot of every two-panel model reads PE6, and its two init sequences say which device tree each level needs ([stock-firmware.md](stock-firmware.md)); one unit with the second panel per family should confirm the low reading. No RG35XX 2024 stock image exists; the Plus image is assumed to cover it.
 - RAM type per model and batch.

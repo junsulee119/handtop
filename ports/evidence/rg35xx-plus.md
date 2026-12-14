@@ -1,6 +1,6 @@
 # RG35XX Plus
 
-Evidence for the Handtop profile of this model (phase P1). Nothing here is built or tested yet.
+Evidence for the Handtop profile of this model, collected from public sources in November 2026. Which images exist and what testers confirmed: [../README.md](../README.md).
 
 ## Sources
 

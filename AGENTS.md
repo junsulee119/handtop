@@ -2,7 +2,7 @@
 
 Guide for coding agents and contributors working on Handtop. Read it before you change anything. It also applies to pull requests written by hand.
 
-Handtop is a Debian 13 (arm64) desktop for the Anbernic RG35XX H: ROCKNIX's kernel, U-Boot, device trees and firmware, a Debian userspace, labwc + Waybar + nwg-drawer + wlogout at 640×480, and a custom input daemon that turns the gamepad into a mouse and keyboard. Start with [README.md](README.md) and [docs/README.md](docs/README.md). Support for more handhelds is being added on the `device-support` branch; its plan, model profiles and test status are in [ports/](ports/PLAN.md).
+Handtop is a Debian 13 (arm64) desktop for Anbernic H700 handhelds, first the RG35XX H: ROCKNIX's kernel, U-Boot, device trees and firmware, a Debian userspace, labwc + Waybar + nwg-drawer + wlogout at the model's screen size, and a custom input daemon that turns the gamepad into a mouse and keyboard. Start with [README.md](README.md) and [docs/README.md](docs/README.md). Other models are built from profiles: how that works, the profiles, the evidence and each model's test status are in [ports/](ports/README.md) ([ports/DESIGN.md](ports/DESIGN.md)).
 
 ## Read this first: hardware safety
 
@@ -23,7 +23,7 @@ When a fix or a design choice works against intended behaviour or makes the expe
 - something on screen that gets hidden or covered;
 - a cost in battery life, memory or speed.
 
-A safety fix is no exception: it is still their call how much experience to give up for it. Lay out the options, including keeping the current behaviour, with what each costs, and recommend one. In a PR, list every trade-off under its own heading in the description, with the decision and who made it; never let one slip in silently. Record accepted trade-offs in the component's doc (for example: with both open, the on-screen keyboard covers the launcher's bottom rows).
+A safety fix is no exception: it is still their call how much experience to give up for it. Lay out the options, including keeping the current behaviour, with what each costs, and recommend one. In a PR, list every trade-off under its own heading in the description, with what was chosen and why; never let one slip in silently. Who approved it isn't recorded in the PR. Record accepted trade-offs in the component's doc (for example: with both open, the on-screen keyboard covers the launcher's bottom rows).
 
 ## Before every PR: think through the failure scenarios
 
@@ -40,7 +40,7 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 | `tests/` | Unit tests for the External Controller services (`overlay/usr/local/sbin`), with D-Bus, evdev and GLib faked; run by CI |
 | `tools/` | Test helpers (QEMU, headless screenshots); `tools/icons/`: generators for all pixel-art icons, cursors, logo and wallpapers |
 | `docs/` | One document per app or background service, plus general topics |
-| `ports/` | Support for more handhelds: the plan (`PLAN.md`), and as they are added model profiles, evidence from public sources, test status and reports |
+| `ports/` | Support for more handhelds: how it works (`DESIGN.md`), model and platform profiles, evidence from public sources, test status and reports |
 | `boot-files/`, `media/` | Boot partition files; logo and README images |
 | `.github/workflows/` | CI on every push and pull request (`ci.yml`), weekly upstream drift check (`upstreams.yml`) |
 | `CHANGELOG.md` | User-facing changes, newest first, under `## Unreleased` |
@@ -55,7 +55,7 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 - Python: `python3 -m py_compile` on every file you touch.
 - **Kernel modules use ROCKNIX's compiler.** `KTOOLCHAIN_VERSION` must be the same GCC release ROCKNIX built that kernel with. Don't bump `ROCKNIX_VERSION` without checking this; what to do while they differ is in [docs/kernel.md](docs/kernel.md).
 - **On the device:** anything that touches hardware, power, the session or controller modes must be tested on a real RG35XX H before it is merged. Say in the PR what you tested, on which unit (DDR4 or DDR3) and how. Test the stop and start paths by hand first, run `sync` before a test that may freeze the device, and if it does freeze, keep the card and read its journal (`/var/log/journal`) before re-flashing.
-- **Models nobody here owns ("Test required").** The rule above stays in full for the RG35XX H and for all shared code: a change that runs on an RG35XX H is tested on one, and the regression list in [ports/testing/rg35xx-h-baseline.md](ports/testing/rg35xx-h-baseline.md) is run when shared code changes for another model. Only what runs **on another model alone** (its profile, a check its profile switches on) may be merged without a test on that hardware, when: every claim in the profile cites a source in `ports/evidence/`, the build checks pass, the virtual test platform passes at its screen size, and the hardware-safety checklist is answered in the PR. Its images are released as "Test required" until community reports confirm them ([ports/PLAN.md](ports/PLAN.md)). This is not an exception to the hardware-safety rules.
+- **Models nobody here owns ("Test required").** The rule above stays in full for the RG35XX H and for all shared code: a change that runs on an RG35XX H is tested on one, and the regression list in [ports/testing/rg35xx-h-baseline.md](ports/testing/rg35xx-h-baseline.md) is run when shared code changes for another model. Only what runs **on another model alone** (its profile, a check its profile switches on) may be merged without a test on that hardware, when: every claim in the profile cites a source in `ports/evidence/`, the build checks pass, the virtual test platform passes at its screen size, and the hardware-safety checklist is answered in the PR. Its images are released as "Test required" until community reports confirm them ([ports/README.md](ports/README.md)). This is not an exception to the hardware-safety rules.
 
 ## Conventions
 
@@ -76,7 +76,7 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 - **Every visual change supports all ten built-in themes** (`src/theme/themes/`: Handtop dark, Handtop light, Debian, Retro, Glass, Pocket, Signal, Christmas Eve, High contrast, Grayscale). Fill a new key or slot in each of them, drawn in that theme's own style (its generator in `tools/themes/` or `tools/icons/gen_grayscale.py`), not only recoloured; make sure the layout still fits with High contrast's larger text and thicker lines; and check the result in every theme, on the device or headless. The PR description says how each theme was checked.
 - Icons are **pixel art generated by scripts** in `tools/icons/`, never hand-edited PNGs. Change the generator, re-run it, and commit both. Document new generators in `tools/icons/README.md`.
 - **Theme images must be centred in their canvas** (bounding box of the drawn pixels in the image's middle, width parity matching the image's, icon sets that change sharing one baseline), and checked on the device's taskbar and app drawer, not only as PNGs. The full list, with the mistakes that led to it, is "Drawing tips" in the theme guide (`GUIDE.md`, generated by `src/theme/handtop_theme/guide.py`); `tools/themes/gen_retro.py` centres its drawings with `Art.centred()`.
-- **Screen size comes from the model, not from a constant.** The RG35XX H is 640×480; other models are 720×720, 720×480 or rotated ([ports/PLAN.md](ports/PLAN.md)). New code must not assume 640×480 or the `DSI-1` output name: take the size from the real output (or, once it exists, the model profile). Existing places that still assume it are listed in the plan and converted in its phase P3. Every UI must be usable with the D-pad and A alone.
+- **Screen size comes from the model, not from a constant.** The RG35XX H is 640×480; other models are 720×720, 720×480 or rotated ([ports/DESIGN.md](ports/DESIGN.md)). New code must not assume 640×480 or the `DSI-1` output name: take the size from the real output or the model profile (`handtop_profile.display`, [ports/profiles/README.md](ports/profiles/README.md#runtime-helper)). Every UI must be usable with the D-pad and A alone.
 
 **Pinned upstreams**
 - Anything the build downloads or builds outside apt (a source tree, a toolchain, a driver) gets a section in `build/upstreams.conf` in the same PR, with a check that finds its upstream; the weekly drift check reports it when it falls behind ([docs/upstreams.md](docs/upstreams.md)).
@@ -92,8 +92,8 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 - Commit subject: `Area: what changed` (for example `Input daemon: …`, `Session: …`, `build: …`, `Docs: …`), under about 90 characters.
 - Commit body: the problem, the cause, the fix (one bullet per change), and **how it was tested** (on the device or not).
 - One topic per PR. Don't mix a refactor with a behaviour change.
-- **Branches are named for the work, never owned by a device.** `main` holds released and release-ready code; v0.x fixes go there directly. Larger work lives on a shared branch (today `device-support`) and is split into short-lived task branches (`p2/t1-profile-loader`), each merged back by a PR once CI passes. A model or platform bring-up may get its own branch (`port/rgcubexx`, `platform/rk3566`) only until it builds and passes the checks; every model's lasting home is its profile on the shared branch. Shared branches take `main` by merging, not rebasing, once other branches start from them.
-- The PR description includes: what and why; **trade-offs** and who decided them (see "Trade-offs: ask before you implement"); how it was tested (unit tests, QEMU or headless, device model); the scenarios from the reliability checklist that apply, with answers; the hardware-safety checklist with answers, if the change touches anything listed under "Read this first".
+- **Branches are named for the work, never owned by a device.** `main` holds released and release-ready code; v0.x fixes go there directly. Larger work may live on a shared branch, split into short-lived task branches named for the task (`profiles/loader`), each merged back by a PR once CI passes. A model or platform bring-up may get its own branch (`port/rgcubexx`, `platform/rk3566`) only until it builds and passes the checks; every model's lasting home is its profile on the shared branch. Shared branches take `main` by merging, not rebasing, once other branches start from them.
+- The PR description includes: what and why; **trade-offs** and what was chosen (see "Trade-offs: ask before you implement"); how it was tested (unit tests, QEMU or headless, device model); the scenarios from the reliability checklist that apply, with answers; the hardware-safety checklist with answers, if the change touches anything listed under "Read this first".
 
 ## Do not
 

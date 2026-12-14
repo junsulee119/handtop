@@ -2,7 +2,7 @@
 
 Apps → **Music** (`rg35xxh-music`, code in `src/media/handtop_media/music.py` and `player.py`) plays the songs in `~/Music`, folder by folder. It's Handtop's own app: Python and GTK3 like Controls, with libmpv (python3-mpv) as the player, so it plays every format the system FFmpeg reads (MP3, FLAC, Ogg / Opus, AAC / M4A, WAV, …).
 
-Why our own app (decided 2026-11-17): Rhythmbox and Lollypop are built around a library database, and their dense desktop layouts are cramped at 640×480 (Lollypop is also a heavy Python app). Debian builds Audacious with Qt, so Handtop's themes wouldn't apply to it.
+Why our own app: Rhythmbox and Lollypop are built around a library database, and their dense desktop layouts are cramped at 640×480 (Lollypop is also a heavy Python app). Debian builds Audacious with Qt, so Handtop's themes wouldn't apply to it.
 
 ## Using it
 
@@ -21,7 +21,7 @@ The window fills the available desktop space. Larger screens can show more songs
 - Closing the window stops the music. One window per app: a second start brings it to the front.
 - `~/Music` is created if it's missing.
 
-## Keeping the handheld awake, and the screen off (Jason's decisions, 2026-11-17)
+## Keeping the handheld awake, and the screen off
 
 - **No auto-sleep while music plays.** While it plays (not paused), the app keeps its PID in `$XDG_RUNTIME_DIR/rg35xxh-music-playing`, and `rg35xxh-autosleep` skips sleeping while that file names a live Music process. A file left by a crash names a dead process and is ignored; the next session's autostart removes it.
 - **Screen off with the music playing**, two ways:

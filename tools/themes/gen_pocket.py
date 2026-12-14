@@ -419,8 +419,8 @@ def app(name):
 
 # ---- app icons as game cartridges -------------------------------------------------------------------
 # Every app is a cartridge (a generic one: notched corner, grip ridges, contacts at the bottom) with
-# a label showing the app; the console is the device, the apps are its games (Jason 2026-11-11:
-# each theme should feel like a different device). The labels are 12x12 sprites.
+# a label showing the app; the console is the device, the apps are its games (each
+# theme should feel like a different device). The labels are 12x12 sprites.
 MINI = {
     "theme": ["_______dd___", "______dbd___", "_____dbd____", "____dbd_____", "___dcd______",
               "__dddd______", "_dddd_______", "_ddd____d___", "dd_____ddd__", "______ddddd_",

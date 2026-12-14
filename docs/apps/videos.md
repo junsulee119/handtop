@@ -2,7 +2,7 @@
 
 Apps → **Videos** (`rg35xxh-videos`, code in `src/media/handtop_media/videos.py`) lists the videos in `~/Videos` and plays them in **mpv**, full screen, with Handtop's look on mpv's own controls. Opening a video from the File Manager uses the same mpv set-up.
 
-## Why mpv (decided 2026-11-17)
+## Why mpv
 
 mpv is the only player on the zero-copy VPU path ([../video-decode.md](../video-decode.md)): 11–18 % of one core at 1080p. Rejected:
 
@@ -30,7 +30,7 @@ mpv is the only player on the zero-copy VPU path ([../video-decode.md](../video-
   - On the first file it shows a 4-second hint: "A: play / pause · L1: close · Right stick: seek · R1 / R2: next / previous".
   - It only sets options that aren't set already, and a user's `~/.config/mpv/script-opts/osc.conf` still wins.
   - Tried: the bottom bar, larger with `scalefullscreen`. It stayed small at this width, so the box layout was used instead.
-- **`scripts/handtop-seek.lua`**: the right-stick seek (below). Each step also shows the controls (`script-message-to osc osc-show`), as moving the pointer does, so the seek bar shows where the stick is going (Jason, 2026-11-17); they hide again after 2.5 s.
+- **`scripts/handtop-seek.lua`**: the right-stick seek (below). Each step also shows the controls (`script-message-to osc osc-show`), as moving the pointer does, so the seek bar shows where the stick is going; they hide again after 2.5 s.
 - **`input.conf`**, for the buttons as the input daemon sends them in desktop mode:
 
 | Button | Sends | In mpv |
@@ -39,7 +39,7 @@ mpv is the only player on the zero-copy VPU path ([../video-decode.md](../video-
 | B | right click | play / pause (mpv's default); on the track buttons of the controls: the track list |
 | L1 | Esc | close (position remembered) |
 | R1 / R2 | Enter / Backspace | next / previous file in the playlist |
-| Right stick | scroll wheel | seek, up / right forward, down / left back: faster the further it is pushed, by a share of the video's length (1.19 % per wheel step), **at most 10 % of the video a second** (`scripts/handtop-seek.lua`, Jason 2026-11-17). At the default scroll speed (8.4 steps a second at full tilt) full tilt is exactly that 10 %; a higher scroll speed in Controls can't go past it (a token bucket that refills at 10 % a second and holds one step). The steps add up to an absolute, exact target: relative seeks sent while one is still running were merged by mpv and lost steps (7 % a second instead of 10), and a 1 % keyframe seek snaps back to the same keyframe. Was 10 s per step: too sensitive on short videos |
+| Right stick | scroll wheel | seek, up / right forward, down / left back: faster the further it is pushed, by a share of the video's length (1.19 % per wheel step), **at most 10 % of the video a second** (`scripts/handtop-seek.lua`). At the default scroll speed (8.4 steps a second at full tilt) full tilt is exactly that 10 %; a higher scroll speed in Controls can't go past it (a token bucket that refills at 10 % a second and holds one step). The steps add up to an absolute, exact target: relative seeks sent while one is still running were merged by mpv and lost steps (7 % a second instead of 10), and a 1 % keyframe seek snaps back to the same keyframe. Was 10 s per step: too sensitive on short videos |
 | D-pad, left stick | pointer | shows the controls |
 
 A user's `~/.config/mpv/input.conf` is read after this one and wins.

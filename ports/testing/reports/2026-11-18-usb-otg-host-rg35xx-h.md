@@ -1,6 +1,6 @@
 # 2026-11-18: USB host mode on the RG35XX H's right port
 
-Test: [../usb-otg-host.md](../usb-otg-host.md). Unit: Jason's RG35XX H, DDR4, regular panel, Handtop v0.4.1 (`handtop-20261118-v0.4.1`), battery 63 → 60 %. Read-only: watcher and snapshot scripts in `ports/testing/`, nothing written or forced.
+Test: [../usb-otg-host.md](../usb-otg-host.md). Unit: the maintainer's RG35XX H, DDR4, regular panel, Handtop v0.4.1 (`handtop-20261118-v0.4.1`), battery 63 → 60 %. Read-only: watcher and snapshot scripts in `ports/testing/`, nothing written or forced.
 
 ## Readings
 

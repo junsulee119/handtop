@@ -175,7 +175,7 @@ the empty folder under the mount point).
 | `joypad=current` | Removes that override, re-indexes (always), checks; one restart. A later modules update does not remove it by itself. |
 | `handtop=previous` | Schedules a maintenance boot that removes the Handtop packages the kept release doesn't have (first: one may Break the older packages), then reinstalls the kept release (Handtop's packages and FFmpeg build, hashes checked; also packages at the same version a cut left unfinished) with `dpkg -i`, then `apt-get check`. The keyring stays. A downloaded update is dropped. One restart. Before an update is scheduled, a trial checks the end state (versioned and virtual dependencies, Breaks / Conflicts both ways, the same removals); a Debian-only update checks the release already kept and the app says when going back won't work after it. |
 
-`handtop=previous` runs only from a healthy card (decision 2026-11-25): dpkg may have unfinished work only on
+`handtop=previous` runs only from a healthy card (a deliberate choice): dpkg may have unfinished work only on
 the packages going back replaces or removes (a cut while going back resumes); other unfinished work (for
 example an update a cut interrupted: it finishes by itself at the next start) or packages of another
 architecture make it refuse before anything changes. Right before its first change the worker checks the
@@ -212,14 +212,14 @@ separate source (`/etc/apt/sources.list.d/handtop-devtest.sources`: `URIs: http:
 `Suites: ./`, `Trusted: yes`; Handtop's own source stays as shipped), install release 1, restart, point
 `current` at `r2` and use the Update app. Delete the test source afterwards.
 
-First run (2026-11-23, RG35XX H, step-4 card with Debian's sources on): check, download (23.5 MB),
+First run (2026-11-23, RG35XX H, a card with the first packaged build and Debian's sources on): check, download (23.5 MB),
 Restart and install, maintenance boot, Handtop + 21 Debian updates installed, no failed units, log on the
 FAT, release 1 kept for going back. Found two worker bugs the chroot test can't see (its Debian sources are
 off): apt 3.0's `--print-uris` gives no hash for Debian's security archive and only MD5 elsewhere (the plan
 now takes each archive's SHA-256 from `apt-cache show`), and the FFmpeg pin check read source priorities
 instead of the version's pin.
 
-Step 8 run (2026-11-24/25, RG35XX H DDR4, stock v0.4.1 card, final code after both review rounds):
+Device run before v0.5.0 (2026-11-24/25, RG35XX H DDR4, stock v0.4.1 card, final code after both review rounds):
 - Migration, power cut in attempts 1, 2 and 3: the fourth start gave up and booted to the desktop with
   the plan kept (no package changed: the cuts came while the plan was being checked); the same command
   resumed exactly that plan, which installed (7 packages + FFmpeg, holds released, recovery.txt added,

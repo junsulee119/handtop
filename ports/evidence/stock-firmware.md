@@ -17,7 +17,7 @@ Read-only analysis of Anbernic's stock card images, 2026-11-18, with `ports/tool
 | RG34XX SP | `RG34XXSP-V1.0.6-EN16GB-260526` |
 | RG SP | `RGSP-V1.0.1-EN16GB-260624` |
 | RG28XX | `RG28XX-V1.1.3-EN16GB-260526` |
-| RG35XX 2024 | **none published** (Jason, 2026-11-18); assumed covered by the RG35XX Plus image until a 2024 owner says otherwise. `35XX双-20231014-EN4GB` was checked: its U-Boot is "for owl board", the original RG35XX (Actions SoC, not H700) |
+| RG35XX 2024 | **none published** (as of 2026-11-18); assumed covered by the RG35XX Plus image until a 2024 owner says otherwise. `35XX双-20231014-EN4GB` was checked: its U-Boot is "for owl board", the original RG35XX (Actions SoC, not H700) |
 
 ## Result
 

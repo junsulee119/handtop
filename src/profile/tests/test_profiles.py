@@ -369,9 +369,9 @@ def test_source_path_symlink_outside_ports(root, tmp_path, capsys):
 
 
 def test_sources_may_point_elsewhere_in_ports(root):
-    (root.parent / "P2-spec.md").write_text("# Specification\n", encoding="utf-8")
+    (root.parent / "SPEC.md").write_text("# Specification\n", encoding="utf-8")
     replace(root / PLATFORM, '"recovery.options" = "evidence/h700.md"',
-            '"recovery.options" = "P2-spec.md#specification"')
+            '"recovery.options" = "SPEC.md#specification"')
     assert problems(root) == []
 
 

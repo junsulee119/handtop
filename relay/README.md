@@ -44,7 +44,7 @@ handheld sends format 2, described after the list.
   `time` (`HH:MM:SS` UTC or `null`), `level` (`error`, `warning` or `info`) and `group`
   (the service or program, or `null`). The issue's events are grouped by boot, with a
   level mark and follow-up lines from the same group indented; the exact rules are in
-  `ports/P4-spec.md` and the `v2-*` vectors in `src/report/tests/vectors/`.
+  "Reference" below and the `v2-*` vectors in `src/report/tests/vectors/`.
 
 | HTTP status | Response |
 | --- | --- |
@@ -173,3 +173,45 @@ node --test relay/test/report.test.mjs relay/test/worker.test.mjs
 
 The tests fake D1 and GitHub. They use the bundled vectors and also check
 `src/report/tests/vectors/` when present.
+
+## Reference
+
+The format 2 rules, the issue text the relay makes, its API and the app-side Python interfaces.
+
+### Format 2 (made since 2026-12-04)
+
+As format 1, with `"format": 2`, `area` either an area or `null` (no tag), and each event
+`{"source", "line", "boot": 0 | -1, "time": "HH:MM:SS" (UTC) | null, "level": "error" | "warning" | "info", "group": name | null}`
+(`group`: the service or program, `[A-Za-z0-9@._:()/+-]{1,64}`). The issue text for format 2: the table's last row is `Category` (the area's name, or `none`); `### Failed services` only when there are some; the events block is headed `System logs (N lines, times in UTC)` and holds, per boot, a `--- previous boot ---` / `--- this boot ---` line, then `time mark group: line` per event (`E` error, `W` warning, a space otherwise; `--:--:--` without a time), a line from the same group as the one above indented by the group's width instead. Labels: no `area:` label without a category. Shared vectors `v2-*`.
+
+### Issue text (made by the relay; the app's final screen shows the same text from `render.py`)
+
+- Title: the report's `title`, unchanged: GitHub shows titles as plain text, so entities or zero-width spaces would appear literally (clarified at integration).
+- Body, in this order: the user's `text` (or `_No description._`); a two-column table (`| Field | Value |`) `Model`, `RAM`, `Panel`, `Platform`, `Handtop`, `Image`, `Area` (unknown = `unknown`); for a problem, `### Failed units` as a list of code spans (or `none`) and the events in a `<details><summary>Recent events (N lines)</summary>` block holding one fenced `text` block, `source: line` per line, the fence longer than any backtick run inside; last line `<sub>Sent from the Handtop reporter · report <report_id></sub>`.
+- Escaping in `text` and table cells: `&`, `<`, `>` as HTML entities; `@` followed by a letter, digit, `-` or `_` gets U+200B after the `@` (no mentions); `|` escaped in table cells; no other change.
+- Labels: `bug` (problem) or `enhancement` (suggestion); `area:<area>`; `device:<model>` if the model is in the relay's configured list; `needs-triage` if `area` is `other` or the model is unknown.
+- Shared test vectors: `src/report/tests/vectors/<name>.json` (report) with `<name>.title.txt`, `<name>.body.md` and `<name>.labels.txt`; the relay's tests read the same files.
+
+### Relay API
+
+`POST /v1/reports`, `Content-Type: application/json`, the report as body.
+
+| Answer | Means | Device does |
+|---|---|---|
+| 200 `{"issue": n, "url": "…", "existing": bool}` | posted, or the ID was posted before | mark sent |
+| 400 `{"error": "…"}` | invalid report | permanent: fallback |
+| 413 | over 32 KB | permanent: fallback |
+| 429 + `Retry-After` | a limit | keep, retry after |
+| 410 | this API version retired | permanent: fallback |
+| 5xx, network error, timeout (20 s) | not posted | keep, retry with backoff (1, 5, 15, 60 min, then hourly) |
+
+### Python interfaces (package `handtop_report`, installed in `/usr/local/lib/handtop-report`)
+
+- `format.py`: `AREAS`, `KINDS`, `LIMITS`, `validate(report) -> list[str]` (errors; empty = valid).
+- `collect.py`: `device_info() -> dict`, `failed_units() -> list[str]`, `recent_events(limit=200) -> list[dict]` (already redacted), `draft(kind, area) -> dict` (a report without `report_id`, `created`, which the app sets when it builds the preview; title pre-filled for a problem, empty for a suggestion).
+- `redact.py`: `redact_line(line) -> str | None` (`None` = drop the line).
+- `render.py`: `render(report) -> tuple[str, str, list[str]]` (title, body, labels; the same rules as the relay).
+- `config.py`: `relay_url() -> str` (`HANDTOP_REPORT_RELAY`, else `relay.conf`).
+- `queue.py`: `submit(report) -> str` (keeps the `report_id` and `created` the app set when it built the preview, so the posted footer is the one the user saw, or sets new ones; refuses an ID already saved; writes the queue file atomically, returns the ID), `pending() -> list[dict]`, `sent() -> list[dict]` (`report_id`, `title`, `issue`, `url`, `sent`), `failed() -> list[dict]` (permanent failures), state under `HANDTOP_REPORT_STATE` or `~/.local/state/handtop-report/`.
+- `send.py`: `send_one(report_id, timeout=20) -> Result` (`status`: `sent` / `retry` / `failed`, `issue`, `url`, `message`), `send_pending() -> list[Result]` (respects backoff).
+- `fallback.py`: `fallback(report_id) -> dict` (`url`: GitHub's pre-filled "new issue" page with title, area and device info, no labels (GitHub drops them for people without triage access), at most 2000 characters; `text`: the full issue body; `path`: where it is saved), `copy_to_clipboard(text) -> bool` (`wl-copy`), `qr_png(url, path) -> bool` (`qrencode`).

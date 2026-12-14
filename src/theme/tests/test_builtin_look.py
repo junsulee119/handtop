@@ -135,7 +135,7 @@ def test_mako(rendered, tid, src):
 
 
 # v0.4.0: Handtop dark's title-bar buttons are light (labwc drew them black on the dark bar;
-# Jason, 2026-11-10); v0.3.9's dark themerc left them unset
+# 2026-11-10); v0.3.9's dark themerc left them unset
 DARK_BUTTONS = {("", "window.active.button.unpressed.image.color"): "#e8eaee",
                 ("", "window.inactive.button.unpressed.image.color"): "#b8bcc4"}
 

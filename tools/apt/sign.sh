@@ -2,7 +2,7 @@
 # Signs the published suites in $HANDTOP_APT_HOME/public with the archive signing subkey.
 # Sets Date to now and Valid-Until to now + 30 days in each Release, then writes InRelease
 # (clear-signed) and Release.gpg (detached), and checks both against the public key.
-# Run by Jason (asks for the key's passphrase once):  bash tools/apt/sign.sh
+# Run by the signer (asks for the key's passphrase once):  bash tools/apt/sign.sh
 # Re-run at least monthly, even without a new release, or clients refuse the expired Release.
 set -euo pipefail
 APT_HOME="${HANDTOP_APT_HOME:-$HOME/.handtop-apt}"

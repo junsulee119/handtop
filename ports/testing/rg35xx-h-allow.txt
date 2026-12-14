@@ -40,7 +40,7 @@
 /var/log/bootstrap.log	Build logs.
 /var/log/dpkg.log	Build logs.
 
-# ---- changed by P3: the code reads the profile (checked 2026-12-03 against v0.5.1)
+# ---- changed when the code started reading the model profile (v0.6.0; checked 2026-12-03 against v0.5.1)
 /usr/local/bin/rg35xxh-bootsplash	Boot screen with a layout for each panel size.
 /usr/local/bin/rg35xxh-controller-screen	Status screen sized from the internal output.
 /usr/local/bin/rg35xxh-display	Display app: output name and native mode from the profile.

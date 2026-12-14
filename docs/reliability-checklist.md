@@ -21,7 +21,7 @@ Where these come from: the log-out freeze (2026-10-26), the hardware review that
 ## 3. First boot, every boot, upgrades
 
 - [ ] **First boot vs later boots**: what has not happened yet on the first boot (root not resized, no SSH keys, Wi-Fi not imported, no `~/.config`)?
-- [ ] **Boot time and session start**: does it delay the desktop? Measure it (`journalctl -o short-monotonic`). If users pay for it (seconds, an extra restart), it's a trade-off: tell Jason before implementing (see `AGENTS.md`).
+- [ ] **Boot time and session start**: does it delay the desktop? Measure it (`journalctl -o short-monotonic`). If users pay for it (seconds, an extra restart), it's a trade-off: raise it with the maintainer before implementing (see `AGENTS.md`).
 - [ ] **Older installs and images**: files from an earlier version, missing new files, user settings in the old format. It must do nothing harmful when its own files are absent.
 
 ## 4. Inputs you don't control

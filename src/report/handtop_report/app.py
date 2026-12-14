@@ -36,7 +36,7 @@ CSS = b"""
 """
 REDACTED = "[REDACTED]"
 TITLES = {"problem": "Report a problem", "suggestion": "Suggest a feature"}
-# ports/PLAN.md, "Reporter app": shown word for word above the preview.
+# Shown word for word above the preview (docs/apps/reporter.md).
 # {thing} is "report" or "suggestion" (NOTICE_THING).
 NOTICE = ("Thank you for taking the time to help Handtop. Your {thing} really matters, and we "
           "appreciate it. When you submit, everything in the box below is posted as a public "
