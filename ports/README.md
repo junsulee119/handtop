@@ -9,7 +9,7 @@ tester](../docs/testing.md).
 |---|---|---|---|---|
 | RG35XX H | DDR4, DDR3 | **Supported** | every release | [testing/rg35xx-h-baseline.md](testing/rg35xx-h-baseline.md) |
 | RG35XX SP | DDR4, DDR3 | Test required | none yet | [testing/rg35xx-sp.md](testing/rg35xx-sp.md) |
-| RG40XX V | DDR4, DDR3 | Test required | none yet | [testing/rg40xx-v.md](testing/rg40xx-v.md) |
+| RG40XX V | DDR4, DDR3 | Features confirmed | v0.6.1, DDR4 ([#70](https://github.com/junsulee119/handtop/issues/70)) | [testing/rg40xx-v.md](testing/rg40xx-v.md) |
 | RG CubeXX | DDR4, DDR3 | Test required | none yet | [testing/rgcubexx.md](testing/rgcubexx.md) |
 
 ## What the statuses mean
