@@ -75,7 +75,7 @@ How to change, share and design themes: [docs/themes.md](docs/themes.md).
 
 You need a microSD card (16 GB or larger) and balenaEtcher or Rufus.
 
-1. Download `handtop-<date>-v0.6.2.img.xz` and its `.sha256` from the Releases page (the RG35XX H's image; other models: see [below](#other-handhelds-test-required)). If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
+1. Download `handtop-<date>-v0.6.2-rg35xx-h.img.xz` and its `.sha256` from the Releases page (the RG35XX H's image; other models: see [below](#other-handhelds-test-required)). If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
 2. Flash the `.img.xz` directly (no need to unpack). If Windows offers to format the card afterwards, choose **Cancel**.
 3. Optional: on the `RG35XXHBOOT` drive, fill in `wifi.txt` (SSID, password, country, timezone).
 4. Put the card in the **TF1** (left) slot and power on. The first boot takes longer (the system grows to fill the card).

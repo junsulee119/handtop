@@ -5,7 +5,7 @@
 ## You need
 - A microSD card, **16 GB or larger** (the image is ~3.3 GB; the system grows to fill the card on first boot). Keep the stock firmware card separately to go back any time.
 - A card reader and **balenaEtcher** (or Rufus) on Windows.
-- The image: `handtop-<date>-<version>.img.xz` and its `.sha256` file. Most units use this one; boards with DDR3 RAM need `handtop-<date>-<version>-DDR3.img.xz` (see below).
+- The image: `handtop-<date>-<version>-rg35xx-h.img.xz` and its `.sha256` file. Most units use this one; boards with DDR3 RAM need `handtop-<date>-<version>-rg35xx-h-DDR3.img.xz` (see below).
 
 ## Flash
 1. (Optional) Check the download: in PowerShell, `Get-FileHash .\handtop-….img.xz` and compare with the `.sha256` file.
