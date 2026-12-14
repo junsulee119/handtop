@@ -2,7 +2,7 @@
 
 A vertical body with a 640×480 screen and **one stick** at the bottom left: it moves the pointer, and **holding Y makes it scroll** (there is no second stick). Profile: [profiles/models/rg40xx-v.toml](../profiles/models/rg40xx-v.toml); sources: [evidence/rg40xx-v.md](../evidence/rg40xx-v.md).
 
-**Status:** Features confirmed on v0.6.1, DDR4 ([#70](https://github.com/junsulee119/handtop/issues/70)): one tester went through the full checklist. A second tester makes it supported (see [ports/README.md](../README.md)); until then its images stay in the "Test required" pre-release.
+**Status:** Features confirmed on v0.6.1, DDR4 ([#70](https://github.com/junsulee119/handtop/issues/70)): one tester went through the full checklist. Becoming supported needs a second confirmation and the maintainer's approval (see [ports/README.md](../README.md#what-the-statuses-mean)); until then its images stay in the "Test required" pre-release.
 
 Images: `handtop-<date>-<version>-rg40xx-v.img.xz` (DDR4) and `handtop-<date>-<version>-rg40xx-v-DDR3.img.xz`, in the "Test required" pre-release.
 

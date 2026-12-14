@@ -2,7 +2,7 @@
 
 No sticks; a clamshell **lid** (closing it should put the handheld to sleep, opening it wake it); 640×480 screen like the RG35XX H. Profile: [profiles/models/rg35xx-sp.toml](../profiles/models/rg35xx-sp.toml); sources: [evidence/rg35xx-sp.md](../evidence/rg35xx-sp.md).
 
-**Status:** Test required (see [ports/README.md](../README.md)).
+**Status:** Features confirmed on v0.6.0, DDR4 ([#66](https://github.com/junsulee119/handtop/issues/66)): one tester went through the full checklist. Becoming supported needs a second confirmation and the maintainer's approval (see [ports/README.md](../README.md#what-the-statuses-mean)); until then its images stay in the "Test required" pre-release.
 
 Images: `handtop-<date>-<version>-rg35xx-sp.img.xz` (DDR4) and `handtop-<date>-<version>-rg35xx-sp-DDR3.img.xz`, in the "Test required" pre-release.
 
