@@ -11,11 +11,11 @@ One section per piece, with:
 | Key | Meaning |
 |---|---|
 | `what` | What it is and which build step uses it |
-| `pin` | The variables that pin it: in `build/config.sh`, or `path:VAR` for another file |
-| `shadows` | The Debian package it replaces, if any (our FFmpeg replaces Debian's `libav*`, which are held) |
+| `pin` | The variables that pin it: as `build/config.sh` sees them (it reads the platform's file, `build/platforms/<soc>.sh`, where ROCKNIX's and the kernel toolchain's pins are), or `path:VAR` for another file |
+| `shadows` | The Debian package it replaces, if any (our FFmpeg replaces Debian's `libav*`: same names, higher version, pinned above Debian's by `handtop-keyring`) |
 | `check` | How the check finds the newest upstream, one per line (below) |
 | `constraint` | What limits updating it (ABI, must match ROCKNIX's kernel, ...) |
-| `delivery` | How a fix reaches handhelds: today by reflashing; later, with the planned updates without reflashing, as a package (named) or still reflash-only |
+| `delivery` | How a fix reaches handhelds: as an update (the package named) through Apps → Update, or only with a new image (the boot layer) |
 | `waive` | `<upstream version> \| <date> \| <reason>`: an update we know about and deliberately don't take |
 
 Kinds of check:
@@ -51,7 +51,7 @@ It needs only Python 3, git and network access (no root, no build, no hardware).
 
 1. **Look at what changed upstream** (release notes, the commits, Debian's changelog).
 2. Then one of:
-   - **Update:** bump the pin in `build/config.sh` (or the file named in `pin`), follow the piece's own update notes (FFmpeg: [video-decode.md](video-decode.md), "Updating FFmpeg"; ROCKNIX: every module in `build/06b`–`06e` is rebuilt against the new kernel, see [kernel.md](kernel.md)), build, test on the device as the PR rules require, and say in the CHANGELOG when it carries security fixes. For FFmpeg also update `debian_seen` to the Debian version you compared with.
+   - **Update:** bump the pin where it is defined (`build/config.sh`, `build/platforms/<soc>.sh`, or the file named in `pin`), follow the piece's own update notes (FFmpeg: [video-decode.md](video-decode.md), "Updating FFmpeg"; ROCKNIX: every module in `build/06b`–`06e` is rebuilt against the new kernel, see [kernel.md](kernel.md)), build, test on the device as the PR rules require, and say in the CHANGELOG when it carries security fixes. For FFmpeg also update `debian_seen` to the Debian version you compared with.
    - **Waive:** write `waive = <the upstream version from the report> | <date> | <why>` in the piece's section. The line then shows as waived until upstream moves again.
 3. A **check failed** line means the check itself broke (network, a renamed branch, a repo gone): fix the entry, don't waive it.
 
@@ -59,6 +59,11 @@ It needs only Python 3, git and network access (no root, no build, no hardware).
 
 Anything new that the build downloads or builds outside apt gets a section in `build/upstreams.conf` in the same PR (AGENTS.md), with a `check` that can find its upstream. Run `tools/check-upstreams.py` once to see that the new line works.
 
-## Later: delivery without reflashing
+## Delivery to handhelds
 
-The planned updates without reflashing (an apt repo of Handtop packages) will ship these pieces as packages, so a fix will no longer need a new image. For FFmpeg that means our build under Debian's own package names with a higher version (`7:7.1.5-0+deb13u1+handtop1`), our repo pinned above Debian's for them instead of the apt hold, and a rebuild whenever this check reports a new Debian version. The boot layer (kernel, U-Boot, device trees, firmware) stays reflash-only.
+Since v0.5.0 these pieces ship as packages from Handtop's apt repository, so a fix reaches a card through Apps → Update:
+
+- **FFmpeg:** our build under Debian's own package names with a higher version (`<Debian version>+handtop<rev>`), pinned above Debian's by `handtop-keyring` (Debian's own FFmpeg at −1), rebuilt whenever this check reports a new Debian version ([video-decode.md](video-decode.md), "Updating FFmpeg").
+- **The VA-API driver:** `handtop-video`. **nwg-drawer:** `handtop-desktop`.
+- **Kernel modules:** `handtop-modules-h700-<kernel>`, for the kernel the card runs ([kernel.md](kernel.md)).
+- **The boot layer** (ROCKNIX's kernel, U-Boot, device trees, firmware) stays reflash-only: a release that needs a new image says so in the Update app, and the card still gets Debian's updates.

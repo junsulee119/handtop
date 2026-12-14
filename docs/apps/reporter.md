@@ -63,8 +63,8 @@ After Submit the report is saved first, then sent:
 - **Posted as issue #N** with its link and **Open in Chromium**.
 - **Saved. It will be sent when you're online.** The report goes out by itself, with the
   same report ID, so a retry never makes a second issue: as soon as the handheld is
-  online again, and otherwise every 5 minutes while it waits
-  ([report queue](../services/report-queue.md)). A notice appears when it is posted; for
+  online again, and otherwise after a growing wait (1, 5, 15, then 60 minutes; the
+  [report queue](../services/report-queue.md) checks every 5 minutes whether one is due). A notice appears when it is posted; for
   several at once it gives the count.
 - If the relay refuses the report for good, the app goes straight to posting it by hand,
   or to keeping it for later (below).
@@ -86,7 +86,7 @@ the URL and the saved file shown there.
 
 Or select **Try again later** to keep the report on the handheld instead: it goes back in
 the queue with the same report ID and is sent by itself once the service accepts it
-again (tried every hour, and at once with **Send now**).
+again (it waits its turn in the queue like an offline report, and goes at once with **Send now**).
 
 For problems before the desktop opens, see `REPORTING.txt` on the SD card's boot
 partition. The Reporter's icon (a light bulb with a "!") is the themes' `apps/reporter`

@@ -6,8 +6,8 @@ it gets updates from **Apps → Update** from then on, without reflashing. Cards
 later don't need it.
 
 **Kept:** Wi-Fi networks and passwords, the home folder, the apps' settings (themes, Controls profiles,
-media), SSH keys and the SSH choice, Tailscale, the services you turned on or off, your own packages and
-holds. (The holds v0.4.x put on its FFmpeg libraries are released: Handtop's FFmpeg packages replace them.)
+media), SSH keys and the SSH choice, Tailscale, the services you turned on or off (except the two recovery
+units, which the move links again so recovery works without a screen), your own packages and holds. (The holds v0.4.x put on its FFmpeg libraries are released: Handtop's FFmpeg packages replace them.)
 
 ## Before you start
 

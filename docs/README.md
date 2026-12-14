@@ -33,7 +33,7 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | [apps/videos.md](apps/videos.md) | Videos app and the video player (mpv): themed controls, buttons, resume, thumbnails |
 | [apps/update.md](apps/update.md) | Update app: check, download and install updates at restart; taskbar badge |
 | [apps/music.md](apps/music.md) | Music app: folders, Now playing, no auto-sleep while playing, screen off with the music on |
-| [apps/files.md](apps/files.md) | Files: click-to-mount for the TF2 card and USB sticks, drive toasts |
+| [apps/files.md](apps/files.md) | File Manager (Thunar): click-to-mount for the TF2 card and USB sticks, drive toasts |
 | [apps/theme.md](apps/theme.md) | Theme app and theme system: how themes are checked, rendered and applied |
 | [apps/power-menu.md](apps/power-menu.md) | Power button, power menu, sleep and auto-sleep, shutdown |
 | [apps/recenter-sticks.md](apps/recenter-sticks.md) | Re-center sticks: stick drift and the fix |
@@ -50,8 +50,9 @@ How Handtop works on the RG35XX H. One document per app or background service; g
 | [services/on-screen-keyboard.md](services/on-screen-keyboard.md) | On-screen keyboard (part of the input daemon) |
 | [services/osd.md](services/osd.md) | Volume / brightness bar |
 | [services/boot-screen.md](services/boot-screen.md) | Boot screen: logo with typing animation and the live boot log |
-| [services/panel.md](services/panel.md) | Screen panel check: picks the regular or rev6 device tree at boot |
+| [services/panel.md](services/panel.md) | Screen panel check: picks the device tree for the model's panel variant at boot |
 | [services/boot-services.md](services/boot-services.md) | Boot and system services (hardware setup, first boot, Wi-Fi import, boot logs, ...) |
+| [services/device-notify.md](services/device-notify.md) | Notifications for USB devices, the charger, Bluetooth and a monitor being unplugged |
 | [services/update.md](services/update.md) | Updates: the worker, the maintenance boot and recovery.txt |
 | [services/report-queue.md](services/report-queue.md) | Reporter queue: saved reports, retries, the user timer and posting by hand |
 | [../relay/README.md](../relay/README.md) | **Report relay, for maintainers**: the Cloudflare Worker that posts reports as issues, its setup and limits |

@@ -6,10 +6,10 @@ The reference is **v0.4.1** (`93ea1bc`, 2026-11-18): everything below worked the
 
 ## Without the device
 
-- [ ] `tools/ci-checks.sh` passes (shell syntax, shellcheck errors, py_compile, input daemon and External Controller tests).
+- [ ] `tools/ci-checks.sh` passes ([docs/ci.md](../../docs/ci.md)).
 - [ ] **Image diff:** the RG35XX H image built from the branch has the same files, modes and contents as one built from `main` at the same base, except the model ID and files the change meant to touch. Every other difference is explained in the PR. (The diff tool is part of phase P2; until it exists, compare file lists and checksums of both root filesystems by hand.)
 - [ ] Boot partition: `dtb.img` = `dtb-regular.img`, `dtb-rev6.img` and `dtb-rocknix.img` present, `extlinux.conf` unchanged, `panel.txt` / `wifi.txt` / input rescue file unchanged.
-- [ ] Headless screenshots (`tools/headless-test.sh`, `tools/waybar-test.sh`, `tools/osk-test.sh`) at 640×480 match the reference in all nine themes.
+- [ ] Headless screenshots (`tools/headless-test.sh`, `tools/waybar-test.sh`, `tools/osk-test.sh`) at 640×480 match the reference in every built-in theme ([docs/themes.md](../../docs/themes.md)).
 
 ## On the device (DDR4; DDR3 when boot, bootloader or memory is touched)
 
@@ -26,7 +26,7 @@ The reference is **v0.4.1** (`93ea1bc`, 2026-11-18): everything below worked the
 - [ ] Input daemon stop / start by hand 3 times (`kill -TERM`; log ends with the "released" line, a new daemon starts), then a log-out.
 
 **Desktop and apps**
-- [ ] Taskbar, app drawer, power menu and every app open and fit the screen in all nine themes (spot-check on the device; full check headless).
+- [ ] Taskbar, app drawer, power menu and every app open and fit the screen in every built-in theme (spot-check on the device; full check headless).
 - [ ] Files, Videos (play, resume), Music (play, screen off with music), Image Viewer (thumbnails), Theme app (switch theme), Display app.
 
 **Connections**

@@ -1,6 +1,5 @@
 # Updates: worker, maintenance boot and recovery
 
-Design and reasons: project doc `update-system.md`; external review and its triage: `update-review-2026-11-19.md`.
 Archive and keys: [apt-repository.md](../apt-repository.md). The app on top of it: [../apps/update.md](../apps/update.md).
 **Changing any of this? Read [update-internals.md](update-internals.md) first**: state files, invariants, power-cut behaviour, decisions and the tests to run.
 
@@ -11,7 +10,7 @@ Archive and keys: [apt-repository.md](../apt-repository.md). The app on top of i
 | `/usr/local/sbin/handtop-update` | handtop-core | The worker. Every privileged step of an update. |
 | `/usr/local/sbin/handtop-recovery` | handtop-core | Acts on `recovery.txt`. Standalone: doesn't use the worker it may need to undo. |
 | `/usr/local/sbin/handtop-run` | handtop-core | Runs either tool if it passes its `--self-test`, else the last copy that did (`/var/lib/handtop-update/lkg/`). |
-| `/etc/sudoers.d/rg35xxh-update` | handtop-core | Lets the Update app run `status`, `check`, `download`, `schedule [restart\|poweroff]`, `cancel`, `channel stable\|testing`. |
+| `/etc/sudoers.d/rg35xxh-update` | handtop-core | Lets the Update app run `status`, `check`, `download`, `schedule [restart\|poweroff]`, `cancel`, `channel stable\|testing` and `repair` without a password. `abandon-migration` is root only. |
 | `handtop-update-apply.service` | handtop-core | `handtop-update apply` in the maintenance boot (`TimeoutStartSec=120min`; the worker keeps its own 100 min budget). |
 | `handtop-recovery.service` | handtop-core | `handtop-recovery` early in every boot when `recovery.txt` exists. |
 | `handtop-update-boot-check.service` | handtop-core | `handtop-update boot-check` in every normal boot (below). |
@@ -31,7 +30,7 @@ partition as `logs\update-NNNNNN.txt` / `logs\recovery-NNNNNN.txt` (5 kept, best
 
 ## Worker commands
 
-All print JSON (errors too) and take a lock (`/run/handtop-update.lock`); apt's own locks still apply.
+All print JSON (errors too). Every command that changes state takes a lock (`/run/handtop-update.lock`); `status` only reads. apt's own locks still apply.
 
 - `check`: `apt-get update --error-on=any` (any list that can't be refreshed makes the check fail), then a
   simulated `dist-upgrade`. If the plan has a modules package whose `Handtop-Kernel-SHA256` is not this card's

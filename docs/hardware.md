@@ -8,7 +8,7 @@ Sources: decompiled `sun50i-h700-anbernic-rg35xx-h.dtb` from ROCKNIX 20260901, l
 |---|---|
 | SoC | Allwinner H700, 4× Cortex-A53 @ 1.5 GHz (H616 family) |
 | GPU | Mali-G31, open-source Panfrost driver (GL/GLES 3.1) |
-| RAM | 1 GB LPDDR4 |
+| RAM | 1 GB; LPDDR4 on most units, DDR3 on some (one image per RAM type, [flashing.md](flashing.md)) |
 | Screen | 3.5" 640×480 |
 | Storage | 2× microSD (no internal storage; boots from TF1) |
 | Wi-Fi / BT | Realtek RTL8821CS (rtw88), Bluetooth 4.2 |

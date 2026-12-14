@@ -19,7 +19,7 @@ The update system is the one part of Handtop that must not break. A broken app i
 6. [The migration from v0.4.x](#the-migration-from-v04x)
 7. [Packages, archive and releases](#packages-archive-and-releases)
 8. [Tests](#tests)
-9. [Decisions and their reasons](#decisions-and-their-reasons)
+9. [Deliberate choices](#deliberate-choices)
 10. [Known limits](#known-limits)
 11. [Bug patterns that came back more than once](#bug-patterns-that-came-back-more-than-once)
 
@@ -63,7 +63,7 @@ Everything is in `/var/lib/handtop-update/` unless noted. W = written by, R = re
 | `migrate-holds.json` | the FFmpeg holds the migration released | migrate | cancel, abandon, finish | restored on cancel, abandon and terminal failure |
 | `migrate-undo/` | the bootstrap's undo record: `orig/`, `ABSENT`, `share/` + `share-absent`, `share-new`, `dropin-*`, `apply-enabled`, `consented` | `handtop-migrate` | `handtop-migrate` | written complete before its first change; dropped once consented, scheduled or installed |
 | `recovery-request.json` | `joypad`, `handtop`, `acked`, `src` (SHA-256 of the file it came from), `id` | handtop-recovery | handtop-recovery | saved before `recovery.txt` is reset |
-| `no-predecessor` | marker: nothing can be kept to go back to | migrate | status | the first update after a migration |
+| `no-predecessor` | an older marker file, only removed now | — | worker (`unlink`) | the state lives in the plan: a migration plan has `rollback.no_predecessor` true; the first later update that changes Handtop's packages or FFmpeg stages the installed release and sets it false (Debian-only updates don't); `status` reads the kept release from `previous/manifest.json` |
 | `lkg/` | the last worker and recovery copies that passed their self-test | boot-check | handtop-run | |
 | `checked.json`, `fat-seq` | the last check's time; FAT log numbering | | | |
 
@@ -238,7 +238,7 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 - Every file the build adds outside Debian's packages is classified in `classes.txt`; 09b stops on an unclassified file. A **clean** build found the SSH host keys this way: they existed only on a fresh rootfs.
 - Files Handtop replaces in Debian packages use `dpkg-divert --no-rename`, with Debian's copy kept as `<path>.debian` (`diversions.txt`; #8, #62). `tools/divert-test.sh` covers the transitions.
 - A file dropped on purpose must be listed in `removed-files.txt`, or `repo.sh add` refuses.
-- **Version:** `RELEASE_VERSION`, and only on a tagged HEAD with `HANDTOP_RELEASE=1`. Otherwise `+<date>.g<hash>` (#81).
+- **Version:** `RELEASE_VERSION` when HEAD carries the tag `v$RELEASE_VERSION`, otherwise `RELEASE_VERSION+<date>.g<hash>`. `HANDTOP_RELEASE=1` (release builds) turns a missing tag into a hard failure (#81). `build/09b-packages.sh`.
 - **FFmpeg:** a changed build needs a higher `FFMPEG_HANDTOP_REV`, recorded with `tools/ffmpeg-inputs.sh --update`. CI checks it. Never record changed inputs under a released revision.
 
 **Archive** (`junsulee119/handtop-apt` on GitHub Pages; [../apt-repository.md](../apt-repository.md)):
@@ -292,33 +292,28 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 4. `joypad=previous` on its own, then `joypad=current` on its own.
 5. The literal migration command on a stock v0.4.1 and a stock v0.4.0 card.
 
-## Decisions and their reasons
+## Deliberate choices
 
-Jason's, with dates; don't re-argue without new facts.
+These are trade-offs, made on purpose; don't undo one without raising it first (`AGENTS.md`, "Trade-offs").
 
-- **2026-11-18, design.**
+- **Design.**
   - Applied at restart in a maintenance boot, never in the running desktop.
   - FFmpeg as Debian-named packages from Debian's source.
-  - Offline primary key with a signing subkey.
-  - Checks only when the app is opened.
+  - The primary key offline (backups only); a signing subkey on the build server.
+  - No background checks: the app checks when the user asks.
   - The boot layer (kernel, U-Boot, DTB, `cma=`) stays reflash-only.
-- **2026-11-23.**
-  - Going back is required: an update is scheduled only with a complete kept release. The exception is the first update after a migration.
+- **Going back and recovery.**
+  - An update that changes Handtop's packages or FFmpeg is scheduled only with a complete kept release. The exception is a migrated card, until its first such update.
   - `recovery.txt` covers the joypad and Handtop's packages.
   - A broken apt or dpkg means reflashing.
-- **2026-11-25.**
-  - One release for images, stable and the migration (v0.5.0).
+  - Going back only from a healthy card, refusing the rest instead of handling it.
+- **Migration and the archive.**
   - Keep the user's newest edit (#64).
   - A kept migration is discarded only by an explicit abandon (#63).
   - Keep every release indexed.
-  - Re-sign 7 days ahead, by Jason only.
-  - Root tests only for worker, migration or packaging changes; the full round per release.
-  - Going back only from a healthy card, refusing the rest instead of handling it (round 5).
-- **2026-11-26.**
-  - No more external review rounds after batch M: the device tests were the final check.
-  - #124 deferred.
-  - The v0.5.0 release build resumed at 09b after the classes fix (same code otherwise).
-  - The false module notice shipped as a known issue, fixed in v0.5.1.
+  - Re-sign 7 days ahead of `Valid-Until`.
+  - Root tests for any worker, recovery, migration or packaging change; the full round per release.
+- **Known and deferred:** #124 (a false refusal of going back, see "Going back").
 
 ## Known limits
 
@@ -327,7 +322,7 @@ In the v0.5.0 release notes.
 - **Going back.**
   - It needs a healthy card and no foreign architecture.
   - An interrupted update that can't finish needs a reflash.
-  - A just-migrated card has no packaged predecessor until its first update.
+  - A just-migrated card has nothing packaged to go back to until its first update that changes Handtop's packages or FFmpeg.
   - A slow card's maintenance boot can time out (100 minutes for the worker).
 - **The app's result page** shows at most eight kept config files and six notes. The full result is in `last-result.json`.
 - **Migration.**

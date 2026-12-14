@@ -113,7 +113,7 @@ One window at a time (`$XDG_RUNTIME_DIR/rg35xxh-controls.lock`). Re-center stick
 
 ## Themes
 
-Follows the current theme like every Handtop app (GTK widgets; the handheld drawing in the theme's `status.*` colours; highlights in `status.lit`). Checked on the device in all nine built-in themes (main tabs), and the Advanced sections in Handtop dark, High contrast, Retro, Pocket and Signal; High contrast's larger text fits. App icon `rg35xxh-controls` in every built-in theme's own style: Handtop dark / light (`tools/icons/gen_app_icons.py`), Retro, Glass, Pocket, Signal (`tools/themes/gen_*.py`), Grayscale (`gen_grayscale.py`); Debian and High contrast use their base theme's, as for the other Handtop apps. A v0.4.0 theme file without it still imports (the slot falls back to the base theme).
+Follows the current theme like every Handtop app (GTK widgets; the handheld drawing in the theme's `status.*` colours; highlights in `status.lit`). Checked on the device in the nine built-in themes of v0.4.1 (main tabs; Christmas Eve came later, in v0.6.0), and the Advanced sections in Handtop dark, High contrast, Retro, Pocket and Signal; High contrast's larger text fits. App icon `rg35xxh-controls` in every built-in theme's own style: Handtop dark / light (`tools/icons/gen_app_icons.py`), Retro, Glass, Pocket, Signal (`tools/themes/gen_*.py`), Grayscale (`gen_grayscale.py`); Debian and High contrast use their base theme's, as for the other Handtop apps. A v0.4.0 theme file without it still imports (the slot falls back to the base theme).
 
 ## Tests
 

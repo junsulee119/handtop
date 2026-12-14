@@ -27,11 +27,15 @@ sudo bash build/10-image.sh         # build all images for the platform in work/
 | `03-debootstrap.sh` | Debian 13 trixie arm64 base |
 | `04-install-packages.sh` | Package lists in `build/packages/`, Moonlight and Tailscale repositories |
 | `04b-nwg-drawer.sh` | Cross-compiles nwg-drawer (not packaged in Debian) |
+| `04e-va-api.sh` | Installs the VA-API driver that puts Chromium and VLC on the VPU ([video-decode.md](video-decode.md)) |
 | `04c-v4l2-ffmpeg.sh` | Cross-builds FFmpeg with the V4L2 request-API hwaccels (Cedrus VPU) from Debian's own source package, packages it under Debian's names (`+handtop<rev>`, `FFMPEG_HANDTOP_REV` in `config.sh`, kept in `work/pkg-ffmpeg/`) and installs those over Debian's ([video-decode.md](video-decode.md#packages)) |
 | `05-configure-base.sh` | Overlay files, hostname, user, locale, timezone, fstab |
-| `06-hardware.sh` / `06b-cedrus.sh` | ROCKNIX modules/firmware, H700 quirks; builds the video decoder module (see `video-decode.md`) |
-| `07-desktop.sh` / `08-input.sh` / `09-services.sh` | Auto-login session, input daemon, system services |
-| `09b-packages.sh` | Handtop's own files become the `handtop-core`, `handtop-desktop` and `handtop-video` (VA driver) packages, the kernel modules `handtop-modules-h700-<kernel>`, and the metapackages `handtop-platform-h700` and `handtop` (`build/pkg/`), installed back into the rootfs unchanged so dpkg owns them; packages kept in `work/pkg/` for the apt repository ([apt-repository.md](apt-repository.md)) |
+| `06-hardware.sh` / `06b-cedrus.sh` | ROCKNIX modules/firmware, H700 quirks; builds the video decoder modules (see `video-decode.md`) |
+| `06c-ffs-xinput.sh` / `06d-joypad.sh` / `06e-uhid.sh` | The wired controller gadget, the patched joypad driver and `uhid` ([kernel.md](kernel.md)) |
+| `07-desktop.sh` | Auto-login session and desktop configuration |
+| `07b`–`07j` | The OSD and snow (C), the boot screen, the theme system, the media apps, the Update app, the profile reader, the Reporter, Date & time, Doom (each runs its component's tests first) |
+| `08-input.sh` / `09-services.sh` | Input daemon, system services |
+| `09b-packages.sh` | Handtop's own files become its eight packages (`build/pkg/`; full list in [services/update-internals.md](services/update-internals.md#packages-archive-and-releases)): `handtop-core`, `handtop-desktop`, `handtop-video` (VA driver), `handtop-profiles`, `handtop-keyring`, the kernel modules `handtop-modules-h700-<kernel>`, and the metapackages `handtop-platform-h700` and `handtop`. The version is `RELEASE_VERSION` when HEAD carries the tag `v$RELEASE_VERSION`, otherwise `RELEASE_VERSION+<date>.g<hash>`; `HANDTOP_RELEASE=1` makes a missing tag an error. The packages are installed back into the rootfs unchanged so dpkg owns them; packages kept in `work/pkg/` for the apt repository ([apt-repository.md](apt-repository.md)) |
 | `10-image.sh` | Build `root.ext4` once, then copy it and write the model and RAM identity for each selected image. Build a boot partition from each model’s profile, assemble the images and compress and checksum them |
 
 Shared settings such as user name and timezone are in `build/config.sh`. The selected
@@ -64,7 +68,8 @@ Tagged releases use `handtop-<date>-v<version>-<model>.img.xz`. Development buil
 `<date>-<short-git-hash>` in place of `<date>-v<version>`. DDR3 adds `-DDR3` just before
 `.img.xz`, and RG35XX H names omit the model ID. For example,
 `handtop-20261201-v0.6.0-rg40xx-v-DDR3.img.xz` and `handtop-20261201-v0.6.0-DDR3.img.xz`.
-The corresponding `.img` and `.img.xz.sha256` are kept next to each compressed image.
+The published RG35XX H downloads carry the model ID too (`…-rg35xx-h[-DDR3].img.xz`, since v0.6.2).
+Each compressed image gets its `.img.xz.sha256`; the raw `.img` is kept only with `KEEP_RAW_IMAGES=1`.
 
 If the build host is behind a TLS-inspecting proxy, set `BUILD_EXTRA_CA` to its CA file; it is
 trusted only during the build and removed from the rootfs afterwards.

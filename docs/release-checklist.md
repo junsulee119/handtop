@@ -16,8 +16,9 @@ Every release, whatever its type:
 
 - **Versions:** `RELEASE_VERSION` is the new version. A published version never gets new bytes: a changed package is a new version, a changed FFmpeg build a new `FFMPEG_HANDTOP_REV`.
 - **`CHANGELOG.md`:** a `## vX.Y.Z` section, written for users.
-  - Its first paragraph and the bold lead of each line become the Update app's release notes on every card (`Handtop-Changes`).
-  - Known limits get their own bullet.
+  - The Update app's release notes on every card (`Handtop-Changes`) come from it, as `build/pkg/build-platform-debs.py` extracts them: the first summary line (200 characters at most), then the bold lead of each top-level bullet (100 characters at most), 12 entries at most. Indented lines and "For builders" are left out.
+  - Known limits get their own top-level bullet, with the limit itself in its bold lead (indented details don't reach the app).
+  - A release that carries security fixes (its own or Debian's in the new image) says so in a top-level bullet.
   - A last bullet "For builders" covers anything only builders notice.
 - **`README.md`:** the status line, the download name in the install steps, the features list for new features, and the top picture for a feature or big release.
 - **Docs:** each changed component's doc (`docs/apps/`, `docs/services/`). For the update system also `docs/services/update-internals.md` (state files, invariants, decisions). Add a known limit to the doc it limits.
@@ -63,7 +64,7 @@ packages, so testers update through the same archive.
 ## Code and upstreams
 - [ ] CI is green on the commit being released ([ci.md](ci.md)).
 - [ ] The **"Upstream drift"** issue is closed, or every open line in it is decided: updated, or waived in `build/upstreams.conf` with a reason ([upstreams.md](upstreams.md)). Run the workflow by hand (Actions → Upstream drift → Run workflow) if the last weekly run is old.
-- [ ] `CHANGELOG.md`: everything user-visible is under the new version's heading. Its first paragraph and the bold lead of each line become the Update app's release notes (`Handtop-Changes`). **Say so when a release carries security fixes.**
+- [ ] `CHANGELOG.md`: everything user-visible is under the new version's heading. **Say so when a release carries security fixes** (its own, or Debian's in the new image: the image diff's "Package updates" summary). Check what the Update app will show: the extracted `Handtop-Changes` (see "Every release" above) still carries the security notice and every known limit.
 - [ ] `RELEASE_VERSION` in `build/config.sh` is the new version.
 - [ ] FFmpeg build changed (patch, patchset pin, `04c`, packaging) without a new Debian version: `FFMPEG_HANDTOP_REV` raised and recorded with `tools/ffmpeg-inputs.sh --update` (CI checks this). Never record changed inputs under a released rev.
 - [ ] A Handtop package drops a file on purpose: it is listed in `build/pkg/removed-files.txt` (`tools/apt/repo.sh add` refuses unlisted drops).
@@ -71,7 +72,7 @@ packages, so testers update through the same archive.
 - [ ] The release commit pushed to `main`; **tag it locally on the build server's checkout** (`git tag v<version>`), not yet on GitHub.
 
 ## Build (build server, on the tagged commit)
-- [ ] Clean build from an empty `work/` (no reused rootfs), with `HANDTOP_RELEASE=1`: `09b` refuses an untagged commit, checks every Handtop package carries the version, and writes `work/pkg/packages.txt` (package, version, architecture, SHA-256 of Handtop's and Handtop's FFmpeg packages).
+- [ ] Clean build from an empty `work/` (no reused rootfs), with `HANDTOP_RELEASE=1`: `09b` refuses an untagged commit, checks every Handtop package carries the version, and writes `work/pkg/packages.txt` (package, version, architecture, SHA-256 of Handtop's and Handtop's FFmpeg packages). This is the **image manifest**: the bytes in the image.
 - [ ] Images for **every model** (default `MODELS`: one root filesystem, then each model's DDR4 and DDR3 image); `.sha256` files next to them; keep `packages.txt` with them. Supported models' images go into the release, the others into the "Test required" pre-release (above).
 - [ ] RG35XX H regression check against the previous release's image (DDR4 and DDR3): `tools/image-diff.py <old> <new> --allow ports/testing/rg35xx-h-p2-allow.txt --package-updates`. Every `[unallowed]` line is explained before going on (fixed, or added to the allow list with a reason); the "Package updates" summary goes into the notes' "what was tested" if it carries security fixes.
 - [ ] Virtual test on the release rootfs, as root on the build host ([virtual-test.md](virtual-test.md)): `sudo tools/virtual-test.sh --model all --all-themes` passes (every model, every theme); this is all the testing a "Test required" model gets before release.
@@ -79,23 +80,24 @@ packages, so testers update through the same archive.
 - [ ] Root test round on the release commit: `tools/update-device-archive.sh`, `tools/migrate-test.sh` (v0.4.0, v0.4.1), `tools/update-test.sh` (includes `divert-test.sh`); `tools/apt/repo-test.sh`.
 
 ## Testing suite
-- [ ] `repo.sh add` the packages in `packages.txt` (the image's own files), `repo.sh snapshot`, `repo.sh publish <snapshot> trixie-testing`; Jason signs (`sign.sh`); `export.sh --nonempty trixie-testing <checkout>`; Jason pushes; wait for Pages.
-- [ ] `client-test.sh <url> trixie-testing work/pkg/packages.txt`: every package downloads from testing and is the tested bytes.
+- [ ] `repo.sh add` the packages in `packages.txt`, **except an FFmpeg version that is already published**: a rebuild of the same version has different bytes (timestamps, build ID, compiler note) and the archive refuses it. Compare the rebuilt FFmpeg's files with the published packages' (`dpkg-deb -x` both, then compare), add only Handtop's packages, and write the **archive manifest**: `packages.txt` with the published FFmpeg hashes in place of the rebuilt ones. Without a published FFmpeg version the two manifests are the same.
+- [ ] `repo.sh snapshot`, `repo.sh publish <snapshot> trixie-testing`; the signer runs `sign.sh`; `export.sh --nonempty trixie-testing <checkout>` (no `--with-migrate` here: the migration script is staged and signed at the stable step, so this export keeps verifying the one already published); commit and push; wait for Pages.
+- [ ] `client-test.sh <url> trixie-testing <archive manifest>`: every package downloads from testing and is the published bytes.
 - [ ] Record the snapshot name and the handtop-apt commit.
 
 ## On the device (from testing)
 - [ ] Flash the DDR4 image: first boot (desktop, Wi-Fi import, Bluetooth), the tests each merged PR listed for the device ([hardware-safety.md](hardware-safety.md)), Apps → Update → "up to date" on stable.
 - [ ] DDR3 too when the release touches anything memory- or boot-related (or a community tester; say so in the notes if not tested).
 - [ ] An update from the previous release on a card (flashed and, while v0.4.x cards migrate, migrated), then `handtop=previous` back to it and forward again.
+- [ ] **First release of a new minor version** (v0.7.0, v0.8.0, …): also an update from an older build, for example the first release of the previous minor version, to cover a jump over several releases.
 - [ ] `joypad=previous` alone, then `joypad=current` alone: each restarts once and the expected driver is loaded.
 
 ## Stable suite
-- [ ] `repo.sh publish <same snapshot> trixie-stable`; Jason signs; `export.sh --nonempty trixie-stable [--with-migrate] <checkout>`; Jason pushes; wait for Pages.
-- [ ] `client-test.sh <url> trixie-stable work/pkg/packages.txt`.
+- [ ] `repo.sh publish <same snapshot> trixie-stable`; while v0.4.x cards migrate also `repo.sh migrate` (stages this commit's script, unsigned); the signer runs `sign.sh` (suites and `migrate/`); `export.sh --with-migrate --nonempty trixie-stable --nonempty trixie-testing <checkout>` (the published script must now be this commit's); commit and push; wait for Pages.
+- [ ] `client-test.sh <url> trixie-stable <archive manifest>`.
 
 ## Migration command (while v0.4.x cards migrate)
-- [ ] `repo.sh migrate`, Jason signs, `export.sh --with-migrate --nonempty trixie-stable <checkout>` (the published script must be this commit's), push.
-- [ ] The literal one-line command from `docs/migrate.md`, unchanged, on a stock v0.4.0 and a stock v0.4.1 card: expected fingerprint, versions from stable, data kept, recovery works afterwards. Keep the card logs.
+- [ ] After stable is live: the literal one-line command from `docs/migrate.md`, unchanged, on a stock v0.4.0 and a stock v0.4.1 card: expected fingerprint, versions from stable, data kept, recovery works afterwards. Keep the card logs.
 
 ## Publish
 - [ ] Push the tag; GitHub release with the supported models' images, their `.sha256` and `packages.txt`; title and notes as above (with the migration command and the archive fingerprint while v0.4.x cards migrate).
@@ -107,4 +109,4 @@ packages, so testers update through the same archive.
 ## If a release has to be withdrawn
 - Don't switch `trixie-stable` back to an older snapshot: that drops the withdrawn version's index entries (cards that installed it then can't stage it as their kept release), and apt's pin never downgrades cards that already have it.
 - Instead publish a **corrective higher version** (the last good code, rebuilt as the next patch release), into a snapshot that still has every earlier version (retention: all released versions stay indexed), through testing to stable as usual; `client-test.sh` confirms cards pick it.
-- Until then, cards can go back with `handtop=previous` (not a just-migrated card: it has no packaged predecessor until its first update). Say so in the release notes and the issue.
+- Until then, cards can go back with `handtop=previous` (not a just-migrated card: it has nothing packaged to go back to until its first update that changes Handtop's packages or FFmpeg). Say so in the release notes and the issue.

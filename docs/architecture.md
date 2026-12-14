@@ -31,7 +31,7 @@
 
 ## Base image
 
-- ROCKNIX release **20261001** (was 20260901 until 2026-10-09), file `ROCKNIX-H700.aarch64-20261001-DDR4.img.gz` (RG35XX H has LPDDR4 → DDR4 image). Kernel still 7.2.0. Updated for the charge-only bootloader (see `power-and-sleep.md`).
+- ROCKNIX release **20261001** (was 20260901 until 2026-10-09), file `ROCKNIX-H700.aarch64-20261001-DDR4.img.gz` (most RG35XX H units have LPDDR4 → the DDR4 image; DDR3 units use ROCKNIX's DDR3 image, see [hardware.md](hardware.md)). Kernel still 7.2.0. Updated for the charge-only bootloader (see [boot-method.md](boot-method.md), "Charging while off").
 - Kernel: mainline **7.2** (ROCKNIX H700 build).
 - Image layout: partition 1 = FAT32 boot (`KERNEL`, `SYSTEM` squashfs, `device_trees/`, `extlinux/extlinux.conf`); partition 2 = 32 MB Linux (grows into STORAGE).
 - Boot: `extlinux.conf` loads `/KERNEL` with `FDT /dtb.img`.

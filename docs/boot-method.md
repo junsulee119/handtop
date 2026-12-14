@@ -8,7 +8,7 @@ ROCKNIX's `KERNEL` (Linux 7.2.0 arm64 `Image`) has a **built-in initramfs** (Lib
 
 **Found on the first hardware boot:** the kernel then panicked with `VFS: Cannot open root device "PARTUUID=…" … error -2`. Cause: the kernel mounts `root=` onto `/root` inside the initramfs rootfs, and ROCKNIX's built-in initramfs has no `/root` directory. Fix: `INITRD /rootfix.cpio` in `extlinux.conf` — a 512-byte cpio containing only `root/`, unpacked on top of the built-in initramfs. (QEMU did not show this: its Debian kernel has no built-in initramfs.)
 
-Kernel command line:
+The arguments that mount the root (the full command line, with `loglevel=4 cma=256M` for the video decoder, is in [kernel.md](kernel.md)):
 
 ```
 root=PARTUUID=<disk-id>-02 rootwait rootfstype=ext4 ro rdinit=/nonexistent console=ttyS0,115200 console=tty0
@@ -42,7 +42,7 @@ Everything Debian/systemd and our design need is present:
 
 ## Boot chain
 
-1. Allwinner BROM loads U-Boot SPL from 8 KiB on the SD card (`u-boot-sunxi-with-spl.bin`, ROCKNIX DDR4 build).
+1. Allwinner BROM loads U-Boot SPL from 8 KiB on the SD card (`u-boot-sunxi-with-spl.bin`, from ROCKNIX's image for the unit's RAM type: DDR4 or DDR3).
 2. U-Boot reads `extlinux/extlinux.conf` from the FAT partition, loads `/KERNEL` and `/dtb.img`.
 3. Kernel mounts the Debian ext4 root partition and starts systemd.
 

@@ -1,12 +1,12 @@
-# Files and drives
+# File Manager and drives
 
-**Files** (Thunar) with click-to-mount for other drives: a card in the second slot (TF2) or USB sticks.
+**File Manager** (Thunar) with click-to-mount for other drives: a card in the second slot (TF2) or USB sticks.
 
 ## Use
 
 - Other drives appear under **Devices** in Thunar's sidebar. Tap one to mount it (no password), at `/media/<user>/<label>`. The ⏏ button unmounts it; then the card or stick can be pulled out.
 - The kernel reads exFAT, FAT, ext4, NTFS and btrfs, so e.g. a Knulli card's SHARE partition works.
-- Plugging a drive in shows a toast ("SD card inserted" / "USB drive inserted", size in GiB and volumes); tapping it opens Files. Pulling it out shows "SD card removed", or "removed without ejecting" with a warning if a volume was still mounted.
+- Plugging a drive in shows a toast ("SD card inserted" / "USB drive inserted", size in GiB and volumes); tapping it opens the File Manager. Pulling it out shows "SD card removed", or "removed without ejecting" with a warning if a volume was still mounted.
 - Handtop's own card (boot and root partitions) is not listed, so it cannot be ejected by mistake.
 
 ## How it works

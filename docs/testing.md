@@ -1,7 +1,8 @@
 # Become a tester: bring Handtop to your handheld
 
 Handtop started on the Anbernic RG35XX H. From v0.6.0 it also runs on other handhelds with the
-same chip (H700), but nobody has tried it on them yet: their images are **"Test required"**. If you
+same chip (H700). Their images are **"Test required"** until enough testers have confirmed them
+(the first reports are in: [current status](../ports/README.md)). If you
 have one of them, you can help make it work, and it only takes an evening.
 
 | Model | Status |
@@ -13,8 +14,8 @@ have one of them, you can help make it work, and it only takes an evening.
 
 - The image is built from the same code and packages as the RG35XX H release, with your model's
   screen, buttons and hardware set up from public sources (ROCKNIX, Anbernic's own firmware).
-  It passed every build check and a virtual test of its screen size, but it hasn't run on the
-  real hardware yet.
+  It passed every build check and a virtual test of its screen size before release; whether it
+  runs on the real hardware is what testers find out.
 - It follows the same safety rules as every Handtop image: no writes to the power chip, no
   endless vibration, nothing a model doesn't declare. Keep your stock firmware card: swapping the
   card back takes you back to stock.
@@ -28,7 +29,8 @@ have one of them, you can help make it work, and it only takes an evening.
 3. **Report** each problem from the handheld with the **Reporter** app.
 4. **Fill in** the Test report form with your results.
 5. **Get fixes** through Apps → Update, without reflashing. Check again and tell us.
-6. Your model moves from "Test required" to **supported** once two testers confirm it.
+6. Your model can move from "Test required" to **supported** once the rules below are met and the
+   maintainer approves the change.
 
 ## Step by step
 

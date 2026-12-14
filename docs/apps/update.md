@@ -5,7 +5,7 @@ Updates are installed while the handheld restarts (a maintenance boot), never wh
 Code: `src/update/handtop_update` (installed to `/usr/local/lib/rg35xxh-update`). Every privileged step
 is the update worker's (`/usr/local/sbin/handtop-update`, through sudo): [../services/update.md](../services/update.md).
 
-Updates are checked only when the app is opened (decision 2026-11-18); nothing runs in the background.
+Nothing runs in the background: opening the app only shows the current state, and it checks for updates when you tap **Check for updates**.
 
 ## Pages
 

@@ -92,8 +92,8 @@ Details: [docs/flashing.md](docs/flashing.md).
 
 Handtop now builds an image for other handhelds with the same chip (H700): the **RG35XX SP**,
 **RG40XX V** and **RG CubeXX**. They come from the same code as the RG35XX H release, set up for each
-model from public sources. The SP and RG40XX V have their first test reports; each needs one more
-confirmation to become supported, and the CubeXX still needs its first tester. If you have one,
+model from public sources. The SP and RG40XX V have their first test reports; each needs more
+confirmation to become supported ([the rules](ports/README.md#what-the-statuses-mean)), and the CubeXX still needs its first tester. If you have one,
 **you can help**: flash the image from the "Test required" pre-release, go through a
 15-minute checklist, report what doesn't work with the Reporter, and get the fixes as updates.
 
@@ -105,7 +105,8 @@ confirmation to become supported, and the CubeXX still needs its first tester. I
 ## Updates
 
 From v0.5.0 on, **Apps → Update** keeps the handheld up to date: Handtop's releases and Debian's
-updates, downloaded and checked against Handtop's signature, installed while the handheld restarts.
+updates, downloaded and checked against each source's signed package lists (Handtop's archive key for
+Handtop's packages, Debian's for Debian's), installed while the handheld restarts.
 Details: [docs/apps/update.md](docs/apps/update.md).
 
 - **Already on v0.4.0 or v0.4.1?** One command moves the card onto updates and keeps your settings and

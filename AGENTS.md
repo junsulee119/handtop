@@ -47,8 +47,8 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 
 ## Build and test
 
-- Build (Debian/Ubuntu host, root, about 20 GB free): `sudo bash build/build-rootfs.sh && sudo bash build/10-image.sh`. `10-image.sh` makes each model's DDR4 and DDR3 images from one root filesystem (`MODELS` and `RAM_TYPES` pick). Details: [docs/building.md](docs/building.md). Windows cannot build the image.
-- **CI** runs `tools/ci-checks.sh` on every push and pull request (shell syntax under dash / bash, shellcheck errors, py_compile, the input daemon tests, the Wi-Fi import test). Run it locally before a PR; it must pass. Details: [docs/ci.md](docs/ci.md).
+- Build (Debian/Ubuntu host, root, about 20 GB free for one image, more for every model: [docs/building.md](docs/building.md)): `sudo bash build/build-rootfs.sh && sudo bash build/10-image.sh`. `10-image.sh` makes each model's DDR4 and DDR3 images from one root filesystem (`MODELS` and `RAM_TYPES` pick). Details: [docs/building.md](docs/building.md). Windows cannot build the image.
+- **CI** runs `tools/ci-checks.sh` on every push and pull request (shell syntax under dash / bash, shellcheck warnings and errors, py_compile, every component's tests). Run it locally before a PR; it must pass. What it needs, what it checks and what it skips when a tool is missing: [docs/ci.md](docs/ci.md).
 - Input daemon unit tests (no hardware needed): `cd src/inputd && python3 -m pytest -q tests`. All must pass. Keep the `if __name__ == "__main__"` block at the end of `tests/test_core.py` and add new tests above it: the image build runs the file directly, and only tests defined before that block run there.
 - Without the device: `tools/qemu-test.sh`, `tools/headless-test.sh`, `tools/waybar-test.sh`, `tools/osk-test.sh`.
 - Shell scripts that run as `/bin/sh` run under **dash**: check them with `dash -n` and test them with `dash`, not bash (`kill -- -PGID` fails there, for example).
@@ -80,7 +80,7 @@ Go through **[docs/reliability-checklist.md](docs/reliability-checklist.md)** fo
 
 **Pinned upstreams**
 - Anything the build downloads or builds outside apt (a source tree, a toolchain, a driver) gets a section in `build/upstreams.conf` in the same PR, with a check that finds its upstream; the weekly drift check reports it when it falls behind ([docs/upstreams.md](docs/upstreams.md)).
-- A security fix in such a piece gets a CHANGELOG line that says so: handhelds only get it by reflashing.
+- A security fix in such a piece gets a CHANGELOG line that says so. Handhelds get it through Apps → Update, unless it is in the boot layer (kernel, U-Boot, device trees, firmware), which needs a new image ([docs/upstreams.md](docs/upstreams.md)).
 
 **Docs and changelog**
 - Each app or service has its own doc under `docs/apps/` or `docs/services/`; add one for a new component and link it from `docs/README.md`.

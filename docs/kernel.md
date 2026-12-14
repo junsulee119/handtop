@@ -1,12 +1,12 @@
 # Kernel layer: what Handtop changes compared with ROCKNIX
 
-Handtop takes its whole hardware layer from ROCKNIX (release `ROCKNIX_VERSION` in `build/config.sh`, currently **20261001**, H700, DDR4 or DDR3): U-Boot, the kernel image (`KERNEL`, Linux 7.2.0 with its built-in initramfs), the device trees, every kernel module and the firmware files. `build/02-extract-rocknix.sh` extracts them from ROCKNIX's release image (SHA-256 pinned) and `build/06-hardware.sh` copies the modules and firmware unchanged.
+Handtop takes its whole hardware layer from ROCKNIX (release `ROCKNIX_VERSION`, set per platform in `build/platforms/h700.sh` and read through `build/config.sh`, currently **20261001**, H700, DDR4 or DDR3): U-Boot, the kernel image (`KERNEL`, Linux 7.2.0 with its built-in initramfs), the device trees, every kernel module and the firmware files. `build/02-extract-rocknix.sh` extracts them from ROCKNIX's release image (SHA-256 pinned) and `build/06-hardware.sh` copies the modules and firmware unchanged.
 
-This page lists **every** place where Handtop differs at kernel level: the boot command line, the device tree, and four kernel modules (two added, one new, one replaced). Anything not listed here is ROCKNIX's file, byte for byte. Keep this list complete: a change to the kernel, a module, the device tree or the boot command line goes here in the same PR.
+This page lists **every** place where Handtop differs at kernel level: the boot command line, the device tree, and five kernel modules (three added, one new, one replaced). Anything not listed here is ROCKNIX's file, byte for byte. Keep this list complete: a change to the kernel, a module, the device tree or the boot command line goes here in the same PR.
 
 All modules are built against an exact rebuild of ROCKNIX's kernel tree (`build/06b-cedrus.sh`: linux 7.2 + ROCKNIX's patches at the release tag + ROCKNIX's own `.config` read out of `KERNEL`, built with GCC 15 like ROCKNIX), and each build step checks that every symbol version a module imports matches ROCKNIX's modules, and that `vermagic` matches. The kernel image itself is never rebuilt.
 
-**Compiler, from ROCKNIX 20261101 on:** ROCKNIX now builds its kernel with its own GCC 16.2 toolchain, and Arm doesn't publish a 16.x build yet, so `06b` can't use the same compiler any more. 20261101 itself was waived (no H700 kernel source change, see `build/upstreams.conf`). **Decided (2026-11-05): wait for Arm's GCC 16.** ROCKNIX releases built with GCC 16 are not taken until Arm publishes a 16.x toolchain; then `KTOOLCHAIN_VERSION` and its two checksums in `build/config.sh` change, and the build and device test run as usual. Until then, waive each such ROCKNIX tag in `build/upstreams.conf` with a note that it waits for Arm's GCC 16, so the weekly issue says why. The weekly check watches Arm (`arm-gnu`, under `[kernel-modules]`) and shows it as behind once 16.x is out.
+**Compiler, from ROCKNIX 20261101 on:** ROCKNIX now builds its kernel with its own GCC 16.2 toolchain, and Arm doesn't publish a 16.x build yet, so `06b` can't use the same compiler any more. 20261101 itself was waived (no H700 kernel source change, see `build/upstreams.conf`). **Rule: wait for Arm's GCC 16.** ROCKNIX releases built with GCC 16 are not taken until Arm publishes a 16.x toolchain; then `KTOOLCHAIN_VERSION` and its two checksums in `build/platforms/h700.sh` change, and the build and device test run as usual. Until then, waive each such ROCKNIX tag in `build/upstreams.conf` with a note that it waits for Arm's GCC 16, so the weekly issue says why. The weekly check watches Arm (`arm-gnu`, under `[kernel-modules]`) and shows it as behind once 16.x is out.
 
 One exception: if a ROCKNIX release carries kernel security fixes before Arm's GCC 16 exists, look at it again; the fallback is keeping GCC 15 on purpose (the symbol-version and `vermagic` checks still apply) with a full device test (video decode matrix, rumble, controller modes, Bluetooth).
 
@@ -19,7 +19,8 @@ Rejected for now: building our own GCC 16 cross compiler (a toolchain to build, 
 | Boot: initramfs | `KERNEL`'s built-in initramfs starts ROCKNIX's SYSTEM squashfs | Skipped with `rdinit=/nonexistent`; `rootfix.cpio` adds the `/root` directory the kernel needs to mount `root=` | Boot a normal Debian root filesystem with ROCKNIX's unmodified kernel | [boot-method.md](boot-method.md), `build/10-image.sh` |
 | Boot: command line | ROCKNIX's | `root=PARTUUID=… rootwait rootfstype=ext4 ro rdinit=/nonexistent console=ttyS0,115200 console=tty0 loglevel=4 cma=256M` | Debian root; `cma=256M` contiguous memory for the video decoder (no IOMMU) | `build/10-image.sh`, `CMA_SIZE` |
 | Device tree | `sun50i-h700-anbernic-rg35xx-h.dtb` / `…-rev6-panel.dtb` | Same + a **video engine node** (overlay, no `iommus`); the matching panel's file is picked at every boot | Hardware video decoding; rev6 screens | `build/dts/rg35xxh-video-engine.dtso`, [video-decode.md](video-decode.md), [services/panel.md](services/panel.md) |
-| `sunxi-cedrus.ko` | Not built | **Added**: upstream Cedrus driver + 2 patches | Hardware video decoding (Moonlight) | `build/06b-cedrus.sh`, `build/kernel/000*.patch` |
+| `sunxi-cedrus.ko` | Not built | **Added**: upstream Cedrus driver + 2 local patches + the LibreELEC VP9 / 10-bit series | Hardware video decoding | `build/06b-cedrus.sh`, `build/kernel/000*.patch`, `build/kernel/libreelec/` ([video-decode.md](video-decode.md)) |
+| `v4l2-vp9.ko` | Not built | **Added**: the kernel's VP9 helper library, which the VP9 support in Cedrus needs | VP9 decoding | `build/06b-cedrus.sh`, installed under `kernel/drivers/media/v4l2-core/` |
 | `usb_f_fs_xinput.ko` | Doesn't exist | **New**: generated copy of FunctionFS that accepts vendor class descriptors | Wired Xbox 360 controller mode | `build/06c-ffs-xinput.sh` |
 | `uhid.ko` | Not built (`# CONFIG_UHID is not set`) | **Added**: the kernel's own uhid driver, unchanged | Bluetooth LE keyboards, mice and gamepads (HID over GATT) | `build/06e-uhid.sh` |
 | `rocknix-singleadc-joypad.ko` | ROCKNIX's build of rocknix-joypad `d02ed13` | **Replaced**: same source + a locking fix in the rumble path | A change of vibration strength could freeze the whole handheld | `build/06d-joypad.sh`, `build/kernel/rocknix-joypad/` |
@@ -41,7 +42,8 @@ ROCKNIX's `KERNEL` carries a built-in initramfs whose `/init` only knows ROCKNIX
 
 ROCKNIX's kernel has everything Cedrus needs built in but not the driver itself. `06b-cedrus.sh` enables `VIDEO_SUNXI_CEDRUS=m` on ROCKNIX's `.config` and builds it with:
 - `0001-cedrus-add-h616-variant.patch`: the H616 compatible string (backported unchanged from the upstream series);
-- `0002-cedrus-64-byte-stride.patch`: 64-byte aligned output stride, so the GPU (panfrost) imports decoded frames instead of rejecting them ("the blue video").
+- `0002-cedrus-64-byte-stride.patch`: 64-byte aligned output stride, so the GPU (panfrost) imports decoded frames instead of rejecting them ("the blue video");
+- then the LibreELEC series in `build/kernel/libreelec/` (VP9, 10-bit), described in [video-decode.md](video-decode.md).
 
 Installed as `/usr/lib/modules/7.2.0/extra/sunxi-cedrus.ko`.
 
@@ -76,7 +78,7 @@ Worth reporting upstream to ROCKNIX (the same driver is used on their other devi
 The five modules Handtop builds (`build/pkg/modules.txt`) ship as one package, `handtop-modules-h700-<kernel>` (`build/pkg/build-platform-debs.py`, run by `09b`), pulled in by `handtop-platform-h700`. They only fit the exact `KERNEL` on the boot partition, which changes only by reflashing, so:
 
 - `06-hardware.sh` writes `/etc/handtop/boot-abi` (platform, ROCKNIX release, kernel release, SHA-256 of `KERNEL`); ROCKNIX's DDR3 and DDR4 images carry the same `KERNEL` (checked 2026-11-18).
-- The package's `preinst` refuses to unpack unless `boot-abi` names the `KERNEL` it was built for: on a card with another kernel, an update stops with "a new image is needed" and changes nothing.
+- The package's `preinst` refuses to unpack unless `boot-abi` names the `KERNEL` it was built for. The Update app doesn't get that far: on a card with another kernel it holds Handtop's packages and offers only Debian's updates, saying a new image is needed ([services/update.md](services/update.md)).
 - On an upgrade it keeps the patched joypad driver being replaced as `/var/lib/handtop/modules/rocknix-singleadc-joypad.ko.previous`, for the recovery path (never ROCKNIX's original, which has the vibration deadlock).
 - `postinst` only runs `depmod`; nothing is loaded. The new modules take effect at the next restart (`/run/reboot-required`).
 
@@ -84,7 +86,7 @@ Tested 2026-11-18 on a copy of the rootfs: installed and owned; an upgrade kept 
 
 ## Updating to a new ROCKNIX release
 
-1. Set `ROCKNIX_VERSION` (and the image checksums) in `build/config.sh`, and `JOYPAD_COMMIT` / `JOYPAD_SHA256` from that release's `projects/ROCKNIX/packages/linux-drivers/rocknix-joypad/package.mk`.
-2. Check whether ROCKNIX fixed the rumble locking upstream; if so, drop `06d-joypad.sh` and its patch.
+1. Set `ROCKNIX_VERSION` in `build/platforms/h700.sh` (the image checksums come from ROCKNIX's own `.sha256` files, `build/01-fetch-rocknix.sh`), and `JOYPAD_COMMIT` / `JOYPAD_SHA256` there from that release's `projects/ROCKNIX/packages/linux-drivers/rocknix-joypad/package.mk`.
+2. Check whether that release's rocknix-joypad has the rumble locking fix (merged upstream in November 2026). If so, retire Handtop's own build of the driver: remove `06d-joypad.sh` **and its call in `build/build-rootfs.sh`** and the patch, take `rocknix-singleadc-joypad.ko` out of `build/pkg/modules.txt` (the modules package then no longer replaces ROCKNIX's file, and `joypad=previous` has nothing to switch to: update [services/update.md](services/update.md) and the recovery tests), and re-test vibration.
 3. `06b`–`06e` stop if a patch no longer applies, `f_fs.c` changed, ROCKNIX's UHID setting changed, or a symbol version differs; fix those before building an image.
 4. Re-test on a device: video decoding, Wired Controller mode, vibration (`tools/motor-stress.py random 300`) and a Bluetooth LE mouse or keyboard.

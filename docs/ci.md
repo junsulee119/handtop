@@ -6,7 +6,7 @@ Every push and pull request runs **`tools/ci-checks.sh`** in GitHub Actions (`.g
 tools/ci-checks.sh
 ```
 
-It needs bash, dash, shellcheck, Python 3 with pytest and git; no root, no hardware, no image build. Scratch files go to `work/ci-checks/` and are removed afterwards.
+It needs bash, dash, shellcheck, Python 3 with pytest, git, dpkg and flock; no root, no hardware, no image build. Some suites need more and are **skipped with a message** when it's missing: node 20+ (the relay), `xvfb-run` and GTK 3 (the Reporter app), `python3-gi` with GdkPixbuf (the theme's image tests), Cairo (the wallpaper test), the Wayland development files (the snow). CI installs all of them (`.github/workflows/ci.yml`); a local run without them passes with those suites skipped. The full list of suites is `tools/ci-checks.sh` itself: besides the rows below it runs the tests of Controls, the media apps, Update, release data, image diff, the boot screen, the snow, the Reporter and its relay, Date & time, Doom, the device profiles and the FFmpeg build guards. Scratch files go to `work/ci-checks/` and are removed afterwards.
 
 ## What it checks
 

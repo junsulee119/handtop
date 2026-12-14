@@ -64,10 +64,11 @@ start the XDG autostart target, so Debian's autostart entry doesn't run a second
 
 To change a location, edit `~/.config/user-dirs.dirs`. If you delete one of the folders, the
 next run points its entry at your home directory and leaves the folder deleted. A regular file
-with the same name is left alone. Videos and Music still open `~/Videos` and `~/Music` directly.
+with the same name is left alone. Videos and Music always use `~/Videos` and `~/Music` and create
+them again when they start, so those two come back once you open the app.
 
 New images include **Fractal** and **Game of Life** clips in H.264, HEVC and VP9, Mozart's
-**Piano Sonata K. 545, I. Allegro**, two handheld pictures and the Pocket and Signal wallpapers.
+**Piano Sonata K. 545, I. Allegro**, a photo of the RG35XX H and the Pocket and Signal wallpapers.
 Edit, move or delete them like any other files. Updates leave them alone. The build copies
 them after it resets the image home in `10-image.sh`. The six 30-second clips are stored in
 `assets/samples/Videos`. Run `bash tools/sample-videos.sh` on a build host with FFmpeg,

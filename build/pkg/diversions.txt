@@ -1,6 +1,6 @@
 # Files Debian packages own (registered conffiles) that Handtop replaces. Each is moved aside with
 # dpkg-divert by the package below (no rename; Debian's untouched copy saved as <path>.debian), so Debian's later
-# updates write to <path>.debian instead of over Handtop's file (project doc update-system.md).
+# updates write to <path>.debian instead of over Handtop's file (docs/services/update-internals.md).
 # package          path                                Debian owner
 handtop-core       /etc/default/zramswap               zram-tools
 handtop-desktop    /etc/wlogout/layout                 wlogout

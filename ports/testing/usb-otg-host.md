@@ -17,13 +17,13 @@
 Copy the read-only script to the handheld once (from the PC, in the repository folder):
 
 ```
-scp ports/testing/usb-otg-readings.sh rg@192.168.200.155:/tmp/
+scp ports/testing/usb-otg-readings.sh rg@<handheld address>:/tmp/
 ```
 
 Then after every step (it asks for your password; it reads only):
 
 ```
-ssh -t rg@192.168.200.155 "sudo sh /tmp/usb-otg-readings.sh"
+ssh -t rg@<handheld address> "sudo sh /tmp/usb-otg-readings.sh"
 ```
 
 Without `sudo` it shows everything except the ID pin. Write down for each step: the ID-detect pin value, the `mode` line, whether `usb0-vbus` is enabled, what `lsusb -t` shows, and the new kernel lines.
