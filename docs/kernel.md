@@ -35,7 +35,7 @@ ROCKNIX's `KERNEL` carries a built-in initramfs whose `/init` only knows ROCKNIX
 
 ### Device tree: video engine overlay
 
-`build/dts/rg35xxh-video-engine.dtso` adds the H616 video engine node (from Chen-Yu Tsai's upstream series) to ROCKNIX's DTB with `fdtoverlay` at image build time, for both screen panels (`dtb-regular.img`, `dtb-rev6.img`; `dtb-rocknix.img` keeps ROCKNIX's original as a fallback). One deliberate difference from upstream: **no `iommus` property**: with the IOMMU on for the video engine, the display engine faulted and the screen stayed black; the decoder uses contiguous CMA memory instead (`cma=256M`). [video-decode.md](video-decode.md).
+`build/dts/rg35xxh-video-engine.dtso` adds the H616 video engine node (from Chen-Yu Tsai's upstream series) to ROCKNIX's DTB with `fdtoverlay` at image build time, for each panel variant the model's profile lists (`dtb-<variant>.img`, e.g. `dtb-regular.img` and `dtb-rev6.img` on the RG35XX H, `dtb-v2.img` on the SP and RG40XX V; `dtb-rocknix.img` keeps ROCKNIX's original tree of the default variant as a fallback, see [services/panel.md](services/panel.md)). One deliberate difference from upstream: **no `iommus` property**: with the IOMMU on for the video engine, the display engine faulted and the screen stayed black; the decoder uses contiguous CMA memory instead (`cma=256M`). [video-decode.md](video-decode.md).
 
 ### `sunxi-cedrus.ko` (added)
 

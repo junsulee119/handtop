@@ -9,7 +9,7 @@ Updates are checked only when the app is opened (decision 2026-11-18); nothing r
 
 ## Pages
 
-The app fills the available desktop space. Every page works with the pointer (stick / D-pad) and A. B (Escape) goes back.
+The app fills the available desktop space. Every page works with the pointer (stick / D-pad) and A (B is a right click). L1 (Escape) goes back from pages that have a way back, while nothing is running.
 
 - **Main:** the installed release (`0.5.0`, or `0.5.0 (dev build)`) and the channel; the last result when
   there is one: the update failed or was stopped (red, with a pointer to `recovery.txt`), or which edited

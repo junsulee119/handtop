@@ -85,7 +85,7 @@ open Apps → **Enable SSH**, which makes you choose your own password first.
 
 RG35XX H units come with one of two screen panels. Handtop checks the board at every start and
 uses the matching one, restarting once if it had to switch. If the screen stays garbled or black,
-write `rev6` (or `regular`) in `panel.txt` on the boot partition.
+write the other variant listed in `panel.txt` on the boot partition (RG35XX H: `rev6` or `regular`).
 Details: [docs/flashing.md](docs/flashing.md).
 
 ## Other handhelds (Test required)
@@ -111,7 +111,8 @@ Details: [docs/apps/update.md](docs/apps/update.md).
 - **Already on v0.4.0 or v0.4.1?** One command moves the card onto updates and keeps your settings and
   files: [docs/migrate.md](docs/migrate.md). Older cards need a reflash.
 - **If an update leaves something broken:** write `handtop=previous` in `recovery.txt` on the boot
-  partition (from any PC) and restart.
+  partition (from any PC) and restart. It reinstalls the release kept for going back (the one
+  before the last update that changed Handtop's packages).
 - Handtop's archive key: `EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF`
   ([docs/apt-repository.md](docs/apt-repository.md)).
 - The boot partition (kernel, U-Boot, device tree) is never updated; a release that changes it says

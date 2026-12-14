@@ -38,7 +38,7 @@ the signed script, not the downloaded key file.
    recognised from Handtop's files: the files only that release has must be there (at most 2 % of them
    may be missing: deleted ones come back), not one file only the other release has may be, and the boot
    partition's `rootfix.cpio` must be there and be that release's (DDR3 or DDR4). A card that mixes releases is
-   refused: changed files couldn't be told apart, so reflashing v0.5.0 is safer. Anything else: it stops
+   refused: changed files couldn't be told apart, so reflashing the newest image for your model ([flashing.md](flashing.md)) is safer. Anything else: it stops
    and changes nothing.
 2. **Adds** Handtop's archive key, package source and FFmpeg pin (the files the `handtop-keyring`
    package ships), and takes the update helper out of the release's `handtop-core` package.
@@ -77,7 +77,7 @@ release the move installed, from the first update after the move on (tested on a
   `/var/backups/handtop-migrate` as `<name>.changed-after-plan`. The result lists them.
 - To give a kept move up instead: `sudo /usr/local/sbin/handtop-update abandon-migration` (the plan and
   downloads go, FFmpeg is held again as before). Packages it already installed stay; if the card doesn't
-  work properly then, flash v0.5.0.
+  work properly then, flash the newest image for your model ([flashing.md](flashing.md)).
 - A power cut before you answered: the next run of the command first puts back what the interrupted run
   changed, then starts over. What happened is in the log on the
   boot partition. If the boot partition couldn't be written during the install, `recovery.txt` (and on
@@ -85,7 +85,7 @@ release the move installed, from the first update after the move on (tested on a
 - The log is `/var/log/handtop-migrate.log`; the maintenance boot's log is copied to the boot partition
   (`logs\update-NNNNNN.txt`, readable from a PC).
 - If the desktop doesn't come back, `recovery.txt` on the boot partition offers `joypad=previous`;
-  otherwise reflash v0.5.0 (`docs/flashing.md`).
+  otherwise reflash the newest image for your model ([flashing.md](flashing.md)).
 
 ## For maintainers
 

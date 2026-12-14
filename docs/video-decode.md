@@ -504,7 +504,12 @@ Takes ~6 min on a 28-core x86_64 build host. **The kernel tree is rebuilt from s
 
 ## Undo / fallback
 
-On the boot partition (from Windows): rename `dtb.img` → `dtb-ve.img` and `dtb-rocknix.img` → `dtb.img`. Without the node the module never loads. The panel check leaves a `dtb.img` it doesn't recognise alone, so this sticks; `dtb-rocknix.img` is the regular-panel DTB (on a rev6 unit, copy `device_trees\sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb` instead). Optionally remove ` cma=256M` from `extlinux/extlinux.conf`.
+On the boot partition (from Windows): rename `dtb.img` → `dtb-ve.img` (keep it: renaming it back undoes this), then put ROCKNIX's original device tree **for your unit's panel** in its place as `dtb.img`. Without the node the module never loads. The panel check leaves a `dtb.img` it doesn't recognise alone, so this sticks.
+
+- `dtb-rocknix.img` is the original tree of your model's **default** panel variant. Use it only if `logs\panel.txt` says the unit uses that variant.
+- On a unit with the other panel (RG35XX H `rev6`, RG35XX SP or RG40XX V `v2`), copy that variant's tree from `device_trees\` instead; [services/panel.md](services/panel.md) names the variants per model. The wrong tree can leave the screen black: undo by renaming `dtb-ve.img` back to `dtb.img` from a PC.
+
+Optionally remove ` cma=256M` from `extlinux/extlinux.conf`.
 
 Without the VPU, `hwdec=auto-safe` falls back to software automatically
 (`--hwdec-software-fallback` defaults to yes) — but note the pre-existing Mesa

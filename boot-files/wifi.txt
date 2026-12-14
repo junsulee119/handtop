@@ -1,6 +1,9 @@
-# Wi-Fi for the RG35XX H. Fill in, save, put the card back and boot.
-# The network is added once; the password line is then blanked again.
-# Lines starting with # are ignored. Leave PASSWORD empty for an open network.
+# Wi-Fi. Fill in, save, put the card back and boot.
+# Once the network is added, the password line is blanked and an "# imported" line
+# is added at the end. A password the handheld refuses (WPA needs 8-63 characters)
+# stays here: check it and boot again.
+# Lines starting with # are ignored. Leave PASSWORD empty for an open network
+# (after an earlier import, also delete the "# imported" line).
 SSID=
 PASSWORD=
 # Optional: two-letter country code for Wi-Fi channels (e.g. US, GB, DE, JP)

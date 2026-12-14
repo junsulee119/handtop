@@ -6,7 +6,7 @@ No sticks; a clamshell **lid** (closing it should put the handheld to sleep, ope
 
 Images: `handtop-<date>-<version>-rg35xx-sp.img.xz` (DDR4) and `handtop-<date>-<version>-rg35xx-sp-DDR3.img.xz`, in the "Test required" pre-release.
 
-**Please check especially:** Lid sleep and wake; the buttons without sticks (the scroll and copy-paste bindings that replace stick clicks). Everything else: the [tester checklist](checklist.md).
+**Please check especially:** Lid sleep and wake; the buttons without sticks: hold Y and use the D-pad to scroll. Copy and paste have no button by default (they were on the stick clicks); assign them in Controls if you want, or use the editor's own. Everything else: the [tester checklist](checklist.md).
 
 ## Results
 

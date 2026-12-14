@@ -10,11 +10,14 @@ Mark each step **works**, **doesn't work**, **not tested**, or "not on this mode
    Wi-Fi from `wifi.txt` connects (taskbar icon). The first boot takes longer than later ones.
 2. **Screen.** The desktop fills the whole screen, the right way up, nothing cut off, text sharp.
    F + Vol+ / Vol− change the brightness.
-3. **Buttons.** Open Apps → Controls: press every button and watch it light up on the drawing
-   (D-pad, A B X Y, L1 L2 R1 R2, Start, Select, F, volume, power). Note any that light the wrong
-   one or none.
-4. **Sticks** (if your model has them). In Controls, every direction moves, and the stick comes
-   back to the centre without the pointer drifting. Stick clicks (L3 / R3), if the sticks click.
+3. **Buttons.** Press each button and check it does its job on the desktop: D-pad moves the
+   pointer, A clicks, B right-clicks, X opens the keyboard, L1 is Escape, R1 Enter, R2 Backspace,
+   Start switches to gamepad mode (hold Start to come back), Vol+ / Vol− change the volume,
+   F + Vol the brightness, a tap of Power opens the power menu. Note any that do the wrong thing
+   or nothing. (The drawing in Apps → Controls doesn't light up on a press: it lights the button
+   under the pointer, for changing it. [Why](../../docs/questions.md).)
+4. **Sticks** (if your model has them). In Controls → Advanced → Sticks, every direction moves,
+   and the stick comes back to the centre without the pointer drifting. Stick clicks (L3 / R3), if the sticks click.
 5. **Pointer and typing.** Move the pointer, click, scroll a long page. Open the on-screen keyboard
    (X), type in Apps → Text Editor, copy and paste a word.
 6. **Wi-Fi and Bluetooth.** Open a web page in the Web Browser. Pair a Bluetooth controller,
