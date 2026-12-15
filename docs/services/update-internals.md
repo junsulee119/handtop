@@ -226,7 +226,7 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 
 - `handtop-core`, `-desktop`, `-video`, `-keyring`, `-profiles`, `-modules-h700-<kernel>`,
   `-platform-h700`, the `handtop` metapackage, and FFmpeg's 17 Debian-named packages
-  `+handtop<rev>` (`04c`).
+  `+handtop<rev>` (`04c`: built once per version, then downloaded from the archive).
 - `handtop-profiles` (Architecture all) owns the profile reader, its Python module, and all
   platform and model TOML files. The metapackage requires the matching release's version.
 - `handtop-platform-h700` provides `handtop-platform (= <version>)` and conflicts with that

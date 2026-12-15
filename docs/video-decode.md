@@ -8,7 +8,7 @@ in Chromium and VLC through VA-API. Moonlight already did (it links its own
 patched FFmpeg) for the codecs it ships hwaccels for.
 
 Debian trixie's FFmpeg 7.1 ships only the mainline `drm` hwaccel, which does
-not work against Cedrus here, so `build/04c-v4l2-ffmpeg.sh` cross-builds
+not work against Cedrus here, so `build/ffmpeg/build.sh` cross-builds
 **the FFmpeg release Debian ships (`FFMPEG_VERSION` in `build/config.sh`, 7.1.6 as of v0.6.2) with Kwiboo's V4L2 Request API
 patchset** (the same code Moonlight embeds) and installs it as Debian-named packages in place of Debian's (see [Packages](#packages)). It
 registers the `v4l2request` hwdevice with the
@@ -206,7 +206,7 @@ created for the interop does not have to be the same type as the decoder's.
 
 ### The patch: `build/patches/ffmpeg-v4l2request-drm.patch`
 
-Applied by `build/04c-v4l2-ffmpeg.sh` right after the pinned Kwiboo checkout.
+Applied by `build/ffmpeg/build.sh` right after Kwiboo's patchset.
 Three parts:
 
 1. `libavcodec/hwconfig.h` gains `HWACCEL_DRM_V4L2REQUEST(codec)`: the same
@@ -461,7 +461,7 @@ format/depth selection and the `V4L2_VP9` dependency explicit, and `0438`
 `0901-cedrus-clear-padding-all-codecs.patch`, described under *VP9* with
 `0438`.
 
-For the userspace side, the source is the FFmpeg release Debian ships (`FFMPEG_VERSION`, **7.1.6** as of v0.6.2) with the patchset from [Kwiboo/FFmpeg](https://github.com/Kwiboo/FFmpeg) branch `v4l2-request-n7.1.3` applied on top. That branch is 14 commits on n7.1.3; `build/04c-v4l2-ffmpeg.sh` applies exactly those 14 (the diff from n7.1.3 to the pinned head, all pins in `build/config.sh`) onto n7.1.5. It is the only tree that has `libavutil/hwcontext_v4l2request.c`. Same release as Debian means the same `libavutil 59.39.100` / `libavcodec 61.19.101` soname ABI that mpv, Chromium and VLC were built against, so no other package is rebuilt.
+For the userspace side, the source is the FFmpeg release Debian ships (`FFMPEG_VERSION`, **7.1.6** as of v0.6.2) with the patchset from [Kwiboo/FFmpeg](https://github.com/Kwiboo/FFmpeg) branch `v4l2-request-n7.1.3` applied on top. That branch is 14 commits on n7.1.3; `build/ffmpeg/build.sh` applies exactly those 14 (the diff from n7.1.3 to the pinned head, all pins in `build/config.sh`) onto the base. It is the only tree that has `libavutil/hwcontext_v4l2request.c`. Same release as Debian means the same `libavutil 59.39.100` / `libavcodec 61.19.101` soname ABI that mpv, Chromium and VLC were built against, so no other package is rebuilt.
 
 `ffmpeg -version` shows `<FFMPEG_VERSION>-handtop-v4l2request-<patchset commit>` (v0.6.2: `7.1.6-handtop-v4l2request-fad85d9`). dpkg lists the `libav*` packages under Debian's names at Handtop's version (`+handtop<rev>`, see [Packages](#packages)); `/usr/share/doc/handtop-ffmpeg/BUILDINFO` records the real source (base commit, patchset range, local patch checksum).
 
@@ -469,14 +469,14 @@ For the userspace side, the source is the FFmpeg release Debian ships (`FFMPEG_V
 
 Up to v0.3.5 the image built Kwiboo's branch unchanged, which is FFmpeg n7.1.3. Debian had moved on to 7.1.5, about 388 upstream commits later, including the fixes for CVE-2026-8461 (MagicYUV) and CVE-2026-38347 (swscale), and the apt hold kept those from ever arriving, while dpkg still reported Debian's version (codebase audit of 2026-10-30, finding H01). Kwiboo has no branch on 7.1.5, but his 14 commits apply onto it with no conflicts and give the identical diff; six of the files they touch also changed between 7.1.3 and 7.1.5 (`configure`, `libavcodec/Makefile`, and the decoders `av1dec.c`, `h264_slice.c`, `vp8.c`, `vp9.c`, which got bounds and consistency fixes), and those changes are now in. Rejected: cherry-picking only the two CVE fixes onto n7.1.3 (leaves the other ~386 commits out); committing the patchset (~5,200 lines) into this repo (bigger repo and a copy of upstream code to keep in sync; the build fetches it from Kwiboo's repo by commit instead, like before).
 
-The build stops if the base is not the pinned release, if the patchset is not exactly `KWIBOO_COMMITS` commits on its base, if it does not apply, or if a line of either CVE fix is missing (`SECURITY_FIXES` in `04c`, a guard against going back to an older base by mistake).
+The build stops if the base is not the pinned release, if the patchset is not exactly `KWIBOO_COMMITS` commits on its base, if it does not apply, or if a line of either CVE fix is missing (`SECURITY_FIXES` in `build/ffmpeg/build.sh`, a guard against going back to an older base by mistake).
 
 ### Updating FFmpeg
 
 When Debian's `ffmpeg` moves to a new release (`apt-cache policy ffmpeg` in the chroot, or the Debian tracker), move ours to the same one:
 
-1. In `build/config.sh` set `FFMPEG_VERSION` (the upstream release) and `FFMPEG_DEBIAN_VERSION` (Debian's full version, with its epoch: `7:7.1.6-0+deb13u1`). `04c` fetches that source package and Debian's binary packages of the same version through apt in the rootfs (checked against trixie-security's signed indexes) and applies the patches in Debian's `debian/patches/series`, if any. A version Debian has superseded is gone from trixie-security, and `04c` stops saying so.
-2. Rebuild: `04c` stops with "does not apply" if the patchset no longer fits; then check Kwiboo's repo for a newer branch (set `KWIBOO_BASE`, `KWIBOO_PIN`, `KWIBOO_COMMITS`) or port the conflict.
+1. In `build/config.sh` set `FFMPEG_VERSION` (the upstream release) and `FFMPEG_DEBIAN_VERSION` (Debian's full version, with its epoch: `7:7.1.6-0+deb13u1`). `build/ffmpeg/build.sh` fetches that source package and Debian's binary packages of the same version through apt in the rootfs (checked against trixie-security's signed indexes) and applies the patches in Debian's `debian/patches/series`, if any. A version Debian has superseded is gone from trixie-security, and the build stops saying so. Set `FFMPEG_HANDTOP_REV` back to 1 and record the new version with `tools/ffmpeg-inputs.sh --update`.
+2. Rebuild (a version that isn't in Handtop's archive yet is built): the build stops with "does not apply" if the patchset no longer fits; then check Kwiboo's repo for a newer branch (set `KWIBOO_BASE`, `KWIBOO_PIN`, `KWIBOO_COMMITS`) or port the conflict.
 3. Keep the soname ABI: `libavcodec/version_major.h` and `libavutil/version.h` must still give the major versions Debian's packages have (61 / 59 on trixie); otherwise mpv and the rest would need rebuilding.
 4. Test on the device as in *Status*: mpv H.264, HEVC, MPEG-2 and VP8 (`vaapi` and `drm`), Chromium on YouTube, `tools/check-video-decode.sh`.
 
@@ -484,7 +484,19 @@ Debian security updates inside the same release (`7.1.6-0+deb13u2` and so on) co
 
 ### Packages
 
-`build/pkg/build-ffmpeg-debs.py` packages the build under Debian's own names: the eight libraries (`libavcodec61` … `libswscale8`), `ffmpeg` (`ffmpeg`, `ffprobe`, presets) and the eight `-dev` packages, version `FFMPEG_HANDTOP_VERSION` (Debian's + `+handtop<rev>`; raise `FFMPEG_HANDTOP_REV` in `build/config.sh` whenever our build changes without a new Debian version, and record it with `tools/ffmpeg-inputs.sh --update`: CI refuses changed inputs under an old rev). Debian's `.debs` of the same version are the reference for which file goes where and for the control fields, `shlibs` / `symbols`, triggers, copyright and changelogs; dependencies on outside libraries are computed from what our build links. Not built: `ffplay`, `qt-faststart`, the static libraries and the examples. The build is configured with `--enable-vdpau` so that `libavcodec` exports the same functions as Debian's (deliberately): without it six `av_vdpau_*` functions were missing, so a program using them would not start. Headers are in `/usr/include/aarch64-linux-gnu/` as in Debian. `04c` holds them only while it installs them into the image; `09b` releases the holds, and on the card `handtop-keyring`'s pin (`/etc/apt/preferences.d/handtop.pref`: Handtop's origin at 995, Debian's FFmpeg at −1) keeps a Debian version from replacing them. Updates bring new builds through Apps → Update.
+`build/04c-v4l2-ffmpeg.sh` gets FFmpeg's packages one of two ways, then installs them:
+
+| Script | Job |
+|---|---|
+| `build/ffmpeg/build.sh` | Debian's source package, Kwiboo's patchset, our patch, configure, compile, packaging (`build/pkg/build-ffmpeg-debs.py`), the check for build paths → `work/pkg-ffmpeg/` |
+| `build/ffmpeg/fetch.sh` | downloads this version's packages from Handtop's archive with apt, checked against the archive's signed index (the key the image ships, `overlay/usr/share/keyrings/handtop-archive.asc`) → `work/pkg-ffmpeg/` |
+| `build/ffmpeg/install.sh` | the runtime libraries, `dpkg -i` over Debian's packages, version and feature checks, the hold |
+
+The package names are in `build/ffmpeg/packages.txt`. A version is built once: when Handtop's archive has `FFMPEG_HANDTOP_VERSION`, the build downloads it, so the image carries the same bytes cards get from the archive. A second build of the same version is not the same bytes (build ID, compiler note), and the archive refuses different bytes under a published version. Only a version that isn't published yet is built. When the archive can't be read (no network, an expired index), the build stops. `HANDTOP_FFMPEG_FROM=source` builds anyway (offline, or to try a change before raising the revision): never publish those packages under a published version. `HANDTOP_FFMPEG_FROM=archive` only downloads.
+
+**Build inputs.** Raise `FFMPEG_HANDTOP_REV` in `build/config.sh` whenever the packages would change without a new Debian version (back to 1 with a new Debian version). `tools/ffmpeg-inputs.sh`, run by CI, hashes what makes them: the pins in `config.sh`, our patch, `build/ffmpeg/build.sh` and `packages.txt`, `build-ffmpeg-debs.py` and `ffmpeg-paths.py`. `build/pkg/ffmpeg-inputs.txt` keeps the hash of each version; CI refuses changed inputs under a recorded version, and `tools/ffmpeg-inputs.sh --update` records a new one. Installing and downloading are outside the hash: a change to `install.sh`, `fetch.sh` or `04c` needs no new version. Each record names its scheme, the set of files hashed. Scheme 1 hashed the single `04c` script that used to build and install; scheme 2 hashes only the build. `7:7.1.6-0+deb13u1+handtop1` is recorded under both, because the split build makes the same packages as the single script did: every file of every package compared, both built in the same environment.
+
+`build/pkg/build-ffmpeg-debs.py` packages the build under Debian's own names: the eight libraries (`libavcodec61` … `libswscale8`), `ffmpeg` (`ffmpeg`, `ffprobe`, presets) and the eight `-dev` packages, version `FFMPEG_HANDTOP_VERSION` (Debian's + `+handtop<rev>`). Debian's `.debs` of the same version are the reference for which file goes where and for the control fields, `shlibs` / `symbols`, triggers, copyright and changelogs; dependencies on outside libraries are computed from what our build links. Not built: `ffplay`, `qt-faststart`, the static libraries and the examples. The build is configured with `--enable-vdpau` so that `libavcodec` exports the same functions as Debian's (deliberately): without it six `av_vdpau_*` functions were missing, so a program using them would not start. Headers are in `/usr/include/aarch64-linux-gnu/` as in Debian. `install.sh` holds them only while the image is built; `09b` releases the holds, and on the card `handtop-keyring`'s pin (`/etc/apt/preferences.d/handtop.pref`: Handtop's origin at 995, Debian's FFmpeg at −1) keeps a Debian version from replacing them. Updates bring new builds through Apps → Update.
 
 ## Why no IOMMU
 

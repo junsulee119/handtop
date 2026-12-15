@@ -31,7 +31,7 @@ def set_pin(repo, name, value):
 @pytest.fixture
 def input_repo(tmp_path):
     for path in (
-        CONFIG, "build/lib/safety.sh", "build/04c-v4l2-ffmpeg.sh",
+        CONFIG, "build/lib/safety.sh", "build/ffmpeg/build.sh", "build/ffmpeg/packages.txt",
         "build/patches/ffmpeg-v4l2request-drm.patch", "build/pkg/build-ffmpeg-debs.py",
         "build/pkg/ffmpeg-paths.py", "tools/ffmpeg-inputs.sh",
     ):
@@ -40,7 +40,7 @@ def input_repo(tmp_path):
         shutil.copyfile(TOP / path, dst)
     set_pin(tmp_path, "FFMPEG_DEBIAN_VERSION", DEBIAN_VERSION)
     set_pin(tmp_path, "FFMPEG_HANDTOP_REV", 1)
-    (tmp_path / RECORD).write_text(f"{DEBIAN_VERSION}+handtop1 {'0' * 64}\n")
+    (tmp_path / RECORD).write_text(f"{DEBIAN_VERSION}+handtop1 2 {'0' * 64}\n")
     return tmp_path
 
 
@@ -89,6 +89,34 @@ def test_input_history(input_repo):
     set_pin(input_repo, "FFMPEG_HANDTOP_REV", 11)
     assert "older than" in run(*guard, "--update", check=False).stderr
     assert record.read_bytes() == new_debian
+
+
+def test_input_schemes(input_repo):
+    record = input_repo / RECORD
+    guard = ("bash", input_repo / "tools/ffmpeg-inputs.sh")
+    # A version recorded under the old scheme only: CI fails until it is recorded under the new one.
+    record.write_text(f"{DEBIAN_VERSION}+handtop1 1 {'1' * 64}\n")
+    assert "scheme 1 only" in run(*guard, check=False).stderr
+    run(*guard, "--update")
+    run(*guard)
+    lines = record.read_text().splitlines()
+    assert len(lines) == 2 and lines[1].startswith(f"{DEBIAN_VERSION}+handtop1 2 ")
+    run(*guard, "--update")
+    assert len(record.read_text().splitlines()) == 2
+    # Changed inputs after that are refused like any recorded version's.
+    script = input_repo / "build/ffmpeg/build.sh"
+    script.write_text(script.read_text() + "\n# changed\n")
+    assert "already recorded" in run(*guard, check=False).stderr
+    # The same version twice under one scheme, a scheme this tool doesn't know, the old two-column
+    # format, and a scheme going back are all refused.
+    for bad, why in (
+        (f"{DEBIAN_VERSION}+handtop1 2 {'0' * 64}\n" * 2, "without a newer scheme"),
+        (f"{DEBIAN_VERSION}+handtop1 3 {'0' * 64}\n", "knows up to"),
+        (f"{DEBIAN_VERSION}+handtop1 {'0' * 64}\n", "malformed"),
+        (f"{DEBIAN_VERSION}+handtop1 2 {'0' * 64}\n{DEBIAN_VERSION}+handtop2 1 {'0' * 64}\n", "must not go back"),
+    ):
+        record.write_text(bad)
+        assert why in run(*guard, check=False).stderr
 
 
 @pytest.mark.parametrize("pin,value", [

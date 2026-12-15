@@ -29,7 +29,7 @@ ROOTFS="$WORK/rootfs"              # Debian root filesystem being built
 FFMPEG_VERSION="7.1.6"
 FFMPEG_DEBIAN_VERSION="7:7.1.6-0+deb13u1"   # Debian's ffmpeg source package the build starts from
 # Raise FFMPEG_HANDTOP_REV whenever our FFmpeg build changes but Debian's version doesn't (our patch,
-# the patchset pin, 04c, the packaging): apt only installs a new build under a new version. CI checks
+# the patchset pin, build/ffmpeg/build.sh, the packaging): apt only installs a new build under a new version. CI checks
 # it against build/pkg/ffmpeg-inputs.txt (tools/ffmpeg-inputs.sh). Back to 1 when Debian's changes.
 FFMPEG_HANDTOP_REV="1"
 FFMPEG_HANDTOP_VERSION="${FFMPEG_DEBIAN_VERSION}+handtop${FFMPEG_HANDTOP_REV}"   # newer than Debian's for apt

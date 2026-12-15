@@ -4,7 +4,7 @@
 
 - Debian or Ubuntu, x86_64 or arm64, root (or sudo).
 - About 20 GB free for a single image, plus space for the raw and compressed copies of additional images. Internet access (HTTPS to deb.debian.org, security.debian.org,
-  dl.cloudsmith.io, pkgs.tailscale.com, github.com, go.dev, cdn.kernel.org, developer.arm.com).
+  dl.cloudsmith.io, pkgs.tailscale.com, github.com, go.dev, cdn.kernel.org, developer.arm.com, and Handtop's archive at junsulee119.github.io for FFmpeg's packages).
 - On x86_64 the arm64 root filesystem is built under qemu-user emulation; an arm64 host is faster.
 - The kernel-module steps (`06b`–`06e`) use Arm's GCC 15 release built for the host: x86_64 or arm64 (SHA-256 checked). Only an x86_64 host has run the full build. The arm64 compiler was checked on the x86_64 server under qemu-user (2026-11-02): same version string (`15.2.1 20251203`, Build arm-15.86), byte-identical object code for a test file, and the Cedrus module built with it has the same vermagic and the same 110 symbol versions as the x86_64 build. The symbol-version and vermagic checks in `06b` still stop the build if a module would not match ROCKNIX's kernel.
 - Go for nwg-drawer: `00-host-deps.sh` downloads the Go release pinned in `build/config.sh` (SHA-256 checked) into `work/tools/go`, on x86_64 and arm64 hosts, and replaces it there when `GO_VERSION` changes. To use your own Go ≥ 1.25 instead, set `GO_TOOLCHAIN`.
@@ -28,7 +28,7 @@ sudo bash build/10-image.sh         # build all images for the platform in work/
 | `04-install-packages.sh` | Package lists in `build/packages/`, Moonlight and Tailscale repositories |
 | `04b-nwg-drawer.sh` | Cross-compiles nwg-drawer (not packaged in Debian) |
 | `04e-va-api.sh` | Installs the VA-API driver that puts Chromium and VLC on the VPU ([video-decode.md](video-decode.md)) |
-| `04c-v4l2-ffmpeg.sh` | Cross-builds FFmpeg with the V4L2 request-API hwaccels (Cedrus VPU) from Debian's own source package, packages it under Debian's names (`+handtop<rev>`, `FFMPEG_HANDTOP_REV` in `config.sh`, kept in `work/pkg-ffmpeg/`) and installs those over Debian's ([video-decode.md](video-decode.md#packages)) |
+| `04c-v4l2-ffmpeg.sh` | FFmpeg with the V4L2 request-API hwaccels (Cedrus VPU), packaged under Debian's names (`+handtop<rev>`, `FFMPEG_HANDTOP_REV` in `config.sh`, kept in `work/pkg-ffmpeg/`): downloaded from Handtop's archive when that version is published, otherwise cross-built from Debian's own source package (`build/ffmpeg/`); then installed over Debian's ([video-decode.md](video-decode.md#packages)) |
 | `05-configure-base.sh` | Overlay files, hostname, user, locale, timezone, fstab |
 | `06-hardware.sh` / `06b-cedrus.sh` | ROCKNIX modules/firmware, H700 quirks; builds the video decoder modules (see `video-decode.md`) |
 | `06c-ffs-xinput.sh` / `06d-joypad.sh` / `06e-uhid.sh` | The wired controller gadget, the patched joypad driver and `uhid` ([kernel.md](kernel.md)) |

@@ -1,0 +1,21 @@
+# Handtop's FFmpeg packages: Debian's binary package names of its ffmpeg source package, which ours
+# replace. build.sh fetches Debian's of the same version as its reference and makes ours under these
+# names; fetch.sh downloads exactly these from Handtop's archive; install.sh installs them all and
+# holds the ones without -dev. One of FFmpeg's build inputs (tools/ffmpeg-inputs.sh).
+ffmpeg
+libavcodec61
+libavdevice61
+libavfilter10
+libavformat61
+libavutil59
+libpostproc58
+libswresample5
+libswscale8
+libavcodec-dev
+libavdevice-dev
+libavfilter-dev
+libavformat-dev
+libavutil-dev
+libpostproc-dev
+libswresample-dev
+libswscale-dev
