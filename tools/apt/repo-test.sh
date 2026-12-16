@@ -6,6 +6,7 @@ set -euo pipefail
 HERE=$(dirname "$(realpath "$0")")
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export HANDTOP_APT_HOME="$T/apt"
+export HANDTOP_BRIDGE_RECORD="$T/bridge.txt"    # never the checkout's own record
 pass=0; fail=0
 ok()  { echo "PASS: $*"; pass=$((pass+1)); }
 bad() { echo "FAIL: $*"; fail=$((fail+1)); }
@@ -115,6 +116,7 @@ export GNUPGHOME="$HANDTOP_APT_HOME/gnupg"; mkdir -m 700 "$GNUPGHOME"
 gpg --batch -q --passphrase '' --quick-gen-key "repo-test <t@t>" ed25519 sign 1d 2>/dev/null
 gpg --batch --with-colons --list-keys 2>/dev/null | awk -F: '$1 == "fpr" {print $10; exit}' > "$HANDTOP_APT_HOME/FINGERPRINT.txt"
 gpg --batch --armor --export > "$HANDTOP_APT_HOME/handtop-archive-public.asc"
+export HANDTOP_MIGRATE_KEY="$HANDTOP_APT_HOME/handtop-archive-public.asc"
 unset GNUPGHOME
 HANDTOP_APT_TEST_PASS='' bash "$HERE/sign.sh" >/dev/null 2>&1 && ok "sign.sh signs both suites" || bad "sign.sh failed"
 C="$T/checkout"; git init -q "$C"; git -C "$C" remote add origin https://github.com/junsulee119/handtop-apt.git
@@ -142,6 +144,57 @@ out=$(bash "$HERE/client-test.sh" "file:$C" trixie-testing "$T/packages.txt" 2>&
   { grep -q "is not the tested package" <<<"$out" && ok "client-test refuses bytes that weren't tested"; }
 HANDTOP_APT_VALID_DAYS=3 HANDTOP_APT_TEST_PASS='' bash "$HERE/sign.sh" >/dev/null 2>&1
 out=$(X) && bad "a Release expiring in 3 days was exported" || { grep -q "less than 7 days" <<<"$out" && ok "export refuses a nearly expired Release"; }
+
+# The bridge: published once, only from packages already in stable, with the migration files, and
+# recorded; every export afterwards carries both; only bridge-replace moves it.
+P="$HANDTOP_APT_HOME/public"
+refuses "the bridge carries only packages published in stable" "carries only packages published in trixie-stable" \
+  R publish s4 trixie-bridge
+[ ! -e "$HANDTOP_BRIDGE_RECORD" ] && [ ! -d "$P/dists/trixie-bridge" ] && ok "a refused bridge leaves no record or suite" ||
+  bad "a refused bridge left something"
+R publish s2 trixie-bridge >/dev/null && ok "bridge published from stable's packages" || bad "bridge publish"
+[ "$(version_in trixie-bridge | sort -V | tail -1)" = 2.0 ] && ok "the bridge has 2.0" || bad "bridge: $(version_in trixie-bridge | xargs)"
+grep -qx "snapshot s2" "$HANDTOP_BRIDGE_RECORD" &&
+  grep -qx "main/binary-arm64/Packages $(sha256sum < "$P/dists/trixie-bridge/main/binary-arm64/Packages" | cut -d' ' -f1)" "$HANDTOP_BRIDGE_RECORD" &&
+  grep -qx "handtop-migrate $(sha256sum < "$HERE/handtop-migrate" | cut -d' ' -f1)" "$HANDTOP_BRIDGE_RECORD" &&
+  ok "the bridge is recorded (snapshot, indexes, script)" || bad "record: $(cat "$HANDTOP_BRIDGE_RECORD" 2>&1)"
+cmp -s "$P/migrate/handtop-migrate" "$HERE/handtop-migrate" && ok "the migration files come with the bridge" || bad "no migration files"
+refuses "publish never switches the bridge" "publish never switches it" R publish s2 trixie-bridge
+HANDTOP_APT_TEST_PASS='' bash "$HERE/sign.sh" >/dev/null 2>&1
+out=$(X) && [ -f "$C/dists/trixie-bridge/InRelease" ] && [ -f "$C/migrate/handtop-migrate.asc" ] &&
+  ok "an export carries the bridge and the migration files without --with-migrate" || bad "export with the bridge: $out"
+grep -q "trixie-bridge" "$C/README.md" && ok "the README names the bridge" || bad "README without the bridge"
+out=$(HANDTOP_BRIDGE_RECORD="$T/none" X) && bad "a published bridge was exported without its record" ||
+  { grep -q "no bridge record given" <<<"$out" && ok "an export without the record refuses the published bridge" || bad "an export without the record refuses the published bridge: $out"; }
+mv "$P/migrate" "$T/migrate.saved"
+out=$(X) && bad "exported the bridge without the migration files" ||
+  { grep -q "migrate/ missing" <<<"$out" && ok "after the bridge, every export needs the migration files" || bad "after the bridge, every export needs the migration files: $out"; }
+mv "$T/migrate.saved" "$P/migrate"
+cp "$HANDTOP_BRIDGE_RECORD" "$T/bridge.saved"
+sed -i "s/^\(main\/binary-arm64\/Packages\) .*/\1 $(printf x | sha256sum | cut -d' ' -f1)/" "$HANDTOP_BRIDGE_RECORD"
+out=$(X) && bad "a bridge that differs from its record was exported" ||
+  { grep -q "not the recorded bridge" <<<"$out" && ok "export refuses a bridge that differs from its record" || bad "export refuses a bridge that differs from its record: $out"; }
+cp "$T/bridge.saved" "$HANDTOP_BRIDGE_RECORD"
+sed -i "s/^handtop-migrate .*/handtop-migrate $(printf x | sha256sum | cut -d' ' -f1)/" "$HANDTOP_BRIDGE_RECORD"
+refuses "repo.sh migrate stages only the bridge's script" "is not the bridge's" R migrate
+out=$(X) && bad "a script other than the bridge's was exported" ||
+  { grep -q "not the bridge's script" <<<"$out" && ok "export refuses a script other than the bridge's" || bad "export refuses a script other than the bridge's: $out"; }
+cp "$T/bridge.saved" "$HANDTOP_BRIDGE_RECORD"
+# Only compressed indexes left, Release changed to match and signed again: still not the recorded bridge.
+BD="$P/dists/trixie-bridge"; cp -a "$BD" "$T/bridge-dist.saved"
+rm "$BD/main/binary-arm64/Packages"; sed -i '/ main\/binary-arm64\/Packages$/d' "$BD/Release"
+HANDTOP_APT_TEST_PASS='' bash "$HERE/sign.sh" >/dev/null 2>&1
+out=$(X) && bad "a bridge with only compressed indexes was exported" ||
+  { grep -q "binary-arm64/Packages is missing or not the recorded bridge" <<<"$out" && ok "export refuses a bridge without its recorded uncompressed index" || bad "compressed-only: $out"; }
+rm -rf "$BD"; cp -a "$T/bridge-dist.saved" "$BD"
+refuses "bridge-replace also takes only packages published in stable" "carries only packages published in trixie-stable" \
+  R bridge-replace s4
+R publish s4 trixie-stable >/dev/null
+R bridge-replace s4 >/dev/null && grep -qx "snapshot s4" "$HANDTOP_BRIDGE_RECORD" &&
+  [ "$(version_in trixie-bridge | sort -V | tail -1)" = 3.1 ] && ! cmp -s "$HANDTOP_BRIDGE_RECORD" "$T/bridge.saved" &&
+  ok "bridge-replace moves the bridge and writes a new record" || bad "bridge-replace"
+HANDTOP_APT_TEST_PASS='' bash "$HERE/sign.sh" >/dev/null 2>&1
+out=$(X) && ok "the replaced bridge exports" || bad "export after bridge-replace: $out"
 
 # A separate archive lets the suites name different published predecessors and architectures.
 export HANDTOP_APT_HOME="$T/history"

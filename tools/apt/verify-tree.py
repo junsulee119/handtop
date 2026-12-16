@@ -2,9 +2,9 @@
 """Checks a Handtop apt tree before (and after) it goes to GitHub Pages (review 2026-11-26 #77).
 
     verify-tree.py TREE --fpr FINGERPRINT --gnupghome DIR [--suite S ...] [--nonempty S ...]
-                   [--migrate FILE] [--min-valid-days N]
+                   [--migrate FILE] [--bridge RECORD] [--min-valid-days N]
 
-Per suite (default: trixie-stable, trixie-testing; all must be there):
+Per suite (default: trixie-stable, trixie-testing, and trixie-bridge with --bridge; all must be there):
   - InRelease and Release.gpg verify (gpg exit status and VALIDSIG) with the archive key's primary
     fingerprint; InRelease carries exactly Release;
   - Origin / Label "Handtop", Suite and Codename = the suite's folder, Date not in the future,
@@ -19,6 +19,9 @@ The pool holds only files some index lists. Top level: dists/, pool/, migrate/ a
 handtop-archive.asc, .nojekyll, .gitattributes. --migrate FILE: migrate/ must hold exactly that file
 (byte for byte: this checkout's handtop-migrate), its signature by the archive key and the key.
 Without --migrate, a migrate/ folder is still checked as a complete signed set.
+--bridge RECORD (build/pkg/bridge.txt, once the bridge is published): trixie-bridge's uncompressed
+Packages indexes and migrate/handtop-migrate are the recorded ones, byte for byte. Without it, a
+published trixie-bridge is refused: the checkout that exports it must carry its record.
 """
 import argparse
 import bz2
@@ -36,6 +39,7 @@ ALGS = {"MD5Sum": "md5", "SHA1": "sha1", "SHA256": "sha256", "SHA512": "sha512"}
 TOP_FILES = {"README.md", "handtop-archive.asc", ".nojekyll", ".gitattributes"}
 TOP_DIRS = {"dists", "pool", "migrate"}
 SIGS = {"Release", "InRelease", "Release.gpg"}
+BRIDGE = "trixie-bridge"
 errors = []
 
 
@@ -239,6 +243,29 @@ def check_migrate(tree, a):
         bad("migrate/handtop-migrate is not %s (an older signed script?)" % a.migrate)
 
 
+def check_bridge(tree, a):
+    rec, ok = {}, True
+    for line in open(a.bridge):
+        parts = line.split()
+        if parts and not parts[0].startswith("#"):
+            ok = ok and len(parts) == 2 and parts[0] not in rec
+            rec[parts[0]] = parts[-1]
+    want = ["main/binary-all/Packages", "main/binary-arm64/Packages", "handtop-migrate", "snapshot"]
+    if not ok or sorted(rec) != sorted(want) or not all(re.fullmatch(r"[0-9a-f]{64}", rec[k]) for k in want[:3]):
+        bad("%s: not a bridge record (expected %s)" % (a.bridge, ", ".join(want)))
+        return
+    for k in want[:2]:     # both uncompressed indexes, there and as recorded (check_suite ties the other forms to them)
+        p = os.path.join(tree, "dists", BRIDGE, k)
+        if not os.path.isfile(p) or digest(p) != rec[k]:
+            bad("%s/%s is missing or not the recorded bridge (%s): the bridge only changes with repo.sh bridge-replace"
+                % (BRIDGE, k, a.bridge))
+    m = os.path.join(tree, "migrate", "handtop-migrate")
+    if not os.path.isfile(m):
+        bad("migrate/handtop-migrate missing: the bridge needs it (repo.sh migrate, then sign.sh)")
+    elif digest(m) != rec["handtop-migrate"]:
+        bad("migrate/handtop-migrate is not the bridge's script (%s)" % a.bridge)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tree")
@@ -248,9 +275,12 @@ def main():
     ap.add_argument("--suite", action="append")
     ap.add_argument("--nonempty", action="append", default=[])
     ap.add_argument("--migrate")
+    ap.add_argument("--bridge", help="the bridge record (build/pkg/bridge.txt)")
     ap.add_argument("--min-valid-days", type=int, default=7)
     a = ap.parse_args()
-    suites = a.suite or ["trixie-stable", "trixie-testing"]
+    suites = list(a.suite or ["trixie-stable", "trixie-testing"])
+    if a.bridge and BRIDGE not in suites:
+        suites.append(BRIDGE)
     now = datetime.datetime.now(datetime.timezone.utc)
     tree = a.tree
     for e in os.listdir(tree):
@@ -262,7 +292,7 @@ def main():
     dd = os.path.join(tree, "dists")
     have = set(os.listdir(dd)) if os.path.isdir(dd) else set()
     for s in sorted(have - set(suites)):
-        bad("dists/%s: not an expected suite" % s)
+        bad("dists/%s: not an expected suite%s" % (s, " (no bridge record given: build/pkg/bridge.txt)" if s == BRIDGE else ""))
     refs = set()
     for s in suites:
         if s not in have:
@@ -275,6 +305,8 @@ def main():
             if os.path.normpath(r) not in refs:
                 bad("%s: in the pool but in no index" % r)
     check_migrate(tree, a)
+    if a.bridge:
+        check_bridge(tree, a)
     if errors:
         for e in errors:
             print("verify-tree: " + e, file=sys.stderr)

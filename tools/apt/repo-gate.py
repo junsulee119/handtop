@@ -33,7 +33,8 @@ class Refused(Exception):
 
 REPO = "handtop"
 INCOMING = "handtop-incoming"
-SUITES = ("trixie-testing", "trixie-stable")
+SUITES = ("trixie-testing", "trixie-stable", "trixie-bridge")
+BRIDGE = "trixie-bridge"
 ARCHES = ("arm64", "all")
 FIELDS = ("Package", "Version", "Architecture", "SHA256")
 TOP = Path(__file__).resolve().parents[2]
@@ -339,6 +340,15 @@ def main(home, command, *args):
         archive.aptly("snapshot", "create", args[0], "from", "repo", REPO)
     elif command == "publish" and len(args) == 2 and args[0] and not args[0].startswith("-"):
         refs = archive.inventory("snapshot", args[0])
+        if args[1] == BRIDGE:
+            # The bridge only ever carries bytes already released (docs/apt-repository.md). A replaced
+            # bridge may drop the old one's packages: no card follows it after its move.
+            extra = refs - suites.get("trixie-stable", {}).keys()
+            if not refs or extra:
+                raise Refused(f"{BRIDGE} carries only packages published in trixie-stable"
+                              + (f"; not there: {label(min(extra))}" if extra else ""))
+            archive.load(refs)
+            return
         archive.retain(refs, suites.get(args[1], {}).keys() | suites.get("trixie-stable", {}).keys())
         payloads = archive.load(refs)
         # Another snapshot may have been published since this one was validated.

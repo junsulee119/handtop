@@ -1,6 +1,7 @@
 #!/bin/bash
 # Checks the live repository like a client would: apt-get update against <url> with a throwaway
-# state directory, the published key, and both suites; fails on any signature or expiry error.
+# state directory, the published key, and every suite (the bridge too once this checkout records it,
+# build/pkg/bridge.txt); fails on any signature or expiry error.
 #   bash tools/apt/client-test.sh https://junsulee119.github.io/handtop-apt [SUITE PACKAGES]
 # With SUITE and a build's package list (work/pkg/packages.txt from 09b): every package listed there is
 # downloaded from that suite alone, at its exact version, and must be the same bytes the image was
@@ -9,6 +10,8 @@ set -euo pipefail
 URL="${1:?usage: client-test.sh <url> [SUITE PACKAGES]}"
 SUITE="${2:-}"; SUMS="${3:-}"
 APT_HOME="${HANDTOP_APT_HOME:-$HOME/.handtop-apt}"
+SUITES="trixie-stable trixie-testing"
+[ ! -f "${HANDTOP_BRIDGE_RECORD:-$(dirname "$(realpath "$0")")/../../build/pkg/bridge.txt}" ] || SUITES="$SUITES trixie-bridge"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/etc/apt/sources.list.d" "$T/etc/apt/preferences.d" "$T/state/lists/partial" "$T/cache/archives/partial" "$T/keys"
@@ -16,7 +19,7 @@ gpg --dearmor < "$APT_HOME/handtop-archive-public.asc" > "$T/keys/handtop.gpg"
 cat > "$T/etc/apt/sources.list.d/handtop.sources" <<SRC
 Types: deb
 URIs: $URL
-Suites: trixie-stable trixie-testing
+Suites: $SUITES
 Components: main
 Architectures: arm64
 Signed-By: $T/keys/handtop.gpg
