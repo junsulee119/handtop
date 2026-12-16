@@ -66,9 +66,9 @@ Models with a `boot.check` carry `panel.txt`; `rg35xxh-panel` picks the variant 
 
 Tagged releases use `handtop-<date>-v<version>-<model>.img.xz`. Development builds use
 `<date>-<short-git-hash>` in place of `<date>-v<version>`. DDR3 adds `-DDR3` just before
-`.img.xz`, and RG35XX H names omit the model ID. For example,
-`handtop-20261201-v0.6.0-rg40xx-v-DDR3.img.xz` and `handtop-20261201-v0.6.0-DDR3.img.xz`.
-The published RG35XX H downloads carry the model ID too (`…-rg35xx-h[-DDR3].img.xz`, since v0.6.2).
+`.img.xz`. For example, `handtop-20261201-v0.6.3-rg35xx-h.img.xz` and
+`handtop-20261201-v0.6.3-rg40xx-v-DDR3.img.xz`. (Builds before v0.6.3 left the model ID out of the
+RG35XX H names; its published v0.6.2 downloads were renamed to carry it.)
 Each compressed image gets its `.img.xz.sha256`; the raw `.img` is kept only with `KEEP_RAW_IMAGES=1`.
 
 If the build host is behind a TLS-inspecting proxy, set `BUILD_EXTRA_CA` to its CA file; it is

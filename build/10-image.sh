@@ -29,9 +29,8 @@ fi
 dated_version="$(date +%Y%m%d)-$version"
 
 image_name() {
-  local model="$1" ram="$2" name="$IMAGE_NAME-$dated_version"
-  # The original RG35XX H downloads already use the name without the model suffix.
-  [ "$model" = rg35xx-h ] || name="$name-$model"
+  local model="$1" ram="$2" name
+  name="$IMAGE_NAME-$dated_version-$model"
   [ "$ram" = DDR4 ] || name="$name-$ram"
   printf '%s.img\n' "$name"
 }
