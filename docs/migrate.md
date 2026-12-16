@@ -5,9 +5,11 @@ app don't know their Handtop files. This one-time step moves such a card onto Ha
 it gets updates from **Apps → Update** from then on, without reflashing. Cards flashed with v0.5.0 or
 later don't need it.
 
-The move always installs the same release, v0.6.3 (the *bridge*), whatever the newest release is. The
-first update afterwards, in Apps → Update, brings the card to the newest release in one step, however
-many releases lie between.
+From v0.6.3 on, the move always installs the same release, v0.6.3 (the *bridge*), whatever the newest
+release is; until v0.6.3 is published, the command installs the newest release instead (and writes
+Handtop's package source itself rather than a separate one for the bridge). Either way, the first update
+afterwards, in Apps → Update, brings the card to the newest release in one step, however many releases
+lie between.
 
 **Kept:** Wi-Fi networks and passwords, the home folder, the apps' settings (themes, Controls profiles,
 media), SSH keys and the SSH choice, Tailscale, the services you turned on or off (except the two recovery

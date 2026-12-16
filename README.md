@@ -21,7 +21,7 @@ an external monitor over mini HDMI, and everything else Debian's arm64 archive o
 - **Desktop:** labwc (Wayland) + Waybar + nwg-drawer + wlogout, at the built-in screen's own size (640×480, or 720×720 on the CubeXX)
 - **Controls:** a custom input daemon turns the gamepad into mouse + keyboard, with an on-screen keyboard
 
-Status: **v0.6.2**. Developed and tested on the RG35XX H; the RG35XX SP and RG40XX V have their first test reports, the RG CubeXX is waiting for its first tester.
+Status: [![Latest release](https://img.shields.io/github/v/release/Handtop/handtop?label=latest%20release)](https://github.com/Handtop/handtop/releases/latest). Developed and tested on the RG35XX H; the RG35XX SP and RG40XX V have their first test reports, the RG CubeXX is waiting for its first tester.
 
 <p align="center">
   <img src="media/handtop-v0.6.0.png" width="800" alt="Handtop v0.6.0: the RG35XX H, RG CubeXX, RG35XX SP and RG40XX V running Handtop, with the Christmas Eve theme, the app drawer and the Reporter app">
@@ -75,7 +75,7 @@ How to change, share and design themes: [docs/themes.md](docs/themes.md).
 
 You need a microSD card (16 GB or larger) and balenaEtcher or Rufus.
 
-1. Download `handtop-<date>-v0.6.2-rg35xx-h.img.xz` and its `.sha256` from the Releases page (the RG35XX H's image; other models: see [below](#other-handhelds-test-required)). If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
+1. Download `handtop-<date>-<version>-rg35xx-h.img.xz` and its `.sha256` from the [latest release](https://github.com/Handtop/handtop/releases/latest) (the RG35XX H's image; other models: see [below](#other-handhelds-test-required)). If that image does nothing at all on power-on (no LED), your unit has DDR3 RAM: use the `-DDR3` image instead.
 2. Flash the `.img.xz` directly (no need to unpack). If Windows offers to format the card afterwards, choose **Cancel**.
 3. Optional: on the `RG35XXHBOOT` drive, fill in `wifi.txt` (SSID, password, country, timezone).
 4. Put the card in the **TF1** (left) slot and power on. The first boot takes longer (the system grows to fill the card).
@@ -99,8 +99,8 @@ confirmation to become supported ([the rules](ports/README.md#what-the-statuses-
 
 - Step by step: [docs/testing.md](docs/testing.md)
 - Where each model stands: [ports/README.md](ports/README.md)
-- Images: `handtop-<date>-v0.6.2-<model>.img.xz` (and `-DDR3`), in the newest **"Test required"**
-  pre-release on the Releases page
+- Images: `handtop-<date>-<version>-<model>.img.xz` (and `-DDR3`), in the newest **"Test required"**
+  pre-release on the [Releases page](https://github.com/Handtop/handtop/releases)
 
 ## Updates
 
@@ -110,7 +110,8 @@ Handtop's packages, Debian's for Debian's), installed while the handheld restart
 Details: [docs/apps/update.md](docs/apps/update.md).
 
 - **Already on v0.4.0 or v0.4.1?** One command moves the card onto updates and keeps your settings and
-  files: [docs/migrate.md](docs/migrate.md). Older cards need a reflash.
+  files: [docs/migrate.md](docs/migrate.md); Apps → Update then brings the newest release. Older cards
+  need a reflash.
 - **If an update leaves something broken:** write `handtop=previous` in `recovery.txt` on the boot
   partition (from any PC) and restart. It reinstalls the release kept for going back (the one
   before the last update that changed Handtop's packages).

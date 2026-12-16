@@ -20,7 +20,7 @@ Every release, whatever its type:
   - Known limits get their own top-level bullet, with the limit itself in its bold lead (indented details don't reach the app).
   - A release that carries security fixes (its own or Debian's in the new image) says so in a top-level bullet.
   - A last bullet "For builders" covers anything only builders notice.
-- **`README.md`:** the status line, the download name in the install steps, the features list for new features, and the top picture for a feature or big release.
+- **`README.md`:** no version numbers to keep up: the status badge and the download links follow the latest published release, and file names are written as `handtop-<date>-<version>-<model>.img.xz`. Only a release that adds a feature or a picture changes it (the features list, the top picture), and only after it is published ("Publish" below): `main` never names a release that isn't out yet.
 - **Docs:** each changed component's doc (`docs/apps/`, `docs/services/`). For the update system also `docs/services/update-internals.md` (state files, invariants, decisions). Add a known limit to the doc it limits.
 
 ## Release notes and title
@@ -105,7 +105,7 @@ v0.4.x cards move to `trixie-bridge` ([migrate.md](migrate.md), [apt-repository.
 - [ ] Push the tag; GitHub release with the supported models' images, their `.sha256` and `packages.txt`; title and notes as above (with the migration command and the archive fingerprint: they lead to the bridge).
 - [ ] The "Test required" pre-release (above), if any model isn't supported yet: marked **pre-release**, notes and images as above; `ports/README.md` and each model's page name the new images.
 - [ ] Check the published release: it is "Latest", not a draft or pre-release, and the assets' SHA-256 (GitHub shows them) match the build.
-- [ ] Release picture, if any, committed to `media/` and shown in the README; the notes link it from `main`.
+- [ ] After the release is live, and only then: its features in the README's features list and its picture, if any, committed to `media/` and shown in the README (the notes link it from `main`).
 - [ ] The next re-sign date: 7 days before the deployed `Valid-Until` ([apt-repository.md](apt-repository.md#monthly-re-sign)).
 
 ## If a release has to be withdrawn
