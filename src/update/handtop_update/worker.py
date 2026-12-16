@@ -167,18 +167,36 @@ def fake(args):
         if s == "done":
             st["last_result"] = {"ok": True, "time": now, "message": "update installed; restarting",
                                  "kept_config": ["/etc/rg35xxh/power.conf.dpkg-dist"], "final": True}
+        if s in ("pending", "offline", "moved"):
+            st.update(check_again=True, last_result={"ok": True, "time": now,
+                      "message": "update installed; restarting", "final": True})
+            if s == "moved":
+                st["last_result"]["migrated_from"] = "v0.4.1"
+        if s in ("ready", "scheduled"):
+            st["target_version"] = "0.5.1"
         return st
     if cmd == "check":
         if s == "offline":
             return {"ok": False, "error": "could not refresh every package list",
                     "details": ["Err:1 https://junsulee119.github.io/handtop-apt trixie-stable InRelease"]}
-        if s == "uptodate":
-            return dict(_CHECK, updates=[], release_notes=None, download_mb=0)
+        if s in ("uptodate", "missing", "legacy", "mixed", "custom", "disabled", "held", "old"):
+            result = dict(_CHECK, updates=[], release_notes=None, download_mb=0)
+            if s == "old":
+                return result
+            verified = s in ("uptodate", "held")
+            result["coverage"] = {"verified": verified, "reason": "official" if verified else s,
+                                  "channel": "testing" if s == "mixed" else "stable"}
+            if s == "mixed":
+                result["updates"] = _CHECK["updates"][-2:]
+                result["download_mb"] = 5.2
+            if s == "held":
+                result["warnings"] = ["held, so not updated: handtop-keyring (apt-mark unhold to allow it)"]
+            return result
         if s == "newimage":
             ups = [u for u in _CHECK["updates"] if not u["name"].startswith("handtop")]
             return dict(_CHECK, updates=ups, new_image_needed=["handtop-modules-h700-7.3.0"], handtop_held=True,
                         release_notes=None, download_mb=19.0)
-        return _CHECK
+        return dict(_CHECK, coverage={"verified": True, "reason": "official", "channel": "stable"})
     if cmd == "download":
         time.sleep(1.5)
         return {"ok": True, "plan": "a1b2c3d4e5f6", "packages": 9, "download_mb": 24.6,

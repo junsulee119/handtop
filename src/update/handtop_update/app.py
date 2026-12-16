@@ -245,7 +245,8 @@ class App:
                             dim=True), False, False, 0)
 
     def _result_card(self, p):
-        res = M.result_text(self.status.get("last_result"))
+        res = M.result_text(self.status.get("last_result"),
+                            self.status.get("check_again") and not self.status.get("migration_kept"))
         if not res:
             return
         title, body, err = res
@@ -332,23 +333,31 @@ class App:
             self._main(error=M.friendly_error(res.get("error"), res.get("details")))
             return
         self.check = res
+        if (res.get("coverage") or {}).get("verified") is True:
+            # A download error returns straight to Main, without another status call.
+            self.status["check_again"] = False
         self._results(show_list)
 
     def _results(self, show_list=False):
         s = M.summarize(self.check)
         p = _page()
-        if s["nothing"] and not s["new_image"]:
+        if s["all_clear"]:
             p, body = _framed()
             body.pack_start(_title("Everything is up to date"), False, False, 0)
-            body.pack_start(_label("Handtop %s and all of Debian's packages are the newest available on the %s "
-                                "channel." % (M.short_version(W.installed_version(), W.installed_release()),
-                                              self.status.get("channel") or "stable"), dim=True), False, False, 0)
-            for w in s["warnings"]:
-                body.pack_start(_label(w, dim=True), False, False, 0)
+            body.pack_start(_label("Handtop %s is current on the %s channel. No other updates were found."
+                                   % (M.short_version(W.installed_version(), W.installed_release()),
+                                      s["channel"] or self.status.get("channel") or "stable"),
+                                   dim=True), False, False, 0)
             p.pack_end(_button("Done", self.refresh), False, False, 0)
             self._set("results", p)
             return
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        if s["notice"]:
+            body.pack_start(_title("Couldn't verify Handtop updates"), False, False, 0)
+            body.pack_start(_label(s["notice"]), False, False, 0)
+        if s["nothing"] and not s["new_image"]:
+            heading = _label if s["notice"] else _title
+            body.pack_start(heading("No updates found in the lists checked"), False, False, 0)
         if s["handtop_release"]:
             body.pack_start(_title("Handtop %s" % s["handtop_release"]), False, False, 0)
             for line in s["notes"]:
@@ -423,7 +432,9 @@ class App:
     def _ready(self, error=None):
         st = self.status
         p, body = _framed()
-        body.pack_start(_title("Ready to install"), False, False, 0)
+        target = st.get("target_version")
+        body.pack_start(_title("Ready to install" + (" Handtop " + M.short_version(target) if target else "")),
+                        False, False, 0)
         body.pack_start(_label("%d packages are downloaded. They'll install while the handheld restarts. "
                                "This takes a few minutes. You'll see progress on screen."
                                % (st.get("packages") or 0)), False, False, 0)
@@ -437,9 +448,17 @@ class App:
         row.pack_start(_button("Cancel update", self._do_cancel), False, False, 0)
         row.pack_start(_button("Advanced ›", self._advanced), False, False, 0)
         if M.can_install(st):
-            row.pack_end(_button("Restart and install", lambda: self._do_schedule("restart"), suggested=True),
-                         False, False, 0)
-            row.pack_end(_button("Install and power off", lambda: self._do_schedule("poweroff")), False, False, 0)
+            install = Gtk.Box(spacing=8)
+            install.pack_end(_button("Restart and install", lambda: self._do_schedule("restart"), suggested=True),
+                             False, False, 0)
+            install.pack_end(_button("Install and power off", lambda: self._do_schedule("poweroff")), False, False, 0)
+            row.pack_end(install, False, False, 0)
+            # Keep all four actions reachable on a rotated display or with larger text.
+            row.show_all()
+            available = self.win.get_size()[0] - p.get_margin_start() - p.get_margin_end()
+            if row.get_preferred_width()[0] > available:
+                row.remove(install)
+                p.pack_end(install, False, False, 0)
         p.pack_end(row, False, False, 0)
         self._set("ready", p)
 
@@ -482,7 +501,9 @@ class App:
     def _scheduled(self, error=None):
         st = self.status
         p, body = _framed()
-        body.pack_start(_title("The update installs at the next restart"), False, False, 0)
+        target = st.get("target_version")
+        name = "Handtop " + M.short_version(target) if target else "The update"
+        body.pack_start(_title(name + " installs at the next restart"), False, False, 0)
         if error:
             body.pack_start(self._error_box(error)[0], False, False, 0)
         after = "then the handheld switches off" if st.get("after") == "poweroff" else "then the desktop starts again"

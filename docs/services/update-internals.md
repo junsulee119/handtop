@@ -65,7 +65,8 @@ Everything is in `/var/lib/handtop-update/` unless noted. W = written by, R = re
 | `recovery-request.json` | `joypad`, `handtop`, `acked`, `src` (SHA-256 of the file it came from), `id` | handtop-recovery | handtop-recovery | saved before `recovery.txt` is reset |
 | `no-predecessor` | an older marker file, only removed now | — | worker (`unlink`) | the state lives in the plan: a migration plan has `rollback.no_predecessor` true; the first later update that changes Handtop's packages or FFmpeg stages the installed release and sets it false (Debian-only updates don't); `status` reads the kept release from `previous/manifest.json` |
 | `lkg/` | the last worker and recovery copies that passed their self-test | boot-check | handtop-run | |
-| `checked.json`, `fat-seq` | the last check's time; FAT log numbering | | | |
+| `checked.json` | `time`, `ok`, optional `planned`, `coverage` and `last_verified` | check, channel, migrate | download, status | [Checks and archive changes](#checks-and-archive-changes) |
+| `fat-seq` | FAT log numbering | | | |
 
 Also:
 
@@ -102,6 +103,46 @@ Each one with where it's enforced. "Test" names a check in the root harnesses.
 | I20 | Every released Handtop version stays in the archive's index | retention decision, `repo.sh` | release checklist |
 | I21 | Before the first package change, a plan's platform package must match the card's boot ABI | `card_platform`, `check_platform`, `check_plan_platform` | update-test, migrate-test |
 | I22 | A migration installs only the bridge: while it is planned, the bridge's source is the only Handtop source (others from an unfinished move go, someone else's stops it); during the install `handtop-keyring` adds `handtop.sources` next to it (the install and a repair use the plan's frozen lists). The bridge's source goes once the move succeeded (in its journalled cleanup) or is given up (journalled in `bridge-drop.json`), and a recorded success is never turned into a failure by a cleanup error | `handtop-migrate`, `drop_bridge`, `_cleanup`, `finish` | migrate-test |
+
+### Checks and archive changes
+
+`handtop-keyring` owns Stable as a dpkg conffile. Its default moves to `https://apt.handtop.org`.
+The unversioned dependency lets recovery keep a newer keyring. Neither a version number nor
+the presence of a source file proves that a card reached the new archive. A hold, edit or
+deletion can keep it off the official site.
+
+APT needs the original Testing source to find the frozen lists by name, even before a
+downloaded plan is scheduled. No install or package hook rewrites Testing. Under the worker lock, `check`
+and `channel` repair only the exact legacy bytes in a regular, singly linked file. A synced
+rename leaves the old or new file after a cut. The next check repeats the comparison. This
+also handles an older worker writing Testing after rollback. A real channel switch still
+cancels the plan. Automatic repair waits until the plan is gone, including after an
+interrupted install or a kept move. CI compares the worker's stanza
+and, until recorded, the bootstrap's bridge stanza to packaged Stable except for the suite.
+
+`status` reads local state, including disabled deb822 entries. After `apt-get update
+--error-on=any`, `check` reads `apt-get indextargets 'Identifier: Packages'`. For Stable and
+any active Testing suite it checks the archive URI, origin, suite and codename, main component,
+keyring binding and trusted state, and requires both the native and `all` lists on disk.
+The metapackage is in `all`. APT verifies signatures and validity during refresh. A temporary
+bridge belongs to migration alone and cannot establish a current channel check.
+
+The check invalidates download permission before refresh. A failed refresh or plan leaves it
+invalid. A complete plan can still offer Debian updates or packages on a custom mirror
+(`planned`). Only verified Handtop coverage **and** a completed plan set `checked.json`'s
+`ok`. The command's `ok` means results are available. The app requires `coverage.verified`
+and no warnings before giving an all-clear. Coverage names the channel and fixed source
+categories without exposing mirror URLs.
+
+`last_verified` records the time and the last result's `plan` and `gen` at verification.
+Subsequent failures retain that observation. Old workers already record `rollback_available`
+on updates that stage a Handtop release and `migrated_from` on moves. After either succeeds,
+`status.check_again` stays true until a verification matches that installation. Matching
+identities handles pre-install checks left on disk and an unreliable clock. No new marker or
+boot job is needed. A pending plan takes priority. A Debian-only update or recovery produces
+no reminder. A legacy `ok` check still works for download but has no verification evidence.
+All additions are optional. An old plan without a Handtop target and an old worker's response
+without `target_version` still show the package count.
 
 ## Power cuts: where each step can stop
 
@@ -242,17 +283,16 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 - **Version:** `RELEASE_VERSION` when HEAD carries the tag `v$RELEASE_VERSION`, otherwise `RELEASE_VERSION+<date>.g<hash>`. `HANDTOP_RELEASE=1` (release builds) turns a missing tag into a hard failure (#81). `build/09b-packages.sh`.
 - **FFmpeg:** a changed build needs a higher `FFMPEG_HANDTOP_REV`, recorded with `tools/ffmpeg-inputs.sh --update`. CI checks it. Never record changed inputs under a released revision.
 
-**Archive** (`junsulee119/handtop-apt` on GitHub Pages; [../apt-repository.md](../apt-repository.md)):
+**Archive** ([../apt-repository.md](../apt-repository.md))
 
-- Suites `trixie-testing` and `trixie-stable`; promotion means publishing the same aptly snapshot to stable.
-- `trixie-bridge`, from v0.6.3 on: the fixed release v0.4.x cards move to, recorded in `build/pkg/bridge.txt` with the migration script. Only `repo.sh bridge-replace` changes it; every export checks it against the record.
-- `Valid-Until` is 30 days. **Re-sign 7 days before it** (missed, every card's checks fail).
-- `verify-tree.py` checks the signed tree, and `export.sh` copies it into the Pages checkout and checks it again:
-  - signatures, fields and validity;
-  - every listed index form with its SHA256 and SHA512 by-hash objects;
-  - every pool file, nothing extra, and the signed migration files;
-  - with the bridge record, the bridge and the migration script as recorded.
-- `client-test.sh` checks the live site with a cold apt: the bytes and the versions a card picks.
+The official archive at `https://apt.handtop.org` serves Stable and Testing from a single aptly
+publication. Promotion uses the tested snapshot. The official `trixie-bridge` suite and its migration
+script are fixed by `build/pkg/bridge.txt`. The original Pages address retains Stable, Testing and
+rollback packages through v0.6.3, with a signed installer and no bridge suite. `build/pkg/legacy.txt`
+records that copy. Each export checks signatures, indexes, by-hash objects and pool bytes. Fresh APT
+state checks each site's candidates and download hashes against the corresponding release manifests.
+Renew both sites seven days before the earliest signed expiry. Each renewal gives 30 days.
+
 - Pages caches up to 10 minutes: a check right after a push can still see the old index.
 
 **Withdrawal.** Never switch a suite back to an older snapshot. Cards that installed the version would lose its index entry and couldn't keep it for going back. Publish a corrective higher version instead.

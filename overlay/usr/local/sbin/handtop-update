@@ -83,11 +83,15 @@ TESTING_STANZA = """\
 # Written by 'handtop-update channel testing' (Update app); 'channel stable' removes it.
 # Packages from testing stay installed until stable has the same or newer versions.
 Types: deb
-URIs: https://junsulee119.github.io/handtop-apt
+URIs: https://apt.handtop.org
 Suites: trixie-testing
 Components: main
 Signed-By: /usr/share/keyrings/handtop-archive.asc
 """
+OFFICIAL = "https://apt.handtop.org"
+LEGACY = "https://junsulee119.github.io/handtop-apt"
+# Including the comments and final LF, identical on all releases before the move.
+LEGACY_TESTING_SHA256 = "815ba5d77208d76c542774f74dd95e971b05f089eed73bf940b34a65763da39e"
 POLICY_RC = "/usr/sbin/policy-rc.d"
 POLICY_SAVED = POLICY_RC + ".handtop-saved"
 POLICY_BODY = "#!/bin/sh\n# handtop-update: no service starts during the maintenance boot\nexit 101\n"
@@ -896,21 +900,21 @@ def debian_versions_pinned_out(policy, need_evidence=False):
     return all(x == -1 for x in pins) and (bool(pins) or not need_evidence)
 
 
-def held_ffmpeg():
-    """Handtop's FFmpeg packages the user (or a v0.4.x image) holds; updates to them are skipped."""
+def held_packages(names):
+    """Packages the user (or a v0.4.x image) holds. Updates to them are skipped."""
     held = set(run(["apt-mark", "showhold"], timeout=APT_MARK_TIMEOUT).stdout.split())
-    return [n for n in FFMPEG_FAMILY + FFMPEG_DEV if n in held]
+    return [n for n in names if n in held]
 
 
 def hold_warnings():
-    h = held_ffmpeg()
+    h = held_packages(FFMPEG_FAMILY + FFMPEG_DEV + ("handtop-keyring",))
     return ["held, so not updated: %s (apt-mark unhold to allow it)" % ", ".join(h)] if h else []
 
 
 def release_legacy_holds():
     """Migration only: release the holds v0.4.x images set on FFmpeg's libraries, once Handtop's pin is
     shown to work, and remember them (cancel puts them back)."""
-    rel = [n for n in held_ffmpeg() if n in LEGACY_HOLDS]
+    rel = held_packages(LEGACY_HOLDS)
     if not rel:
         return
     if not ffmpeg_pin_effective():
@@ -958,25 +962,197 @@ def release_notes(version):
     return {"release": rel, "lines": lines}
 
 
+def repair_testing():
+    """Under the worker lock. A plan needs its original source from download until cleanup."""
+    for path in (PLAN, SCHEDULE, INPROGRESS, CHANGED):
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            continue
+        return
+    try:
+        st = os.lstat(CHANNEL_SOURCES)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+        return
+    if sha256(CHANNEL_SOURCES) != LEGACY_TESTING_SHA256:
+        return
+    current = os.lstat(CHANNEL_SOURCES)
+    if os.path.samestat(st, current) and st.st_ctime_ns == current.st_ctime_ns and current.st_nlink == 1:
+        write_atomic(CHANNEL_SOURCES, TESTING_STANZA)
+
+
+def paragraphs(text):
+    """The simple deb822 fields used here, including continuation lines and multiple sources."""
+    fields, key = {}, None
+    for line in text.splitlines() + [""]:
+        if line.lstrip().startswith("#"):
+            continue
+        if not line.strip():
+            if fields:
+                yield fields
+            fields, key = {}, None
+        elif line[0].isspace() and key:
+            fields[key] += " " + line.strip()
+        elif ":" in line:
+            name, value = line.split(":", 1)
+            key = name.lower()
+            fields[key] = value.strip()
+
+
+def source_setting(path):
+    """Local intent only. APT's targets, not these settings, establish coverage."""
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return "unknown"
+        with open(path, errors="replace") as f:
+            entries = list(paragraphs(f.read()))
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "unknown"
+    state = "disabled"
+    for entry in entries:
+        if (entry.get("enabled", "").lower() not in ("no", "false", "off", "0")
+                and "deb" in entry.get("types", "").split()):
+            # APT can report Trusted: yes both for signed lists and for an explicit trust override.
+            if (any(entry.get(k, "").lower() in ("yes", "true", "on", "1")
+                    for k in ("trusted", "allow-insecure", "allow-weak", "allow-downgrade-to-insecure"))
+                    or any(entry.get(k, "").lower() in ("no", "false", "off", "0")
+                           for k in ("check-valid-until", "check-date"))):
+                return "custom"
+            state = "enabled"
+    return state
+
+
+def configured_channel():
+    return "testing" if source_setting(CHANNEL_SOURCES) in ("enabled", "custom") else "stable"
+
+
+def source_coverage():
+    """APT 3 lists one record per Packages target. Require both native and all (the metapackage).
+    Report only fixed names, never an administrator's URL or the contents of a source file."""
+    targets = run(["apt-get", "indextargets", "Identifier: Packages"], timeout=60).stdout
+    settings = {"stable": source_setting(MAIN_SOURCES), "testing": source_setting(CHANNEL_SOURCES)}
+    indexes = {name: set() for name in settings}
+    sites = {name: set() for name in settings}
+    extra = set()
+    for t in paragraphs(targets):
+        entry = t.get("sourcesentry", "").rsplit(":", 1)[0]
+        uri = t.get("repo-uri", "").rstrip("/")
+        suite = t.get("release", "")
+        if entry == BRIDGE_SOURCES or suite == "trixie-bridge":
+            extra.add("bridge")
+            continue
+        if (entry not in (MAIN_SOURCES, CHANNEL_SOURCES) and t.get("origin") != "Handtop"
+                and uri not in (OFFICIAL, LEGACY)):
+            continue
+        name = suite.removeprefix("trixie-")
+        if name not in settings or suite != "trixie-" + name:
+            extra.add("custom")
+            continue
+        site = {OFFICIAL: "official", LEGACY: "legacy"}.get(uri, "custom")
+        if (settings[name] in ("unknown", "custom")
+                or t.get("origin") != "Handtop" or t.get("suite") != suite or t.get("codename") != suite
+                or t.get("component") != "main" or t.get("trusted") != "yes"
+                or t.get("signed-by") != "/usr/share/keyrings/handtop-archive.asc"):
+            site = "custom"
+        sites[name].add(site)
+        if os.path.isfile(t.get("filename", "")):
+            indexes[name].add(t.get("architecture"))
+
+    states = {}
+    for name, found in sites.items():
+        if len(found) > 1:
+            states[name] = "mixed"
+        elif not found:
+            states[name] = "disabled" if settings[name] == "disabled" else "missing"
+        elif found == {"official"} and not {native_arch(), "all"} <= indexes[name]:
+            states[name] = "incomplete"
+        else:
+            states[name] = next(iter(found))
+    testing = bool(sites["testing"]) or settings["testing"] not in ("missing", "disabled")
+    required = {states["stable"]}
+    if testing:
+        required.add(states["testing"])
+    if "bridge" in extra:
+        reason = "migration" if kept_migration() else "bridge"
+    elif extra:
+        reason = "custom"
+    elif len(required) == 1:
+        reason = states["stable"]
+    else:
+        reason = next((s for s in ("disabled", "missing", "incomplete") if s in required), "mixed")
+    return dict(states, channel="testing" if testing else "stable", reason=reason,
+                verified=reason == "official")
+
+
+def last_verification():
+    check = read_json(CHECKED)
+    verified = check.get("last_verified") if isinstance(check, dict) else None
+    return verified if isinstance(verified, dict) else None
+
+
+def invalidate_check():
+    """Invalidate download permission before any fallible step. Remember an earlier verification
+    so a later failed check cannot bring back an already dismissed install reminder."""
+    check = {"ok": False, "time": int(time.time()), "last_verified": last_verification()}
+    write_json(CHECKED, check)
+    return check
+
+
+def check_again(result, verified):
+    # Old workers already record rollback_available for a Handtop update (not a Debian-only one)
+    # and migrated_from for a move. A pre-install check may still be there. Don't compare clocks.
+    if not result or not result.get("ok") or not result.get("final", True):
+        return False
+    if "rollback_available" not in result and not result.get("migrated_from"):
+        return False
+    return not verified or any(result.get(k) != verified.get(k) for k in ("plan", "gen"))
+
+
+def public_diagnostic(line):
+    """Keep the source name for the app without sending private mirror URLs or credentials."""
+    def label(match):
+        uri = match[0]
+        if uri.startswith((OFFICIAL, LEGACY, "https://handtop.github.io/handtop-apt")):
+            return "Handtop"
+        if re.match(r"https?://security\.debian\.org/", uri):
+            return "Debian security"
+        if re.match(r"https?://[\w.-]+\.debian\.org/", uri):
+            return "Debian"
+        return "custom source"
+    return re.sub(r"\b[\w+.-]+:/\S+", label, line)
+
+
 def cmd_check():
     with lock():
+        check = invalidate_check()
+        repair_testing()
         warnings = hold_warnings()
         p = run(["apt-get", "update", "-q", "--error-on=any"], timeout=600, check=False)
-        problems = [l for l in p.stdout.splitlines() if l.startswith(("E:", "W:", "Err:"))]
+        problems = [public_diagnostic(l) for l in p.stdout.splitlines() if l.startswith(("E:", "W:", "Err:"))]
         if p.returncode != 0:
-            write_json(CHECKED, {"ok": False, "time": int(time.time())})
             out({"ok": False, "error": "could not refresh every package list", "details": problems})
             return 1
-        write_json(CHECKED, {"ok": True, "time": int(time.time())})
+        coverage = source_coverage()
         inst, held, bad = plan_transaction(frozen=False)
         handtop = [i for i in inst if "Handtop" in i["origin"] or is_handtop(i["name"])]
         meta = next((i for i in inst if i["name"] == "handtop"), None)
         size = sum(v["size"] for v in archive_info(apt_opts(False, held), held, hashes=False).values()) \
             if inst else 0
+        notes = release_notes(meta["new"]) if meta else None
+        # A complete plan from configured sources is still useful (e.g. Debian security updates).
+        # Only a verified Handtop check can clear the reminder or support an all-clear.
+        check.update(ok=coverage["verified"], planned=True, time=int(time.time()), coverage=coverage)
+        if check["ok"]:
+            result = read_json(RESULT) or {}
+            check["last_verified"] = dict(time=check["time"], plan=result.get("plan"), gen=result.get("gen"))
+        write_json(CHECKED, check)
         out({"ok": True, "updates": inst, "handtop": handtop, "debian": len(inst) - len(handtop),
-             "warnings": warnings + problems, "new_image_needed": bad, "handtop_held": held,
-             "download_mb": round(size / (1 << 20), 1),
-             "release_notes": release_notes(meta["new"]) if meta else None})
+             "coverage": coverage, "warnings": warnings + problems, "new_image_needed": bad,
+             "handtop_held": held, "download_mb": round(size / (1 << 20), 1), "release_notes": notes})
         return 0
 
 
@@ -1297,7 +1473,7 @@ def cmd_download():
         if our_marker():
             raise Fail("an update is scheduled: cancel it first")
         chk = read_json(CHECKED) or {}
-        if not chk.get("ok") or time.time() - chk.get("time", 0) > CHECK_MAX_AGE:
+        if not (chk.get("ok") or chk.get("planned")) or time.time() - chk.get("time", 0) > CHECK_MAX_AGE:
             raise Fail("check for updates first")
         require_clean_dpkg()
         freeze_lists()
@@ -2114,13 +2290,14 @@ def cmd_migrate():
             raise Fail("this card's kernel is not %s's: flash the new image instead" % rel)
         platform = card_platform(ids[BOOT_ABI])
         targets = ("handtop", platform)
+        # The bridge is temporary. Its lists never establish a normal channel check.
+        invalidate_check()
         p = run(["apt-get", "update", "-q", "--error-on=any"], timeout=600, check=False)
         if p.returncode != 0:
             raise Fail("could not refresh every package list: %s" % "; ".join(
                 l for l in p.stdout.splitlines() if l.startswith(("E:", "Err:")))[-600:])
         release_legacy_holds()               # after the refresh: the pin is checked against today's lists
         warnings = hold_warnings()
-        write_json(CHECKED, {"ok": True, "time": int(time.time())})
         freeze_lists()
         opts = apt_opts(True)
         what = ("install",) + targets
@@ -2367,9 +2544,13 @@ def cmd_channel(which=None):
         if our_marker() is False:
             raise Fail("another offline update is scheduled (/system-update)")
         refuse_if_migration_kept()
+        repair_testing()
+        if which == configured_channel():
+            out({"ok": True, "channel": which, "cancelled_update": False})
+            return 0
         cancelled = os.path.exists(PLAN)
+        invalidate_check()
         forget_plan()
-        unlink(CHECKED)
         if which == "testing":
             write_atomic(CHANNEL_SOURCES, TESTING_STANZA)
         else:
@@ -2389,7 +2570,13 @@ def cmd_status():
     plan = read_json(PLAN)
     sched = read_json(SCHEDULE) or {}
     prev = read_json(PREVIOUS + "/manifest.json")
+    result = read_json(RESULT)
+    verified = last_verification()
+    target = next((p.get("new") for p in (plan or {}).get("packages", [])
+                   if p.get("name") == "handtop"), None)
     out({"downloaded": bool(plan), "kind": plan.get("kind") if plan else None,
+         "target_version": target, "last_verified": (verified or {}).get("time"),
+         "check_again": not plan and check_again(result, verified),
          "plan": plan.get("id") if plan else None, "packages": len(plan["packages"]) if plan else 0,
          "rollback": plan.get("rollback") if plan else None,
          "scheduled": bool(our_marker()) and bool(plan) and bool(plan.get("id"))
@@ -2402,12 +2589,12 @@ def cmd_status():
              have.get(p["name"]) != p["version"] for p in prev.get("packages", []))
              or any(is_handtop(n) and n not in NEVER_ROLLED_BACK and n not in {p["name"] for p in prev["packages"]}
                     for n in have)) else None,      # going back would remove something (#52)
-         "last_result": read_json(RESULT), "joypad_override": joypad_override_active(),
+         "last_result": result, "joypad_override": joypad_override_active(),
          # files the boot partition still needs (written at a later start: review #72)
          "boot_pending": pend.get("files") or [],
          "migration_kept": bool(plan and plan.get("kind") == "migrate"
                                 and not (our_marker() and sched.get("plan") == plan.get("id"))),
-         "channel": "testing" if os.path.exists(CHANNEL_SOURCES) else "stable",
+         "channel": configured_channel(),
          "reboot_required": os.path.exists("/run/reboot-required")})
     return 0
 
@@ -2971,7 +3158,7 @@ def main():
     try:
         return cmds[sys.argv[1]](*args)
     except Fail as e:
-        out({"ok": False, "error": str(e)})
+        out({"ok": False, "error": public_diagnostic(str(e))})
         return 1
     except subprocess.TimeoutExpired as e:
         out({"ok": False, "error": "timed out: %s" % " ".join(e.cmd[:2])})

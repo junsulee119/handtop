@@ -47,7 +47,7 @@ DESCRIPTIONS = {
                          " profile reader and command-line interface."),
     "handtop-keyring": ("Handtop: archive key, package source and FFmpeg pin",
                         "The public key Handtop's package archive is signed with, the source entry for\n"
-                        " https://junsulee119.github.io/handtop-apt and the pin that keeps Handtop's FFmpeg\n"
+                        " https://apt.handtop.org and the pin that keeps Handtop's FFmpeg\n"
                         " build (and Handtop's packages) ahead of Debian's."),
 }
 LISTS = {"handtop-core": "base.list", "handtop-desktop": "desktop.list"}

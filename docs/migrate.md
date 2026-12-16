@@ -7,9 +7,11 @@ later don't need it.
 
 From v0.6.3 on, the move always installs the same release, v0.6.3 (the *bridge*), whatever the newest
 release is; until v0.6.3 is published, the command installs the newest release instead (and writes
-Handtop's package source itself rather than a separate one for the bridge). Either way, the first update
-afterwards, in Apps → Update, brings the card to the newest release in one step, however many releases
-lie between.
+Handtop's package source itself rather than a separate one for the bridge).
+
+**After installing, open Update and check again for the latest release.** The bridge gets the
+card onto the official Stable archive. There may be nothing newer yet. If there is, you can
+install the newest compatible release in one step.
 
 **Kept:** Wi-Fi networks and passwords, the home folder, the apps' settings (themes, Controls profiles,
 media), SSH keys and the SSH choice, Tailscale, the services you turned on or off (except the two recovery
@@ -64,8 +66,9 @@ the signed script, not the downloaded key file.
 5. **Restarts** into the maintenance boot: text on the screen, no desktop, a few minutes. A power cut
    resumes at the next start. Then the desktop starts as usual, and Apps → Update shows the result.
 6. **Follows `trixie-stable`** from then on: the install brings `handtop.sources` with
-   `handtop-keyring`, and once it has succeeded the bridge's source is removed. Apps → Update then offers
-   the newest release.
+   `handtop-keyring`, and once it has succeeded the bridge's source is removed. Open **Apps → Update**
+   and choose **Check for updates**. The [reminder](apps/update.md#after-installing-handtop) stays
+   until a check verifies the new source and finishes planning.
 
 During the install it also writes `/etc/handtop/boot-abi` and `/etc/handtop/model`, adds
 `recovery.txt` to the boot partition, and on a v0.4.0 card turns the old active
@@ -106,7 +109,14 @@ release the move installed (the bridge), from the first update after the move on
   comparing its Handtop files with `overlay/usr/local/share/handtop/releases.tsv`, made by
   `tools/release-data.py` from the release images' file lists (`tools/image-manifest.sh`). A new
   migratable release needs its images added there.
-- The bridge: `trixie-bridge`, published once at v0.6.3's promotion together with this script, and
+- The installer uses `https://apt.handtop.org` for the bridge. Older command addresses still
+  deliver the signed installer. An active competing source at either public address or the
+  organization's Pages origin stops the move.
+- For a pre-publication rehearsal on a stock H, run the verified script with
+  `sudo env HANDTOP_MIGRATE_SUITE=trixie-testing bash ./handtop-migrate`. Only the suite changes.
+  The same model check, official address and archive key apply. The isolated chroot tests alone
+  use `HANDTOP_MIGRATE_SOURCE`, which supplies a trusted local fixture.
+- The bridge is `trixie-bridge`, published once at v0.6.3's promotion together with this script and
   recorded in `build/pkg/bridge.txt` ([apt-repository.md](apt-repository.md#the-bridge)). From then on the
   script and the bridge are frozen: CI refuses a changed script, export refuses a changed bridge. A fix
   to either is `repo.sh bridge-replace`, a step of its own ([apt-repository.md](apt-repository.md#the-bridge)),

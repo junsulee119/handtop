@@ -7,6 +7,26 @@ is the update worker's (`/usr/local/sbin/handtop-update`, through sudo): [../ser
 
 Nothing runs in the background: opening the app only shows the current state, and it checks for updates when you tap **Check for updates**.
 
+## After installing Handtop
+
+Open **Update** and choose **Check for updates** again. An older card can reach a release that
+moves it to the new archive before it can see later releases. The reminder stays through an
+offline or failed check. It clears as soon as Update verifies the channel and finishes planning,
+even if there is nothing to download. Each install still needs your approval and a restart.
+A fresh image has no reminder. A failed install or an unfinished move shows its recovery options first.
+
+From v0.6.3, stock cards use `https://apt.handtop.org`. The original archive stops at v0.6.3.
+The keyring package updates the default Stable source. If you use Testing, Update moves the
+original Testing source on the next check. A downloaded update keeps its original source until
+you install or cancel it. Checking preserves edits, links and disabled entries. Switching
+channels in Advanced is a separate action.
+
+If Update can't verify Handtop, it still shows packages available from the lists it checked.
+For a missing, disabled, old or mixed source, check `/etc/apt/sources.list.d/handtop.sources`,
+`handtop-testing.sources` and any hold on `handtop-keyring`. Review any `.dpkg-dist` copy
+before changing a file you edited. A custom mirror may carry a different set of releases.
+An older update helper after rollback can list packages without confirming the archive.
+
 ## Pages
 
 The app fills the available desktop space. Every page works with the pointer (stick / D-pad) and A (B is a right click). L1 (Escape) goes back from pages that have a way back, while nothing is running.
@@ -23,13 +43,14 @@ The app fills the available desktop space. Every page works with the pointer (st
   ("Couldn't reach every update server (Debian security)"), never reported as "no updates".
 - **Downloading:** progress from the finished files in the cache, then "Checking the files and keeping the
   current release for going back".
-- **Ready to install:** what is downloaded and whether going back will be possible; **Restart and
+- **Ready to install** shows the Handtop version when the plan includes one, the package count
+  and whether going back will be possible. Choose **Restart and
   install** (the desktop comes back), **Install and power off**, **Cancel update**, **Advanced ›**. A
   refusal (battery under 40 % without the charger, a controller mode running, damaged files) is shown
   on the page. Here and while restarting, Update warns that the screen can stay black for a minute
   or more before text appears. Don't switch off. The [install screen](../services/update.md#what-appears-on-screen)
   shows preparation, file checks, package progress and the result.
-- **Scheduled:** "The update installs at the next restart": **Restart now**, **Cancel update**.
+- **Scheduled** shows the target version when available and offers **Restart now** and **Cancel update**.
 - **Advanced:** the channel (Stable / Testing; switching cancels a downloaded update; packages from
   testing stay until stable catches up), the release kept for going back, and what `recovery.txt` can do.
 - **Another update is waiting:** a different program scheduled an offline update (`/system-update`); the
@@ -78,5 +99,8 @@ Debian and High contrast use Handtop's.
 - `src/update/tests` (pytest): what the pages show, from the worker's JSON.
 - `HANDTOP_UPDATE_FAKE=<scenario> rg35xxh-update [--page results|list|advanced]`: canned worker answers
   (`idle`, `updates`, `uptodate`, `newimage`, `offline`, `ready`, `scheduled`, `failed`, `done`, `advanced`,
-  `battery`, `clock`). `tools/update-app-shots.sh` takes them in all ten themes.
+  `battery`, `clock`, `pending`, `moved`, `mixed`, `missing`, `disabled`, `legacy`, `custom`, `held`, `old`).
+  `tools/update-app-shots.sh` takes them in all ten themes. For just the app pages, run
+  `bash tools/update-app-shots.sh --host` with GTK 3, PyGObject and Xvfb. It checks the action
+  buttons at two window sizes and saves each scenario separately under `work/screens/update/`.
 - The real path: [../services/update.md](../services/update.md), "Tests".

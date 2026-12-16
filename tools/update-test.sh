@@ -208,10 +208,14 @@ elif [[ "$out" == *"local-test-app needs missing-test-lib"* && "$out" == *"sudo 
 else
   bad "missing dependency: $out"
 fi
+[ "$(js 'd["ok"] or d.get("planned", False)' < "$ROOTFS$S/checked.json")" = False ] &&
+  ok "failed planning left no successful check" || bad "failed plan counted as a check"
 chroot "$ROOTFS" dpkg --purge local-test-app
 
 echo "== check"
 out=$(hu check || true); echo "$out" | head -20
+[ "$(js 'd["coverage"]["reason"]' <<<"$out")" = custom ] &&
+  ok "the local archive is reported as custom" || bad "coverage: $out"
 for p in handtop handtop-core handtop-desktop handtop-video handtop-keyring handtop-profiles handtop-platform-h700 "handtop-modules-h700-$KVER"; do
   names=$(echo "$out" | js "[u['name'] for u in d['updates']]"); grep -q "'$p'" <<<"$names" || bad "check misses $p"
 done
@@ -250,6 +254,7 @@ no_marker && ok "marker removed" || bad "marker still there"
 policy_back && ok "build's policy-rc.d put back, ours gone" || bad "policy-rc.d: $(cat "$ROOTFS/usr/sbin/policy-rc.d" 2>/dev/null)"
 st=$(hu status)
 [ "$(echo "$st" | js 'd["last_result"]["ok"] and d["last_result"]["rollback_available"]')" = True ] && ok "result: ok, going back available" || bad "result: $st"
+[ "$(js 'd["check_again"]' <<<"$st")" = True ] && ok "check again after installation" || bad "missing check reminder"
 [ "$(echo "$st" | js 'd["previous_release"]')" = "$V1" ] && ok "previous/ is release 1 now" || bad "previous: $(echo "$st" | js 'd["previous_release"]')"
 [ "$(md5sum < "$ROOTFS$SRCF" | cut -d' ' -f1)" = "$edited" ] && ok "edited handtop.sources kept" || bad "edited handtop.sources replaced"
 clean_dpkg "after the update"
@@ -270,6 +275,7 @@ modpath=$(chroot "$ROOTFS" modinfo -k "$KVER" -n rocknix-singleadc-joypad || tru
 hu apply || true
 expect_versions "$V1" "$FF1"
 [ "$(ver handtop-keyring)" = "$V2" ] && ok "keyring stays at release 2" || bad "keyring is $(ver handtop-keyring)"
+[ "$(hu status | js 'd["check_again"]')" = False ] && ok "no install reminder after recovery" || bad "reminder after recovery"
 grep -q "update-test release 2" "$ROOTFS$F" && bad "release 2 file still there" || ok "release 1 file back"
 [ "$(md5sum < "$ROOTFS$SRCF" | cut -d' ' -f1)" = "$edited" ] && ok "edited handtop.sources kept" || bad "edited handtop.sources replaced"
 clean_dpkg "after going back"
@@ -499,6 +505,8 @@ dl >/dev/null || true
 out=$(hu channel testing || true)
 [ "$(echo "$out" | js 'd["cancelled_update"]')" = True ] && [ ! -e "$ROOTFS$S/plan.json" ] && ok "testing: downloaded update cancelled" || bad "channel: $out"
 grep -q "^Suites: trixie-testing" "$ROOTFS/etc/apt/sources.list.d/handtop-testing.sources" && ok "testing: own sources file" || bad "no testing sources file"
+grep -Fxq "URIs: https://apt.handtop.org" "$ROOTFS/etc/apt/sources.list.d/handtop-testing.sources" &&
+  ok "Testing follows official Stable" || bad "wrong Testing archive"
 [ "$(md5sum < "$ROOTFS$SRCF" | cut -d' ' -f1)" = "$edited" ] && ok "handtop.sources untouched" || bad "handtop.sources changed"
 hu channel stable >/dev/null || true
 [ ! -e "$ROOTFS/etc/apt/sources.list.d/handtop-testing.sources" ] && ok "stable: file removed" || bad "testing file left"

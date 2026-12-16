@@ -123,6 +123,18 @@ if "Suites: trixie-stable" not in main or \
         fields(block("SOURCES")) != [l.replace("Suites: trixie-stable", "Suites: trixie-bridge") for l in main]:
     sys.exit(1)
 MIG
+# Testing follows the installed keyring even after the bridge script is frozen.
+python3 - <<'TESTING' || bad "handtop-update's Testing source differs from the packaged Stable source"
+import ast
+tree = ast.parse(open("overlay/usr/local/sbin/handtop-update").read())
+testing, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+            and getattr(n.targets[0], "id", "") == "TESTING_STANZA"]
+def fields(text):
+    return [line for line in text.splitlines() if line and not line.startswith("#")]
+stable = fields(open("overlay/etc/apt/sources.list.d/handtop.sources").read())
+assert "Suites: trixie-stable" in stable
+assert fields(testing) == [line.replace("Suites: trixie-stable", "Suites: trixie-testing") for line in stable]
+TESTING
 # handtop-recovery writes boot-files/recovery.txt back after acting on a request: the same text
 python3 - <<'REC' || bad "handtop-recovery's TEMPLATE differs from boot-files/recovery.txt"
 import ast, sys

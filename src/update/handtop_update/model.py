@@ -24,6 +24,29 @@ def mb(x):
     return "%.1f MB" % x if x < 100 else "%d MB" % round(x)
 
 
+def coverage_message(coverage):
+    """Fixed labels only. Older helpers return package results without coverage evidence."""
+    if not coverage:
+        return "This version of the update helper can't confirm which Handtop sources were checked."
+    if coverage.get("verified") is True:
+        return ""
+    reason = coverage.get("reason")
+    channel = "Testing" if coverage.get("testing") == reason and coverage.get("stable") == "official" else "Stable"
+    return {
+        "missing": "The Handtop %s package list is missing. Check the source settings." % channel,
+        "disabled": "The Handtop %s source is disabled." % channel,
+        "legacy": "The old Handtop archive no longer gets new releases. Check the Handtop source settings.",
+        "mixed": "Handtop sources use different archives. Check the Stable and Testing settings.",
+        "custom": "A custom Handtop source is in use. It may have different releases.",
+        "migration": "Resume the move before checking for a newer release.",
+        "bridge": "The temporary migration source is still active. Check the Handtop source settings.",
+    }.get(reason, "Some Handtop package lists could not be verified. Check the source settings.")
+
+
+def safe_text(text):
+    return re.sub(r"\b[\w+.-]+:/\S+", "update source", text)
+
+
 def summarize(check):
     """The check's JSON -> what the results page lists."""
     ups = check.get("updates") or []
@@ -32,15 +55,21 @@ def summarize(check):
     debian = [u for u in ups if u not in handtop]
     notes = check.get("release_notes") or {}
     meta = next((u for u in ups if u["name"] == "handtop"), None)
+    coverage = check.get("coverage") or {}
+    notice = coverage_message(coverage)
+    warnings = [safe_text(w) for w in check.get("warnings") or [] if w]
     return {
         "nothing": not ups,
+        "notice": notice,
+        "channel": coverage.get("channel"),
+        "all_clear": not (ups or notice or warnings or check.get("new_image_needed")),
         "handtop_release": notes.get("release") or (short_version(meta["new"]) if meta else None),
         "handtop_count": len(handtop),
         "notes": notes.get("lines") or [],
         "debian": [(u["name"], u.get("old") or "new", u["new"]) for u in debian],
         "new_image": bool(check.get("new_image_needed")),
         "download_mb": check.get("download_mb"),
-        "warnings": [w for w in check.get("warnings") or [] if w],
+        "warnings": warnings,
     }
 
 
@@ -55,12 +84,12 @@ def page_for(status):
     return "main"
 
 
-def result_text(res):
+def result_text(res, check_again=False):
     """(title, body, is_error) for the last result, or None."""
     if not res:
         return None
     when = time.strftime("%d %b %Y, %H:%M", time.localtime(res.get("time") or 0))
-    msg = (res.get("message") or "").strip()
+    msg = safe_text((res.get("message") or "").strip())
     if res.get("ok"):
         title = "Updated on %s" % when
         if msg.startswith("back to the previous"):
@@ -68,6 +97,8 @@ def result_text(res):
         if res.get("migrated_from"):
             title = "Moved onto packages on %s (from Handtop %s)" % (when, res["migrated_from"])
         parts = []
+        if check_again and not msg.startswith("back to the previous"):
+            parts.append("Check again to see if a newer Handtop release is available.")
         if res.get("kept_config"):
             parts.append("These settings files were kept because you had edited them; the new version "
                          "of each is saved next to it:\n" + "\n".join("  " + p for p in res["kept_config"][:8])
@@ -123,15 +154,14 @@ def source_name(line):
         return "Debian security"
     if "debian" in line:
         return "Debian"
-    m = re.search(r"https?://([^/\s]+)", line)
-    return m.group(1) if m else None
+    return "custom source" if "custom source" in line or "://" in line else None
 
 
 def friendly_error(err, details=None):
     """Worker errors -> a sentence for the app (the worker's own text is already plain)."""
     if not err:
         return "Something went wrong."
-    e = err.strip()
+    e = safe_text(err.strip())
     low = e.lower()
     if "could not refresh" in low:
         text = " ".join(details or []).lower()

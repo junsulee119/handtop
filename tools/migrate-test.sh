@@ -213,11 +213,19 @@ grep -q "no rootfix.cpio to recognise it by" <<<"$out" && nothing_left && ok "mi
 mv "$WORK/rootfix.keep" "$ROOTFS/boot/firmware/rootfix.cpio"
 
 echo "== another source for Handtop's archive: refused before any change"
-printf 'deb https://junsulee119.github.io/handtop-apt trixie-stable main\n' > "$ROOTFS$SL/someone-else.list"
-out=$(migrate 2>&1 || true)
-grep -q "another source for Handtop's archive is set up: $SL/someone-else.list" <<<"$out" && nothing_left &&
-  ok "someone else's Handtop source refused, nothing changed" || bad "other source: $(echo "$out" | tail -2)"
-rm -f "$ROOTFS$SL/someone-else.list"
+for site in junsulee119.github.io/handtop-apt apt.handtop.org handtop.github.io/handtop-apt; do
+  if [ "$site" = apt.handtop.org ]; then
+    other=$SL/someone-else.sources
+    printf 'Types: deb\nURIs:\n https://%s/\nSuites: trixie-stable\nComponents: main\n' "$site" > "$ROOTFS$other"
+  else
+    other=$SL/someone-else.list
+    printf 'deb https://%s trixie-stable main\n' "$site" > "$ROOTFS$other"
+  fi
+  out=$(migrate 2>&1 || true)
+  grep -Fq "another source for Handtop's archive is set up: $other" <<<"$out" && nothing_left &&
+    ok "$site source refused, nothing changed" || bad "other source: $(echo "$out" | tail -2)"
+  safe_rm "$ROOTFS$other"
+done
 
 # A run killed while asking (power cut): its undo record is on the card. The answer comes from a FIFO this
 # test holds open (no answer: it waits). Only processes whose root is this test's ROOTFS are killed:
@@ -335,10 +343,12 @@ v=$(chroot "$ROOTFS" dpkg --verify handtop-core handtop-desktop handtop-video ha
     grep -v -e " $CONF\$" -e " $CONF2\$" || true)
 [ -z "$v" ] && ok "dpkg --verify clean (but the test's changes; handtop.sources as shipped)" || bad "dpkg --verify: $v"
 [ ! -e "$ROOTFS$SL/handtop-bridge.sources" ] && [ ! -e "$ROOTFS$SL/handtop-testing.sources" ] &&
+  grep -Fxq "URIs: https://apt.handtop.org" "$ROOTFS$SL/handtop.sources" &&
   grep -qx "Suites: trixie-stable" "$ROOTFS$SL/handtop.sources" && [ ! -e "$ROOTFS$SL/handtop.sources.dpkg-dist" ] &&
   ok "the card follows trixie-stable: bridge source gone, handtop.sources the package's" ||
   bad "sources after the move: $(cd "$ROOTFS$SL" && echo *)"
 [ ! -e "$ROOTFS$SD/checked.json" ] && ok "the check made with the bridge's lists no longer counts" || bad "checked.json left"
+[ "$(hu status | js 'd["check_again"]')" = True ] && ok "check again after migration" || bad "missing check reminder"
 grep -q "changed by the user" "$ROOTFS$CONF" && [ -f "$ROOTFS$CONF.dpkg-dist" ] && ok "changed config kept, package's next to it" || bad "changed config not kept"
 grep -q "changed by the user" "$ROOTFS/var/backups/handtop-migrate$OTHER" && ! grep -q "changed by the user" "$ROOTFS$OTHER" &&
   ok "changed Handtop file backed up and replaced" || bad "changed Handtop file: backup or replace missing"

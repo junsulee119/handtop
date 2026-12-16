@@ -25,6 +25,30 @@ def test_summarize_nothing():
     assert M.summarize({"updates": []})["nothing"]
 
 
+def test_coverage_before_all_clear():
+    assert not M.summarize({"updates": []})["all_clear"]  # old worker after rollback
+    check = dict(updates=[], coverage=dict(verified=True, channel="testing"))
+    assert M.summarize(check)["all_clear"]
+    assert not M.summarize(dict(check, warnings=["held"]))["all_clear"]
+    assert not M.summarize(dict(check, new_image_needed=["modules"]))["all_clear"]
+    for reason in ("missing", "disabled", "legacy", "mixed", "custom", "bridge", "unknown"):
+        c = dict(verified=False, reason=reason)
+        assert not M.summarize(dict(check, coverage=c))["all_clear"]
+        result = M.summarize(dict(W._CHECK, coverage=c))
+        assert result["notice"] and result["debian"] and result["handtop_count"] == 4
+
+
+def test_reminder_and_privacy():
+    success = dict(ok=True, message="update installed", notes=["kept a file"])
+    assert "Check again" in M.result_text(success, True)[1]
+    assert "Check again" not in M.result_text(success)[1]
+    assert "Check again" not in M.result_text(dict(success, ok=False), True)[1]
+    err = "Err:1 https://user:password@private.example/secret?token"
+    assert "private" not in M.friendly_error("could not refresh", [err])
+    assert "password" not in M.friendly_error(err)
+    assert "secret" not in M.summarize({"warnings": [err]})["warnings"][0]
+
+
 def test_page_for():
     assert M.page_for({"scheduled": True, "downloaded": True, "kind": "update"}) == "scheduled"
     assert M.page_for({"downloaded": True, "kind": "update"}) == "ready"

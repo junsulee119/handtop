@@ -15,7 +15,8 @@
 # If it doesn't get that far (No, Ctrl+C, an error), everything it changed is put back.
 # A move that failed in the maintenance boot keeps its plan: running this again resumes it.
 #
-# Tests only: HANDTOP_MIGRATE_SOURCE=<deb822 URIs/Suites lines> replaces the bridge's source (Trusted),
+# On the handheld, HANDTOP_MIGRATE_SUITE=trixie-testing rehearses the move before publication.
+# Isolated tests only: HANDTOP_MIGRATE_SOURCE=<deb822 URIs/Suites lines> replaces the source (Trusted),
 # HANDTOP_MIGRATE_YES=1 skips the question, HANDTOP_MIGRATE_NO_RESTART=1 doesn't restart.
 set -euo pipefail
 FPR=EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF
@@ -51,6 +52,14 @@ ask() {
 . /etc/os-release
 [ "${VERSION_CODENAME:-}" = trixie ] || die "this is not Debian 13 (trixie)"
 [ "$(dpkg --print-architecture)" = arm64 ] || die "this is not an arm64 system"
+if [ -n "${HANDTOP_MIGRATE_SOURCE:-}" ] && [ "${HANDTOP_UPDATE_CHROOT:-}" != 1 ]; then
+  die "HANDTOP_MIGRATE_SOURCE is only for isolated migration tests"
+fi
+case "${HANDTOP_MIGRATE_SUITE:-}" in
+  "") ;;
+  trixie-testing) [ -z "${HANDTOP_MIGRATE_SOURCE:-}" ] || die "choose only one migration override" ;;
+  *) die "the only rehearsal suite is trixie-testing" ;;
+esac
 tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -qx 'anbernic,rg35xx-h' ||
   [ -n "${HANDTOP_MIGRATE_SOURCE:-}" ] || die "this is not an Anbernic RG35XX H"
 [ -x /usr/local/bin/rg35xxh-theme ] || die "this does not look like a Handtop card"
@@ -136,7 +145,36 @@ other=""
 for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
   [ -f "$f" ] || continue
   case "$f" in "$BSRC"|"$SRC"|"$TSRC") continue ;; esac
-  grep -Eqi '^[[:space:]]*(deb(-src)?[[:space:]]|URIs:).*junsulee119\.github\.io/handtop-apt' "$f" && other="$other $f"
+  # A deb822 URI can continue on the following line. Ignore disabled paragraphs and comments.
+  match=$(python3 - "$f" <<'PY'
+import re, sys
+from urllib.parse import urlsplit
+
+def addresses(path):
+    with open(path, errors="replace") as stream:
+        lines = [line for line in stream if not line.lstrip().startswith("#")]
+    if path.endswith(".sources"):
+        for stanza in re.split(r"\n[ \t]*\n", "".join(lines)):
+            fields = re.sub(r"\n[ \t]+", " ", stanza)
+            if not re.search(r"^Enabled:\s*(no|false|off|0)\s*$", fields, re.I | re.M):
+                for value in re.findall(r"^URIs:(.*)$", fields, re.I | re.M):
+                    yield from value.split()
+    else:
+        for line in lines:
+            entry = re.match(r"^\s*deb(?:-src)?\s+(?:\[[^]]*\]\s*)?(\S+)", line, re.I)
+            if entry:
+                yield entry[1]
+
+for address in addresses(sys.argv[1]):
+    uri = urlsplit(address)
+    if uri.hostname == "apt.handtop.org" or (
+            uri.hostname in ("junsulee119.github.io", "handtop.github.io")
+            and uri.path.rstrip("/").lower() == "/handtop-apt"):
+        print("yes")
+        break
+PY
+  ) || die "could not check $f for another Handtop source"
+  [ -z "$match" ] || other="$other $f"
 done
 [ -z "$other" ] || die "another source for Handtop's archive is set up:$other - remove it and run this again"
 
@@ -187,17 +225,18 @@ rm -f "$SRC" "$TSRC" "$STATE/bridge-drop.json"   # (the last: the worker's note 
 if [ -n "${HANDTOP_MIGRATE_SOURCE:-}" ]; then
   printf 'Types: deb\n%s\nTrusted: yes\n' "$HANDTOP_MIGRATE_SOURCE" | put "$BSRC"
 else
-  put "$BSRC" <<'SOURCES'
+  sed "s/^Suites: trixie-bridge$/Suites: ${HANDTOP_MIGRATE_SUITE:-trixie-bridge}/" > "$T/source" <<'SOURCES'
 # The bridge release this card moves to from Handtop v0.4.x (docs/migrate.md). Signed by the
 # Handtop archive key, fingerprint EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF. Written by
 # handtop-migrate; the update worker deletes it once the move has succeeded, and the card then
 # follows handtop.sources (trixie-stable), which the handtop-keyring package installs.
 Types: deb
-URIs: https://junsulee119.github.io/handtop-apt
+URIs: https://apt.handtop.org
 Suites: trixie-bridge
 Components: main
 Signed-By: /usr/share/keyrings/handtop-archive.asc
 SOURCES
+  put "$BSRC" < "$T/source"
 fi
 put "$PREF" <<'PREF'
 # Handtop's FFmpeg replaces Debian's packages of the same names (V4L2 request API decoders for

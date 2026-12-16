@@ -1,13 +1,19 @@
 #!/bin/bash
-# Screenshots of the Update app (and its taskbar badge) in all nine built-in themes, without real
+# Screenshots of the Update app (and its taskbar badge) in all ten built-in themes, without real
 # updates: the app runs with HANDTOP_UPDATE_FAKE (canned worker answers, src/update/handtop_update/
 # worker.py) in a headless labwc session (as tools/headless-test.sh) inside a copy of a finished
 # rootfs, with this checkout's overlay, theme system and Update app installed. Output:
 # work/screens/update/<theme>-<page>.png.
 #
 #   sudo SRC_WORK=/path/to/finished/work tools/update-app-shots.sh   (in a second checkout or worktree)
+#   tools/update-app-shots.sh --host  (unprivileged GTK pages under Xvfb, without the desktop)
 set -euo pipefail
 source "$(dirname "$(realpath "$0")")/../build/config.sh"
+if [ "${1:-}" = --host ]; then
+  mkdir -p "$WORK/screens/update"
+  exec env PYTHONPATH="$TOP/src/update:$TOP/src/theme" GDK_BACKEND=x11 GSETTINGS_BACKEND=memory \
+    xvfb-run -a python3 "$TOP/src/update/tests/host_shots.py" "$WORK/screens/update"
+fi
 source "$TOP/build/lib/chroot.sh"
 SRC_WORK="$(realpath "${SRC_WORK:?SRC_WORK: the work directory of a finished build}")"
 [ "$(realpath -m "$WORK")" != "$SRC_WORK" ] || die "WORK must be a scratch directory, not SRC_WORK"

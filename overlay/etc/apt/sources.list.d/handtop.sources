@@ -3,7 +3,7 @@
 # Shipped by the handtop-keyring package. Don't edit: the Update app's testing channel is a
 # separate file (handtop-testing.sources).
 Types: deb
-URIs: https://junsulee119.github.io/handtop-apt
+URIs: https://apt.handtop.org
 Suites: trixie-stable
 Components: main
 Signed-By: /usr/share/keyrings/handtop-archive.asc
