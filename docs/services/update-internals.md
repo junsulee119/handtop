@@ -101,6 +101,7 @@ Each one with where it's enforced. "Test" names a check in the root harnesses.
 | I19 | Published bytes are the tested bytes: one version, one set of bytes, forever | `09b` `packages.txt`, `client-test.sh`, `verify-tree.py` | repo-test, release checklist |
 | I20 | Every released Handtop version stays in the archive's index | retention decision, `repo.sh` | release checklist |
 | I21 | Before the first package change, a plan's platform package must match the card's boot ABI | `card_platform`, `check_platform`, `check_plan_platform` | update-test, migrate-test |
+| I22 | A migration installs only the bridge: while it is planned, the bridge's source is the only Handtop source (others from an unfinished move go, someone else's stops it); during the install `handtop-keyring` adds `handtop.sources` next to it (the install and a repair use the plan's frozen lists). The bridge's source goes once the move succeeded (in its journalled cleanup) or is given up (journalled in `bridge-drop.json`), and a recorded success is never turned into a failure by a cleanup error | `handtop-migrate`, `drop_bridge`, `_cleanup`, `finish` | migrate-test |
 
 ## Power cuts: where each step can stop
 
@@ -244,11 +245,13 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 **Archive** (`junsulee119/handtop-apt` on GitHub Pages; [../apt-repository.md](../apt-repository.md)):
 
 - Suites `trixie-testing` and `trixie-stable`; promotion means publishing the same aptly snapshot to stable.
+- `trixie-bridge`, from v0.6.3 on: the fixed release v0.4.x cards move to, recorded in `build/pkg/bridge.txt` with the migration script. Only `repo.sh bridge-replace` changes it; every export checks it against the record.
 - `Valid-Until` is 30 days. **Re-sign 7 days before it** (missed, every card's checks fail).
 - `verify-tree.py` checks the signed tree, and `export.sh` copies it into the Pages checkout and checks it again:
   - signatures, fields and validity;
   - every listed index form with its SHA256 and SHA512 by-hash objects;
-  - every pool file, nothing extra, and the signed migration files.
+  - every pool file, nothing extra, and the signed migration files;
+  - with the bridge record, the bridge and the migration script as recorded.
 - `client-test.sh` checks the live site with a cold apt: the bytes and the versions a card picks.
 - Pages caches up to 10 minutes: a check right after a push can still see the old index.
 
@@ -261,8 +264,8 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 3. root round on the release build;
 4. testing;
 5. device tests;
-6. stable plus migration files;
-7. the literal command on stock v0.4.0 and v0.4.1 cards;
+6. stable (and, when the bridge is made or replaced, the bridge with the migration files);
+7. only then: the literal command on a stock v0.4.x card;
 8. push the tag, GitHub release.
 
 ## Tests
@@ -272,13 +275,14 @@ Before `consented`, any stop puts everything back (`undo`), and the next run put
 | `tools/ci-checks.sh` | anywhere | syntax, shellcheck, py_compile, unit tests | every change |
 | `tools/apt/repo-test.sh` | anywhere with aptly + gpg | sign, export, verify-tree, client-test (good and bad trees) | archive tools |
 | `tools/update-test.sh` (+ `divert-test.sh`) | root, build server, a finished build's rootfs | the worker and recovery in a chroot: plans, damaged files, cuts, replays, rollback, joypad requests, channels | worker, recovery, packaging |
-| `tools/migrate-test.sh` | root, build server, a released v0.4.x image | the bootstrap and the migration on each image: refusals, undo, killed runs, kept plans, repair, later edits, holds, units | migration |
+| `tools/migrate-test.sh` | root, build server, a released v0.4.x image | the bootstrap and the migration on each image, onto the bridge once it is published: refusals, undo (an older script's too), killed runs, other Handtop sources, kept plans, repair, later edits, holds, units, the switch to `trixie-stable` and the first update after it | every release |
+| `tools/jump-test.sh` | root, build server, a released image (v0.6.3) and the published tree | an update over several releases, `handtop=previous` and forward again | every release from v0.6.4 |
 | `tools/update-device-archive.sh` | root, build server | two releases (`r1`, `r2` = `+t2`) to serve on the LAN for a device test | device tests |
 | Device | the handheld | everything the chroot can't: real maintenance boots and power cuts, the FAT, the screen, battery, joypad | every release |
 
 **Facts about the harnesses:**
 
-- **One build server runs them in parallel** (both migrate tests plus update-test, about 45 minutes). Each uses its own `WORK` folder. The round is done only when every suite has printed its result, not when the first one does.
+- **One build server runs them in parallel** (both migrate tests, update-test and the jump test). Each uses its own `WORK` folder. The round is done only when every suite has printed its result, not when the first one does.
 - **Chroot binds** of `/dev`, `/dev/pts` and `/sys` must be `rslave`. With shared propagation, a test's unmount once took away the build server's own `/dev/pts`. `chroot_umount` refuses to unmount below a `/dev` that still propagates.
 - **A run that finds mounts left by another refuses.** Wait for the other run's cleanup.
 - **Kill only your own processes.** A test that kills processes must filter by `/proc/PID/root`: the parallel run executes the same script.

@@ -5,6 +5,10 @@ app don't know their Handtop files. This one-time step moves such a card onto Ha
 it gets updates from **Apps → Update** from then on, without reflashing. Cards flashed with v0.5.0 or
 later don't need it.
 
+The move always installs the same release, v0.6.3 (the *bridge*), whatever the newest release is. The
+first update afterwards, in Apps → Update, brings the card to the newest release in one step, however
+many releases lie between.
+
 **Kept:** Wi-Fi networks and passwords, the home folder, the apps' settings (themes, Controls profiles,
 media), SSH keys and the SSH choice, Tailscale, the services you turned on or off (except the two recovery
 units, which the move links again so recovery works without a screen), your own packages and holds. (The holds v0.4.x put on its FFmpeg libraries are released: Handtop's FFmpeg packages replace them.)
@@ -40,8 +44,11 @@ the signed script, not the downloaded key file.
    partition's `rootfix.cpio` must be there and be that release's (DDR3 or DDR4). A card that mixes releases is
    refused: changed files couldn't be told apart, so reflashing the newest image for your model ([flashing.md](flashing.md)) is safer. Anything else: it stops
    and changes nothing.
-2. **Adds** Handtop's archive key, package source and FFmpeg pin (the files the `handtop-keyring`
-   package ships), and takes the update helper out of the release's `handtop-core` package.
+2. **Adds** Handtop's archive key and FFmpeg pin (as the `handtop-keyring` package ships them) and a
+   package source for the bridge release only (`handtop-bridge.sources`), and takes the update helper
+   out of that release's `handtop-core` package. Handtop sources an earlier, unfinished move left on the
+   card go for now (they come back if you say no); a source for Handtop's archive that someone else set
+   up stops it before anything changes.
 3. **Plans and downloads** everything and checks each file's SHA-256 against the signed indexes. It
    names the card it found (release and DDR3 / DDR4) and lists what you changed:
    - a **config file** you edited (in `/etc`) stays as you made it; Handtop's new version goes next to
@@ -54,6 +61,9 @@ the signed script, not the downloaded key file.
    helper's files; nothing was installed.
 5. **Restarts** into the maintenance boot: text on the screen, no desktop, a few minutes. A power cut
    resumes at the next start. Then the desktop starts as usual, and Apps → Update shows the result.
+6. **Follows `trixie-stable`** from then on: the install brings `handtop.sources` with
+   `handtop-keyring`, and once it has succeeded the bridge's source is removed. Apps → Update then offers
+   the newest release.
 
 During the install it also writes `/etc/handtop/boot-abi` and `/etc/handtop/model`, adds
 `recovery.txt` to the boot partition, and on a v0.4.0 card turns the old active
@@ -61,7 +71,7 @@ During the install it also writes `/etc/handtop/boot-abi` and `/etc/handtop/mode
 `rg35xxh-input.conf.v0.4.0`; a file you edited stays as it is).
 
 `handtop=previous` in `recovery.txt` can't go back to v0.4.x (it had no packages): it goes back to the
-release the move installed, from the first update after the move on (tested on a real v0.4.1 card).
+release the move installed (the bridge), from the first update after the move on.
 
 ## If something goes wrong
 
@@ -75,8 +85,8 @@ release the move installed, from the first update after the move on (tested on a
 - A file you change after answering yes (for example between two attempts) keeps your version: a config
   file stays as you made it (Handtop's next to it as `.dpkg-dist`), another file is saved in
   `/var/backups/handtop-migrate` as `<name>.changed-after-plan`. The result lists them.
-- To give a kept move up instead: `sudo /usr/local/sbin/handtop-update abandon-migration` (the plan and
-  downloads go, FFmpeg is held again as before). Packages it already installed stay; if the card doesn't
+- To give a kept move up instead: `sudo /usr/local/sbin/handtop-update abandon-migration` (the plan,
+  downloads and the bridge's source go, FFmpeg is held again as before). Packages it already installed stay; if the card doesn't
   work properly then, flash the newest image for your model ([flashing.md](flashing.md)).
 - A power cut before you answered: the next run of the command first puts back what the interrupted run
   changed, then starts over. What happened is in the log on the
@@ -94,9 +104,20 @@ release the move installed, from the first update after the move on (tested on a
   comparing its Handtop files with `overlay/usr/local/share/handtop/releases.tsv`, made by
   `tools/release-data.py` from the release images' file lists (`tools/image-manifest.sh`). A new
   migratable release needs its images added there.
-- Publishing: `tools/apt/repo.sh migrate` puts the script and the public key in `public/migrate/`,
-  `tools/apt/sign.sh` signs it (detached), `tools/apt/export.sh` copies it to `handtop-apt`. The
-  migration installs `handtop` from `trixie-stable`, so publish the release there first.
+- The bridge: `trixie-bridge`, published once at v0.6.3's promotion together with this script, and
+  recorded in `build/pkg/bridge.txt` ([apt-repository.md](apt-repository.md#the-bridge)). From then on the
+  script and the bridge are frozen: CI refuses a changed script, export refuses a changed bridge. A fix
+  to either is `repo.sh bridge-replace`, a step of its own ([apt-repository.md](apt-repository.md#the-bridge)),
+  and the full test below again, on hardware too. Until the bridge
+  is published, the published script is still the previous one, which installs from `trixie-stable`.
+- Publishing: `tools/apt/repo.sh publish <snapshot> trixie-bridge` puts the bridge, the script and the
+  public key in place; `tools/apt/sign.sh` signs them (the script with a detached signature),
+  `tools/apt/export.sh` copies them to `handtop-apt`.
 - Test: `tools/migrate-test.sh <image.img.xz>` (root, build server, second checkout, after
-  `tools/update-device-archive.sh`) moves a chroot copy of a release image with one edited config
-  file and one edited Handtop file; then the real thing on a freshly flashed card.
+  `tools/update-device-archive.sh`) moves a chroot copy of a v0.4.x image with one edited config
+  file and one edited Handtop file onto the bridge (`HANDTOP_ARCHIVE_TREE`: a copy of the published
+  archive), then updates it to the release being built. It runs every release: the bridge stays, but
+  Debian's packages the move also installs keep changing. When the bridge is made or replaced: the real
+  command on a freshly flashed card too.
+- The first update after the move jumps from the bridge to the newest release: `tools/jump-test.sh
+  <v0.6.3 image>` tests that jump, going back and forward again, every release.

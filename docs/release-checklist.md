@@ -77,30 +77,32 @@ packages, so testers update through the same archive.
 - [ ] RG35XX H regression check against the previous release's image (DDR4 and DDR3): `tools/image-diff.py <old> <new> --allow ports/testing/rg35xx-h-allow.txt --package-updates`. Every `[unallowed]` line is explained before going on (fixed, or added to the allow list with a reason); the "Package updates" summary goes into the notes' "what was tested" if it carries security fixes.
 - [ ] Virtual test on the release rootfs, as root on the build host ([virtual-test.md](virtual-test.md)): `sudo tools/virtual-test.sh --model all --all-themes` passes (every model, every theme); this is all the testing a "Test required" model gets before release.
 - [ ] The build's own gates passed (every step stops on a failed check; read the end of the log). `09b` checked each diverted file's Debian copy (`<path>.debian`).
-- [ ] Root test round on the release commit: `tools/update-device-archive.sh`, `tools/migrate-test.sh` (v0.4.0, v0.4.1), `tools/update-test.sh` (includes `divert-test.sh`); `tools/apt/repo-test.sh`.
+- [ ] Root test round on the release commit: `tools/update-device-archive.sh`, `tools/migrate-test.sh` (v0.4.0, v0.4.1; once the bridge is published, onto it with `HANDTOP_ARCHIVE_TREE=<published tree>`, then an update to this release), `tools/update-test.sh` (includes `divert-test.sh`), from v0.6.4 on `tools/jump-test.sh <v0.6.3 image>` (the update every migrated card makes first, back and forward again); `tools/apt/repo-test.sh`.
 
 ## Testing suite
 - [ ] `repo.sh add` the packages in `packages.txt` that the archive doesn't have yet: Handtop's, and FFmpeg's only when this build made them (`04c`'s log says "not published yet: building it"). A published FFmpeg version is downloaded by the build, so it is already in the archive with these bytes, and adding it again is refused.
-- [ ] `repo.sh snapshot`, `repo.sh publish <snapshot> trixie-testing`; the signer runs `sign.sh`; `export.sh --nonempty trixie-testing <checkout>` (no `--with-migrate` here: the migration script is staged and signed at the stable step, so this export keeps verifying the one already published); commit and push; wait for Pages.
+- [ ] `repo.sh snapshot`, `repo.sh publish <snapshot> trixie-testing`; the signer runs `sign.sh`; `export.sh --nonempty trixie-testing <checkout>` (once the bridge is recorded, every export checks the bridge and the migration files by itself; before that, no `--with-migrate` here: the published script is kept and verified as it is); commit and push; wait for Pages.
 - [ ] `client-test.sh <url> trixie-testing <packages.txt>`: every package downloads from testing and is the published bytes.
 - [ ] Record the snapshot name and the handtop-apt commit.
 
 ## On the device (from testing)
 - [ ] Flash the DDR4 image: first boot (desktop, Wi-Fi import, Bluetooth), the tests each merged PR listed for the device ([hardware-safety.md](hardware-safety.md)), Apps → Update → "up to date" on stable.
 - [ ] DDR3 too when the release touches anything memory- or boot-related (or a community tester; say so in the notes if not tested).
-- [ ] An update from the previous release on a card (flashed and, while v0.4.x cards migrate, migrated), then `handtop=previous` back to it and forward again.
-- [ ] **First release of a new minor version** (v0.7.0, v0.8.0, …): also an update from an older build, for example the first release of the previous minor version, to cover a jump over several releases.
+- [ ] An update from the previous release on a flashed card, then `handtop=previous` back to it and forward again. (A jump over several releases, from the bridge, is the root round's `jump-test.sh`.)
 - [ ] `joypad=previous` alone, then `joypad=current` alone: each restarts once and the expected driver is loaded.
 
 ## Stable suite
-- [ ] `repo.sh publish <same snapshot> trixie-stable`; while v0.4.x cards migrate also `repo.sh migrate` (stages this commit's script, unsigned); the signer runs `sign.sh` (suites and `migrate/`); `export.sh --with-migrate --nonempty trixie-stable --nonempty trixie-testing <checkout>` (the published script must now be this commit's); commit and push; wait for Pages.
+- [ ] `repo.sh publish <same snapshot> trixie-stable`; only when the bridge is made (below), also `repo.sh publish <same snapshot> trixie-bridge`; the signer runs `sign.sh`; `export.sh --nonempty trixie-stable --nonempty trixie-testing <checkout>`; commit and push; wait for Pages.
 - [ ] `client-test.sh <url> trixie-stable <packages.txt>`.
 
-## Migration command (while v0.4.x cards migrate)
-- [ ] After stable is live: the literal one-line command from `docs/migrate.md`, unchanged, on a stock v0.4.0 and a stock v0.4.1 card: expected fingerprint, versions from stable, data kept, recovery works afterwards. Keep the card logs.
+## The bridge (only when it is made, v0.6.3, or replaced)
+v0.4.x cards move to `trixie-bridge` ([migrate.md](migrate.md), [apt-repository.md](apt-repository.md#the-bridge)). Other releases skip this section: the root round's `migrate-test.sh` and `jump-test.sh` cover the bridge for them.
+- [ ] Before the stable step: on the RG35XX H, a stock v0.4.1 card (v0.4.0 too when one is at hand) moved with the bridge's `handtop-migrate` (for a replacement: the new one, from its branch), `HANDTOP_MIGRATE_SOURCE` pointing at `trixie-testing`: data kept, the bridge's source gone and `handtop.sources` on `trixie-stable` afterwards, recovery works.
+- [ ] At the stable step: `repo.sh publish <same snapshot> trixie-bridge` stages the checkout's script and writes `build/pkg/bridge.txt`; after signing, the export checks the bridge and `migrate/` against it. `client-test.sh <url> trixie-bridge <packages.txt>`. Commit `bridge.txt` to `main`. For a replacement: apply the new script to the release checkout only now, run `repo.sh bridge-replace <same snapshot>`, and commit the script and `bridge.txt` together ([apt-repository.md](apt-repository.md#the-bridge)).
+- [ ] After it is live: the literal one-line command from `docs/migrate.md`, unchanged, on a stock v0.4.1 card (v0.4.0 too when one is at hand): expected fingerprint, Handtop at the bridge's version, data kept, recovery works afterwards, Apps → Update works. Keep the card logs.
 
 ## Publish
-- [ ] Push the tag; GitHub release with the supported models' images, their `.sha256` and `packages.txt`; title and notes as above (with the migration command and the archive fingerprint while v0.4.x cards migrate).
+- [ ] Push the tag; GitHub release with the supported models' images, their `.sha256` and `packages.txt`; title and notes as above (with the migration command and the archive fingerprint: they lead to the bridge).
 - [ ] The "Test required" pre-release (above), if any model isn't supported yet: marked **pre-release**, notes and images as above; `ports/README.md` and each model's page name the new images.
 - [ ] Check the published release: it is "Latest", not a draft or pre-release, and the assets' SHA-256 (GitHub shows them) match the build.
 - [ ] Release picture, if any, committed to `media/` and shown in the README; the notes link it from `main`.
