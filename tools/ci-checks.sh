@@ -115,6 +115,13 @@ if "Suites: trixie-stable" not in main or \
         fields(block("SOURCES")) != [l.replace("Suites: trixie-stable", "Suites: trixie-bridge") for l in main]:
     sys.exit(1)
 MIG
+# handtop-recovery writes boot-files/recovery.txt back after acting on a request: the same text
+python3 - <<'REC' || bad "handtop-recovery's TEMPLATE differs from boot-files/recovery.txt"
+import ast, sys
+tree = ast.parse(open("overlay/usr/local/sbin/handtop-recovery").read())
+t = [n.value.value for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TEMPLATE"]
+sys.exit(0 if t == [open("boot-files/recovery.txt").read()] else 1)
+REC
 if /usr/bin/python3 -c 'import gi; gi.require_version("GdkPixbuf", "2.0"); import pytest' 2>/dev/null; then
   /usr/bin/python3 -m pytest -q -p no:cacheprovider src/theme/tests/test_gdk.py || bad "pytest (src/theme, GdkPixbuf)"
 else

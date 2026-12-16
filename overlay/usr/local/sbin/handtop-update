@@ -1423,18 +1423,19 @@ def identify(data):
     if mine and have_mine < 0.98 or theirs and have_theirs > 0:
         raise Fail("this card mixes files of more than one Handtop release (%s's own files: %d%% there; "
                    "other releases' own files: %d%% there), so changed files can't be told apart: "
-                   "nothing changed; flash v0.5.0 instead" % (rel, 100 * have_mine, 100 * have_theirs))
+                   "nothing changed; flash the newest image for your model instead (docs/flashing.md)"
+                   % (rel, 100 * have_mine, 100 * have_theirs))
     if not os.path.ismount(FAT):
         raise Fail("the boot partition is not mounted (%s)" % FAT)
     have = card_value(FAT + "/rootfix.cpio")
     variants = data[rel].get(FAT + "/rootfix.cpio", {})
     if not have or have[0] != "f" or not variants:          # missing = no evidence (review 2026-11-26 #65)
         raise Fail("this card's boot partition has no rootfix.cpio to recognise it by: nothing changed; flash "
-                   "v0.5.0 instead")
+                   "the newest image for your model instead (docs/flashing.md)")
     var = next((v for v, tv in variants.items() if tv == have and v != "*"), None)
     if var is None and variants.get("*") != have:
-        raise Fail("this card's boot partition (rootfix.cpio) is not %s's: nothing changed; flash v0.5.0 "
-                   "instead" % rel)
+        raise Fail("this card's boot partition (rootfix.cpio) is not %s's: nothing changed; flash the newest "
+                   "image for your model instead (docs/flashing.md)" % rel)
     return rel, var, share
 
 
@@ -2352,7 +2353,8 @@ def cmd_abandon_migration():
         forget_plan()
         drop_bridge()
         out({"ok": True, "abandoned": mig["id"], "had_started": started,
-             "note": "packages it already installed stay; if the card doesn't work, flash v0.5.0" if started else ""})
+             "note": "packages it already installed stay; if the card doesn't work, flash the newest image for your "
+                     "model" if started else ""})
         return 0
 
 
