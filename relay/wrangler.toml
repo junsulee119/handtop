@@ -34,8 +34,8 @@ database_id = "a7a7f8c5-786b-4250-b348-09eb381d533f"
 name = "handtop-report-staging"
 
 [env.staging.vars]
-GITHUB_REPO = "junsulee119/handtop-report-test"
-GITHUB_APP_BOT = "handtop-reporter[bot]"
+GITHUB_REPO = "Handtop/handtop-report-test"
+GITHUB_APP_BOT = "handtop-report-bot[bot]"
 MODELS = "rg35xx-h,rg35xx-sp,rg40xx-v,rgcubexx"
 API_RETIRED = "false"
 
