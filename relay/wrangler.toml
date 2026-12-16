@@ -20,8 +20,8 @@ invocation_logs = false
 name = "handtop-report"
 
 [env.production.vars]
-GITHUB_REPO = "junsulee119/handtop"
-GITHUB_APP_BOT = "handtop-reporter[bot]"
+GITHUB_REPO = "Handtop/handtop"
+GITHUB_APP_BOT = "handtop-report-bot[bot]"
 MODELS = "rg35xx-h,rg35xx-sp,rg40xx-v,rgcubexx"
 API_RETIRED = "false"
 
