@@ -331,7 +331,7 @@ def test_rotation_only_enables_test_and_keep(monkeypatch):
     display.end_test(st, display.confirm_click("keep", 1))
     assert not ext["enabled"]
     assert st["kept"]
-    assert st["notice"] == "Kept. Close or pick a layout to use the monitor."
+    assert st["notice"] == "Kept. Close to use it on the monitor."
     assert display.saved_settings(ext) == ("1920x1080@60.000", "90")
     monkeypatch.setattr(display, "mode", lambda: "extend")
     applied = display.apply()
@@ -558,3 +558,60 @@ def test_missing_notify_send_does_not_raise(monkeypatch):
         raise FileNotFoundError(cmd[0])
     monkeypatch.setattr(display.subprocess, "run", run)
     display.notify("hello")
+
+
+def test_cards_rotation_and_mode_only_select_until_apply(monkeypatch):
+    ext = monitor(1920, 1080)
+    calls = simulated_compositor(monkeypatch, ext, handheld())
+    st = picker_state(ext)
+    finished = []
+    display.select_card(st, display.MODES.index("mirror"))
+    assert display.layout_of(st) == "mirror" and st["current"] == "extend"
+    assert display.pending(st) == ("mirror", None)
+    assert display.pending_text(st) == "Mirror"
+    assert not calls and not Path(display.MODES_FILE).exists()    # selecting changes nothing
+    display.select_card(st, display.MODES.index("extend"))         # the layout in use: nothing pending
+    assert display.pending(st) == (None, None) and display.pending_text(st) == ""
+    display.select_card(st, display.MODES.index("monitor"))
+    display.apply_selection(st, finished.append)
+    assert finished == ["monitor"] and not calls                  # a layout alone applies without a test
+
+
+def test_mirror_selection_ignores_rotation(monkeypatch):
+    ext = monitor(1920, 1080, transform="90")
+    simulated_compositor(monkeypatch, ext, handheld())
+    st = picker_state(ext)
+    assert st["rotation"] == "90"
+    display.select_card(st, display.MODES.index("mirror"))
+    assert st["rotation"] == "normal" and st["rotation_sel"] is None and display.candidate(st) is None
+    display.select_card(st, display.MODES.index("extend"))
+    assert st["rotation"] == "90"
+
+
+def test_apply_with_a_rotation_tests_first_and_finishes_only_on_keep(monkeypatch):
+    ext = monitor(1920, 1080)
+    simulated_compositor(monkeypatch, ext, handheld())
+    st = picker_state(ext)
+    finished = []
+    display.select_card(st, display.MODES.index("monitor"))
+    st["rotation_sel"] = "90"
+    assert display.pending_text(st) == "Monitor only, rotated 90°"
+    display.apply_selection(st, finished.append)
+    assert st["confirm"]["transform"] == "90" and not finished      # the test runs first
+    assert not display.finish_after_test(st, display.end_test(st, False), finished.append)
+    assert not finished and display.pending(st)[0] == "monitor"     # switched back: still selected
+    st["rotation_sel"] = "90"
+    display.apply_selection(st, finished.append)
+    assert display.finish_after_test(st, display.end_test(st, True), finished.append)
+    assert finished == ["monitor"] and display.saved_settings(ext) == ("1920x1080@60.000", "90")
+
+
+def test_test_button_keep_does_not_close(monkeypatch):
+    ext = monitor(1920, 1080)
+    simulated_compositor(monkeypatch, ext, handheld())
+    st = picker_state(ext)
+    finished = []
+    st["rotation_sel"] = "180"
+    display.test_mode(st)                                          # Test, not Apply
+    assert not display.finish_after_test(st, display.end_test(st, True), finished.append)
+    assert not finished and display.pending(st) == (None, None)
