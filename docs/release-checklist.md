@@ -27,7 +27,7 @@ Every release, whatever its type:
 
 - **Title:** `Handtop vX.Y.Z — <what's new in a few words>`, e.g. "Handtop v0.5.0 — Updates without reflashing".
 - **Notes, in this order** (`release/handtop-vX.Y.Z-release-notes.md` in the maintainer's folder):
-  1. the picture, if there is one, linked from `main` (`https://raw.githubusercontent.com/junsulee119/handtop/main/media/...`);
+  1. the picture, if there is one, linked from `main` (`https://raw.githubusercontent.com/Handtop/handtop/main/media/...`);
   2. one sentence on what the release is;
   3. **how to get it:**
      - from the previous release: Apps → Update;

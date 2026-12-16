@@ -42,7 +42,7 @@ Mark each step **works**, **doesn't work**, **not tested**, or "not on this mode
     - External Controller: try one mode (Bluetooth or USB) with a phone, PC or console.
     - Vibration: Controls → Pointer & more → move the vibration slider; it buzzes (if your model has a motor).
     - Apps → Update: says it's up to date.
-12. **Test report.** Fill in the [Test report form](https://github.com/junsulee119/handtop/issues/new?template=test-report.yml)
+12. **Test report.** Fill in the [Test report form](https://github.com/Handtop/handtop/issues/new?template=test-report.yml)
     with the image file name and its SHA-256, your results, and links to the problems you reported.
 
 Thank you! Every report moves your model a step closer to "supported" ([ports/README.md](../README.md)).

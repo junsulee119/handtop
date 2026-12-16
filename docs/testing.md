@@ -36,7 +36,7 @@ have one of them, you can help make it work, and it only takes an evening.
 
 ### 1. Pick the right image
 
-- Open the [releases page](https://github.com/junsulee119/handtop/releases) and the newest
+- Open the [releases page](https://github.com/Handtop/handtop/releases) and the newest
   **"Test required"** pre-release.
 - Download the image named for your model: `handtop-<date>-<version>-<model>.img.xz`
   (`rg35xx-sp`, `rg40xx-v`, `rgcubexx`) and its `.sha256` file.
@@ -70,12 +70,12 @@ Put the card in the first slot (TF1) and power on. The first boot takes longer. 
 One report per problem. Ideas are welcome too: **Suggest a feature**.
 
 If the handheld doesn't get as far as the desktop, use the
-[Problem report form](https://github.com/junsulee119/handtop/issues/new?template=problem.yml)
+[Problem report form](https://github.com/Handtop/handtop/issues/new?template=problem.yml)
 from a phone or PC, and say what you saw on the screen.
 
 ### 5. Send your test report
 
-Fill in the [Test report form](https://github.com/junsulee119/handtop/issues/new?template=test-report.yml):
+Fill in the [Test report form](https://github.com/Handtop/handtop/issues/new?template=test-report.yml):
 the image file name and SHA-256, a result for each feature, and links to the problems you
 reported. "Not tested" is fine; only report what you tried.
 

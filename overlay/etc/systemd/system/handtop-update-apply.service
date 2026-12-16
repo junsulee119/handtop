@@ -1,6 +1,6 @@
 [Unit]
 Description=Install the downloaded Handtop update (maintenance boot)
-Documentation=https://github.com/junsulee119/handtop/blob/main/docs/services/update.md
+Documentation=https://github.com/Handtop/handtop/blob/main/docs/services/update.md
 # Runs only in systemd's offline-update boot (system-update.target, entered while the
 # /system-update link exists): no session, no input daemon, no controller modes, no radios needed.
 DefaultDependencies=no

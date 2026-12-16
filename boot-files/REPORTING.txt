@@ -11,7 +11,7 @@ Reporting a problem before the Handtop desktop starts
    user names, home paths, file names, passwords and other private
    details wherever they appear. If a line is unclear, leave it out.
 
-3. Use https://github.com/junsulee119/handtop/issues/new to open an
+3. Use https://github.com/Handtop/handtop/issues/new to open an
    issue. Include the Handtop version and device model if you know
    them, what you saw before the desktop failed, and the relevant
    lines from the edited copy. The issue is public. Eject the card

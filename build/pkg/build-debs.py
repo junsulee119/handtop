@@ -29,7 +29,7 @@ _spec = importlib.util.spec_from_file_location("audit", os.path.join(HERE, "audi
 audit = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(audit)
 
-MAINTAINER = "Handtop <https://github.com/junsulee119/handtop>"
+MAINTAINER = "Handtop <https://github.com/Handtop/handtop>"
 DESCRIPTIONS = {
     "handtop-core": ("Handtop: input daemon, Controls, system services and helpers",
                      "Hardware-facing part of Handtop for H700 handhelds: the input daemon and its\n"
@@ -275,7 +275,7 @@ def build(root, outdir, version, pkg, paths, unit_policy):
     short, long_ = DESCRIPTIONS[pkg]
     arch = "all" if pkg == "handtop-profiles" else "arm64"
     control = ("Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: %s\nSection: misc\n"
-               "Priority: optional\nInstalled-Size: %d\n%sHomepage: https://github.com/junsulee119/handtop\n"
+               "Priority: optional\nInstalled-Size: %d\n%sHomepage: https://github.com/Handtop/handtop\n"
                "Description: %s\n %s\n") % (pkg, version, arch, MAINTAINER, size // 1024 + 1,
                                             ("Depends: %s\n" % ", ".join(deps)) if deps else "", short, long_)
     d = os.path.join(tree, "DEBIAN")

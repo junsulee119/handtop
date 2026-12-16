@@ -1,6 +1,6 @@
 [Unit]
 Description=Act on recovery.txt on the boot partition (Handtop recovery)
-Documentation=https://github.com/junsulee119/handtop/blob/main/docs/services/update.md
+Documentation=https://github.com/Handtop/handtop/blob/main/docs/services/update.md
 # Early, before the session and the input daemon; it restarts once when it changed something.
 DefaultDependencies=no
 After=local-fs.target

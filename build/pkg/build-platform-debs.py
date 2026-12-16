@@ -22,8 +22,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MAINT = "Handtop <https://github.com/junsulee119/handtop>"
-HOME = "https://github.com/junsulee119/handtop"
+MAINT = "Handtop <https://github.com/Handtop/handtop>"
+HOME = "https://github.com/Handtop/handtop"
 JOYPAD = "rocknix-joypad/rocknix-singleadc-joypad.ko"
 
 

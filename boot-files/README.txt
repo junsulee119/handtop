@@ -25,4 +25,4 @@ Do not edit KERNEL, dtb*.img or extlinux\ unless you know what you are doing.
 Disclaimer: Handtop is an unofficial hobby project, not affiliated with or endorsed by
 Anbernic, ROCKNIX, Nintendo, Microsoft or anyone else named; product names are trademarks of
 their owners. It comes "as is", without warranty: use it at your own risk (full text: README
-on https://github.com/junsulee119/handtop).
+on https://github.com/Handtop/handtop).

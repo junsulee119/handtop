@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: >-
-        Thank you for testing! Go through the [tester checklist](https://github.com/junsulee119/handtop/blob/main/ports/testing/checklist.md)
+        Thank you for testing! Go through the [tester checklist](https://github.com/Handtop/handtop/blob/main/ports/testing/checklist.md)
         on your handheld, then fill this in. Problems you found go in their own reports (Apps → Reporter on
         the handheld, or the Problem report form); link them below. This issue is public.
   - type: dropdown
