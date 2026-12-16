@@ -1,58 +1,65 @@
 #!/bin/bash
-# Checks the live repository like a client would: apt-get update against <url> with a throwaway
-# state directory, the published key, and every suite (the bridge too once this checkout records it,
-# build/pkg/bridge.txt); fails on any signature or expiry error.
-#   bash tools/apt/client-test.sh https://junsulee119.github.io/handtop-apt [SUITE PACKAGES]
-# With SUITE and a build's package list (work/pkg/packages.txt from 09b): every package listed there is
-# downloaded from that suite alone, at its exact version, and must be the same bytes the image was
-# built and tested with (review 2026-11-26 #77, #81).
+# Compare the deployed bytes with the verified publication, then use cold APT state per suite.
+#   client-test.sh ROLE STAGE STABLE_MANIFEST TESTING_MANIFEST [BRIDGE_MANIFEST]
+#   client-test.sh --local CHECKOUT ...    offline rehearsal only
 set -euo pipefail
-URL="${1:?usage: client-test.sh <url> [SUITE PACKAGES]}"
-SUITE="${2:-}"; SUMS="${3:-}"
-APT_HOME="${HANDTOP_APT_HOME:-$HOME/.handtop-apt}"
-SUITES="trixie-stable trixie-testing"
-[ ! -f "${HANDTOP_BRIDGE_RECORD:-$(dirname "$(realpath "$0")")/../../build/pkg/bridge.txt}" ] || SUITES="$SUITES trixie-bridge"
-T=$(mktemp -d)
-trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/etc/apt/sources.list.d" "$T/etc/apt/preferences.d" "$T/state/lists/partial" "$T/cache/archives/partial" "$T/keys"
-gpg --dearmor < "$APT_HOME/handtop-archive-public.asc" > "$T/keys/handtop.gpg"
-cat > "$T/etc/apt/sources.list.d/handtop.sources" <<SRC
-Types: deb
-URIs: $URL
-Suites: $SUITES
-Components: main
-Architectures: arm64
-Signed-By: $T/keys/handtop.gpg
+export LC_ALL=C
+TOP=$(cd "$(dirname "$(realpath "$0")")/../.." && pwd)
+die() { echo "client-test: $*" >&2; exit 1; }
+source "$TOP/tools/apt/delivery.sh"
+local_tree=
+if [ "${1:-}" = --local ]; then local_tree=$(realpath -e "$2"); shift 2; fi
+[ "$#" -ge 4 ] || die "usage: client-test.sh ROLE STAGE STABLE TESTING [BRIDGE]"
+archive_init
+archive_lock
+select_site "$1" "$2"
+shift 2
+[ "$#" = "${#SUITES[@]}" ] || die "expected one manifest per suite: ${SUITES[*]}"
+verify_source
+if [ -n "$local_tree" ]; then
+	verify_tree "$local_tree" --checkout
+	URL="file:$local_tree"
+else
+	if [ "$ROLE" = official ]; then URL=https://apt.handtop.org; else URL=https://junsulee119.github.io/handtop-apt; fi
+	baseline=6efcae645028c86ff4e457a1b2330d72bf88a0b90be576a83271c9282aeca497
+	if [ "$STAGE" != current ]; then
+		[ "$(sha256sum < "$1" | cut -d' ' -f1)" = "$baseline" ] || die "expected the published v0.6.2 manifest"
+		if [ "$STAGE" = seed ]; then cmp "$1" "$2" || die "both seed channels require v0.6.2"; fi
+	fi
+fi
+python3 "$TOP/tools/apt/probe.py" "$TREE" "$URL" "$KEY" "${SUITES[@]}"
+gpg --homedir "$G" --batch --dearmor < "$KEY" > "$G/key.gpg"
+for suite in "${SUITES[@]}"; do
+	sums=$1; shift
+	[ -s "$sums" ] || die "no manifest: $sums"
+	T="$G/$suite"
+	mkdir -p "$T/etc/sources.list.d" "$T/etc/preferences.d" "$T/lists/partial" "$T/cache/archives/partial" "$T/dl"
+	cp "$TOP/overlay/etc/apt/preferences.d/handtop.pref" "$T/etc/preferences.d/"
+	: > "$T/status"
+	cat > "$T/etc/sources.list" <<SRC
+deb [arch=arm64 signed-by=$G/key.gpg] $URL $suite main
 SRC
-: > "$T/etc/apt/sources.list"
-out=$(apt-get -o Dir::Etc="$T/etc/apt" -o Dir::State="$T/state" -o Dir::Cache="$T/cache" \
-	-o Dir::Etc::SourceList="$T/etc/apt/sources.list" -o APT::Architecture=arm64 \
-	-o Debug::NoLocking=1 update 2>&1) && rc=0 || rc=$?
-echo "$out"
-if [ "$rc" != 0 ] || echo "$out" | grep -E -q '^(W|E):|NO_PUBKEY|not signed|expired|invalid'; then
-	echo "client-test: FAILED" >&2; exit 1
-fi
-if [ -n "$SUITE" ]; then
-	[ -s "$SUMS" ] || { echo "client-test: no $SUMS" >&2; exit 1; }
-	sed -i "s/^Suites: .*/Suites: $SUITE/" "$T/etc/apt/sources.list.d/handtop.sources"
-	# The card's own pins (handtop-keyring's file): what apt picks there is what cards get (#96).
-	cp "$(dirname "$(realpath "$0")")/../../overlay/etc/apt/preferences.d/handtop.pref" "$T/etc/apt/preferences.d/"
-	find "$T/state/lists" -maxdepth 1 -type f -delete
-	A=(-o Dir::Etc="$T/etc/apt" -o Dir::State="$T/state" -o Dir::Cache="$T/cache"
-	   -o Dir::Etc::SourceList="$T/etc/apt/sources.list" -o APT::Architecture=arm64 -o Debug::NoLocking=1)
-	apt-get "${A[@]}" -qq update >/dev/null 2>&1 || { echo "client-test: update of $SUITE alone failed" >&2; exit 1; }
-	mkdir -p "$T/dl"; n=0; badn=0
-	while read -r pkg ver _arch sum; do
-		if ! (cd "$T/dl" && apt-get "${A[@]}" -qq download "$pkg=$ver" </dev/null >/dev/null 2>&1); then
-			echo "client-test: $pkg $ver not downloadable from $SUITE" >&2; badn=$((badn+1)); continue
-		fi
-		got=$(sha256sum "$T/dl/"*.deb | cut -d' ' -f1); find "$T/dl" -type f -delete
-		[ "$got" = "$sum" ] || { echo "client-test: $pkg $ver from $SUITE is not the tested package" >&2; badn=$((badn+1)); }
-		cand=$(apt-cache "${A[@]}" policy "$pkg" </dev/null 2>/dev/null | sed -n 's/^  Candidate: //p')
-		[ "$cand" = "$ver" ] || { echo "client-test: in $SUITE a card would install $pkg $cand, not the tested $ver" >&2; badn=$((badn+1)); }
+	A=(-o Dir::Etc="$T/etc" -o Dir::State="$T" -o Dir::State::status="$T/status" -o Dir::Cache="$T/cache"
+	   -o APT::Architecture=arm64 -o Debug::NoLocking=1 -o APT::Update::Error-Mode=any
+	   -o Acquire::https::AllowRedirect=false -o Acquire::http::AllowRedirect=false)
+	out=$(apt-get "${A[@]}" update 2>&1) || die "$out"
+	if grep -Eq '^(W|E):|NO_PUBKEY|not signed|expired|invalid' <<<"$out"; then die "$out"; fi
+	n=0
+	awk 'NF != 4 || seen[$1]++ {exit 1}' "$sums" || die "incomplete or duplicate manifest rows"
+	while read -r pkg ver arch sum || [ -n "$pkg" ]; do
+		[[ $pkg =~ ^[a-z0-9][a-z0-9+.-]+$ && $ver =~ ^[0-9][0-9a-zA-Z.+:~-]*$ &&
+			$arch =~ ^(arm64|all)$ && $sum =~ ^[0-9a-f]{64}$ ]] || die "bad manifest row for $pkg"
+		cand=$(apt-cache "${A[@]}" policy "$pkg" </dev/null | sed -n 's/^  Candidate: //p')
+		[ "$cand" = "$ver" ] || die "in $suite a card would install $pkg $cand, expected $ver"
+		(cd "$T/dl" && apt-get "${A[@]}" -qq download "$pkg=$ver" </dev/null) ||
+			die "$pkg $ver not downloadable from $suite"
+		files=("$T/dl/"*.deb)
+		[ "${#files[@]}" = 1 ] && [ "$(sha256sum < "${files[0]}" | cut -d' ' -f1)" = "$sum" ] &&
+			[ "$(dpkg-deb -f "${files[0]}" Architecture)" = "$arch" ] ||
+			die "$pkg $ver from $suite is not the tested package"
+		rm -f "${files[0]}"
 		n=$((n+1))
-	done < "$SUMS"
-	[ "$badn" = 0 ] || { echo "client-test: FAILED ($badn of $n packages)" >&2; exit 1; }
-	echo "client-test: $n packages in $SUITE are the tested ones, and the ones a card picks"
-fi
-echo "client-test: OK"
+	done < "$sums"
+	[ "$n" -gt 0 ] || die "empty manifest"
+	echo "client-test: $ROLE $suite: $n candidates and download hashes OK"
+done

@@ -165,6 +165,7 @@ def validate_payloads(payloads, published, announce=False):
 class Archive:
     def __init__(self, home):
         self.home = home
+        self.snapshots = {}
         self.state = home / "manifests"
 
     def aptly(self, *args, capture=False, empty_ok=False):
@@ -200,6 +201,7 @@ class Archive:
                     or [s["Component"] for s in entry["Sources"]] != ["main"]):
                 raise Refused(f"{suite}: expected a main snapshot published for arm64 and all")
             snapshot = entry["Sources"][0]["Name"]
+            self.snapshots[suite] = snapshot
             files = {}
             for arch in ARCHES:
                 index = dist / "main" / f"binary-{arch}" / "Packages"
@@ -217,6 +219,27 @@ class Archive:
                 raise Refused(f"{suite}: published indexes differ from aptly snapshot {snapshot}")
             suites[suite] = files
         return suites
+
+    def delivery(self, suites, stage, bridge=None):
+        """Tie exports to aptly, including versions below the candidates in the release manifest."""
+        stable, testing = "trixie-stable", "trixie-testing"
+        if stage in ("seed", "testing"):
+            expected = {stable: "v0.6.2", testing: "v0.6.2" if stage == "seed" else "v0.6.3"}
+        elif stage == "freeze":
+            expected = {s: "v0.6.3" for s in SUITES}
+        elif stage == "current" and bridge:
+            names = [line.split()[1] for line in Path(bridge).read_text().splitlines()
+                     if line.startswith("snapshot ") and len(line.split()) == 2]
+            if names != [self.snapshots.get(BRIDGE)]:
+                raise Refused("bridge snapshot differs from the record")
+            expected = self.snapshots
+        else:
+            raise Refused("invalid delivery stage")
+        if self.snapshots != expected or not {stable, testing} <= suites.keys():
+            raise Refused(f"{stage} requires {expected}, found {self.snapshots}")
+        self.retain(suites[testing].keys(), suites[stable].keys())
+        if stage == "freeze":
+            self.retain(suites[stable].keys(), self.inventory("snapshot", "v0.6.2"))
 
     def receipt(self, refs):
         return self.state / "validated" / (digest(json.dumps(sorted(refs)).encode()) + ".json")
@@ -329,7 +352,9 @@ def main(home, command, *args):
     archive = Archive(Path(home).resolve())
     suites = archive.published()
     published = {ref for suite in suites.values() for ref in suite}
-    if command == "baseline" and not args:
+    if command == "delivery" and len(args) in (1, 2):
+        archive.delivery(suites, *args)
+    elif command == "baseline" and not args:
         archive.baseline(suites)
     elif command == "add" and args:
         archive.add([Path(arg).resolve() for arg in args], published)

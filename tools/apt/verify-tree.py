@@ -2,7 +2,7 @@
 """Checks a Handtop apt tree before (and after) it goes to GitHub Pages (review 2026-11-26 #77).
 
     verify-tree.py TREE --fpr FINGERPRINT --gnupghome DIR [--suite S ...] [--nonempty S ...]
-                   [--migrate FILE] [--bridge RECORD] [--min-valid-days N]
+                   [--migrate FILE] [--bridge RECORD | --legacy RECORD] [--min-valid-days N]
 
 Per suite (default: trixie-stable, trixie-testing, and trixie-bridge with --bridge; all must be there):
   - InRelease and Release.gpg verify (gpg exit status and VALIDSIG) with the archive key's primary
@@ -22,6 +22,7 @@ Without --migrate, a migrate/ folder is still checked as a complete signed set.
 --bridge RECORD (build/pkg/bridge.txt, once the bridge is published): trixie-bridge's uncompressed
 Packages indexes and migrate/handtop-migrate are the recorded ones, byte for byte. Without it, a
 published trixie-bridge is refused: the checkout that exports it must carry its record.
+--legacy RECORD checks the frozen suites, script and immutable files independently of the bridge.
 """
 import argparse
 import bz2
@@ -29,11 +30,13 @@ import datetime
 import email.utils
 import gzip
 import hashlib
+import json
 import lzma
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 ALGS = {"MD5Sum": "md5", "SHA1": "sha1", "SHA256": "sha256", "SHA512": "sha512"}
 TOP_FILES = {"README.md", "handtop-archive.asc", ".nojekyll", ".gitattributes"}
@@ -159,7 +162,11 @@ def check_suite(tree, suite, a, now, pool_refs):
     for arch in ("arm64", "all"):                  # what Handtop's cards ask for, whatever Release says
         if "main/binary-%s/Packages" % arch not in present:
             bad("%s: main/binary-%s/Packages is missing" % (suite, arch))
-    if f.get("Acquire-By-Hash", "").lower() == "yes":
+    if set(f.get("Architectures", "").split()) != {"all", "arm64"} or f.get("Components") != "main":
+        bad("%s: expected main for arm64 and all" % suite)
+    if f.get("Acquire-By-Hash", "").lower() != "yes":
+        bad("%s: Acquire-By-Hash missing or disabled" % suite)
+    else:
         # apt asks for the strongest hash's object first (SHA512): every strong one must be there (#109)
         # Every form has a SHA512 entry too (apt prefers it; one left out of the list and out of
         # by-hash would pass unnoticed otherwise: #120).
@@ -214,6 +221,9 @@ def check_suite(tree, suite, a, now, pool_refs):
             if not s.get("Filename"):
                 continue
             count += 1
+            if not s["Filename"].startswith("pool/main/") or ".." in s["Filename"].split("/"):
+                bad("%s: unsafe pool path" % suite)
+                continue
             p = os.path.join(tree, s["Filename"])
             pool_refs.add(os.path.normpath(s["Filename"]))
             if not os.path.isfile(p):
@@ -228,7 +238,7 @@ def check_migrate(tree, a):
     m = os.path.join(tree, "migrate")
     want = {"handtop-migrate", "handtop-migrate.asc", "handtop-archive.asc"}
     if not os.path.isdir(m):
-        if a.migrate:
+        if a.migrate or a.require_migrate or a.legacy:
             bad("migrate/ missing (repo.sh migrate, then sign.sh)")
         return
     have = set(os.listdir(m))
@@ -266,6 +276,48 @@ def check_bridge(tree, a):
         bad("migrate/handtop-migrate is not the bridge's script (%s)" % a.bridge)
 
 
+def legacy_entries(tree):
+    """Cover even old by-hash objects and the undated parts of Release."""
+    entries = {"snapshot": "v0.6.3", "handtop-migrate": digest(tree / "migrate/handtop-migrate")}
+    inventory = {}
+    for suite in ("trixie-stable", "trixie-testing"):
+        for arch in ("all", "arm64"):
+            index = f"{suite}/main/binary-{arch}/Packages"
+            entries[index] = digest(tree / "dists" / index)
+    for root in ("dists", "pool", "migrate"):
+        for path in (tree / root).rglob("*"):
+            if not path.is_file():
+                continue
+            name = path.relative_to(tree).as_posix()
+            if root == "dists" and len(name.split("/")) == 3:
+                if path.name in ("InRelease", "Release.gpg"):
+                    continue
+                if path.name == "Release":
+                    raw = re.sub(rb"^(Date|Valid-Until):.*\n", b"", path.read_bytes(), flags=re.M)
+                    inventory[name] = hashlib.sha256(raw).hexdigest()
+                    continue
+            if name != "migrate/handtop-migrate.asc":
+                inventory[name] = digest(path)
+    entries["inventory"] = hashlib.sha256(json.dumps(inventory, sort_keys=True).encode()).hexdigest()
+    return entries
+
+
+def check_legacy(tree, record):
+    expected = {}
+    for line in Path(record).read_text().splitlines():
+        parts = line.split()
+        if not parts or parts[0].startswith("#"):
+            continue
+        if len(parts) != 2 or parts[0] in expected:
+            bad(f"{record}: malformed legacy record")
+            return
+        expected[parts[0]] = parts[1]
+    actual = legacy_entries(Path(tree))
+    for name in sorted(actual.keys() | expected.keys()):
+        if expected.get(name) != actual.get(name):
+            bad(f"{name}: differs from the frozen legacy record {record}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tree")
@@ -275,16 +327,39 @@ def main():
     ap.add_argument("--suite", action="append")
     ap.add_argument("--nonempty", action="append", default=[])
     ap.add_argument("--migrate")
-    ap.add_argument("--bridge", help="the bridge record (build/pkg/bridge.txt)")
+    ap.add_argument("--require-migrate", action="store_true")
+    ap.add_argument("--checkout", action="store_true")
+    records = ap.add_mutually_exclusive_group()
+    records.add_argument("--bridge", help="the bridge record (build/pkg/bridge.txt)")
+    records.add_argument("--legacy", help="the frozen legacy record (build/pkg/legacy.txt)")
+    records.add_argument("--write-legacy", help="record a verified copy at cutover")
     ap.add_argument("--min-valid-days", type=int, default=7)
     a = ap.parse_args()
+    if a.legacy or a.write_legacy:
+        if a.suite:
+            ap.error("legacy always has exactly Stable and Testing")
+        a.require_migrate = True
     suites = list(a.suite or ["trixie-stable", "trixie-testing"])
     if a.bridge and BRIDGE not in suites:
         suites.append(BRIDGE)
     now = datetime.datetime.now(datetime.timezone.utc)
     tree = a.tree
+    if a.checkout:
+        if not a.key:
+            ap.error("--checkout needs --key")
+        for name in TOP_FILES:
+            if not (Path(tree) / name).is_file():
+                bad(f"checkout missing {name}")
+        if not errors and (Path(tree) / "handtop-archive.asc").read_bytes() != Path(a.key).read_bytes():
+            bad("checkout public key differs")
+    # Only the checkout itself can have Git metadata. Never export a link outside the verified tree.
+    for folder in TOP_DIRS:
+        for entry in (Path(tree) / folder).rglob("*"):
+            if entry.name == ".git" or (entry.is_symlink() and (
+                    entry.is_dir() or not entry.resolve(strict=True).is_relative_to(Path(tree).resolve() / folder))):
+                sys.exit(f"verify-tree: unsafe entry: {entry}")
     for e in os.listdir(tree):
-        if e == ".git":
+        if e == ".git" and a.checkout:
             continue
         p = os.path.join(tree, e)
         if os.path.islink(p) or not ((os.path.isdir(p) and e in TOP_DIRS) or (os.path.isfile(p) and e in TOP_FILES)):
@@ -307,12 +382,22 @@ def main():
     check_migrate(tree, a)
     if a.bridge:
         check_bridge(tree, a)
+    if a.legacy and not errors:
+        check_legacy(tree, a.legacy)
     if errors:
         for e in errors:
             print("verify-tree: " + e, file=sys.stderr)
         sys.exit(1)
+    if a.write_legacy:
+        with open(a.write_legacy, "x") as f:
+            print("# Frozen Stable and Testing. SHA-256, excluding dates and signatures.", file=f)
+            for name, value in legacy_entries(Path(tree)).items():
+                print(name, value, file=f)
     print("verify-tree: %s OK (%s)" % (tree, ", ".join(suites)))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError, EOFError, lzma.LZMAError) as error:
+        sys.exit(f"verify-tree: {error}")

@@ -11,6 +11,7 @@
 #   repo.sh bridge-replace <snapshot>    move the published bridge to <snapshot> (rare, see below)
 #   repo.sh migrate                      put tools/apt/handtop-migrate and the public key in
 #                                        public/migrate/ (moving v0.4.x cards; sign.sh signs it)
+#   repo.sh freeze                       record the signed v0.6.3 legacy copy once
 #   repo.sh list                         snapshots and published suites
 #
 # Suites: trixie-testing, trixie-stable, trixie-bridge. Promotion = publishing the same snapshot to
@@ -40,7 +41,7 @@ stage_migrate() {
 
 # Keep validation, aptly changes and checks in a single writer's hands.
 case "${1:-}" in
-init|baseline|add|snapshot|publish|bridge-replace|migrate)
+init|baseline|add|snapshot|publish|bridge-replace|migrate|freeze)
 	mkdir -p "$APT_HOME"
 	exec 9>"$APT_HOME/repo.lock"
 	flock -w 60 9 || die "another archive command holds $APT_HOME/repo.lock"
@@ -119,6 +120,34 @@ migrate)
 	fi
 	stage_migrate
 	echo "public/migrate updated (unsigned): run tools/apt/sign.sh next"
+	;;
+freeze)
+	[ "$#" = 1 ] || die "usage: repo.sh freeze"
+	source "$TOP/tools/apt/delivery.sh"
+	archive_init
+	[ ! -e "$APT_HOME/legacy" ] || die "legacy is already frozen"
+	select_site official current
+	verify_source
+	gate delivery freeze
+	# Stage on the same filesystem. Never share hard links with the advancing archive.
+	tmp=$(mktemp -d "$APT_HOME/freeze.XXXXXX")
+	trap 'rm -rf "$tmp" "$G"' EXIT
+	mkdir -p "$tmp/tree/dists"
+	cp -aL "$TREE/pool" "$TREE/migrate" "$tmp/tree/"
+	cp -aL "$TREE/dists/trixie-stable" "$TREE/dists/trixie-testing" "$tmp/tree/dists/"
+	VERIFY=(--nonempty trixie-stable --nonempty trixie-testing)
+	verify_tree "$tmp/tree" --write-legacy "$tmp/record"
+	# An interruption between record and tree installation may only retry the very same copy.
+	if [ -e "$LEGACY_RECORD" ]; then
+		cmp -s "$tmp/record" "$LEGACY_RECORD" || die "existing legacy record differs"
+	else
+		install -m644 "$tmp/record" "$LEGACY_RECORD.new"
+		mv "$LEGACY_RECORD.new" "$LEGACY_RECORD"
+	fi
+	mv -T "$tmp/tree" "$APT_HOME/legacy"
+	select_site legacy current
+	verify_source
+	echo "frozen legacy copy recorded in $LEGACY_RECORD"
 	;;
 list)
 	a snapshot list

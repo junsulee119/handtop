@@ -92,6 +92,14 @@ if command -v xvfb-run >/dev/null && /usr/bin/python3 -c 'import gi; gi.require_
 else
   echo "xvfb-run or GTK missing for /usr/bin/python3: reporter app test skipped"
 fi
+# ---- APT Worker: exercise the route without contacting Pages or Cloudflare
+step "APT Worker and delivery probes"
+python3 -m unittest discover -s tools/apt -p test_probe.py || bad "unittest (APT delivery)"
+if command -v node >/dev/null; then
+  node --test --test-reporter=dot apt-worker/*.test.mjs || bad "node:test (APT Worker)"
+else
+  echo "node missing: APT Worker tests skipped"
+fi
 # handtop-migrate carries handtop-keyring's pin and key for cards that don't have the package yet, and
 # a source for the bridge release that matches handtop-keyring's in all but the suite. Once the bridge is
 # published (build/pkg/bridge.txt), the script is frozen with it: only bridge-replace changes it.

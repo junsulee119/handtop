@@ -1,23 +1,31 @@
 # Handtop's apt repository
 
-Part of updates without reflashing (since v0.5.0): Handtop's packages are published as a signed apt repository on GitHub Pages, <https://junsulee119.github.io/handtop-apt>, from the separate repository [junsulee119/handtop-apt](https://github.com/junsulee119/handtop-apt). Every card from v0.5.0 on (and every migrated v0.4.x card) installs from it through Apps → Update.
+Apps → Update uses a signed apt archive. At the v0.6.3 transition, two addresses serve different generations of cards.
+
+| Site | Pages repository | Suites after promotion |
+|---|---|---|
+| [Official](https://apt.handtop.org) | [Handtop/handtop-apt](https://github.com/Handtop/handtop-apt) | Stable and Testing advance. The bridge stays fixed. |
+| [Legacy](https://junsulee119.github.io/handtop-apt) | [junsulee119/handtop-apt](https://github.com/junsulee119/handtop-apt) | Stable and Testing stop at v0.6.3. There is no bridge suite here. |
+
+Stock v0.5.0 through v0.6.2 cards get v0.6.3 from the original address. The keyring moves stock Stable to official. Check again in Update after installation. Historical migration commands still fetch the signed installer at the original address. The installer uses the official bridge.
 
 ## Layout
 
-- Suites `trixie-stable` (released), `trixie-testing` (pre-releases, fixes under test) and, from v0.6.3 on, `trixie-bridge` (below), component `main`, architectures `arm64` and `all`, `Origin: Handtop`, `Acquire-By-Hash: yes`.
-- Each `Release` carries `Valid-Until` 30 days after signing; clients refuse it after that, so **the repository is re-signed at least monthly**, even when nothing changed.
-- Built with aptly on the build server. A release is a snapshot; `trixie-testing` is published from it, and after the device test the **same snapshot** is switched to `trixie-stable`, so stable gets exactly the tested files.
+- The component is `main` for `arm64` and `all`. Each suite has `Origin: Handtop` and `Acquire-By-Hash: yes`. Both sites retain old packages in their indexes and pools for rollback.
+- One aptly database publishes to `public/`. A release goes to `trixie-testing` first. After automated and device checks, promote the same snapshot to `trixie-stable`.
+- At cutover `repo.sh freeze` makes an independent `legacy/` copy of the signed Stable, Testing, pool and migration files. It requires all three official suites on the accepted v0.6.3 snapshot, including v0.6.2 history. It records the snapshot, four uncompressed `Packages` SHA-256 hashes, script hash and a digest of the immutable files in `build/pkg/legacy.txt`. This includes the contents of `Release` apart from dates, plus older by-hash objects. A retry cannot overwrite an existing copy or replace a different record.
+- Keep both records in source and back up both trees. Only the dated metadata and signatures may change on legacy. No aptly publication targets it.
 
 ## The bridge
 
-`trixie-bridge` is the fixed release v0.4.x cards move to (`docs/migrate.md`): v0.6.3's snapshot, published once at v0.6.3's promotion and then kept as it is. A migration therefore always installs the same Handtop packages, and the migrated card follows `trixie-stable` from its first update on.
+`trixie-bridge` is the fixed release v0.4.x cards move to ([migration](migrate.md)): v0.6.3's snapshot, published once at v0.6.3's promotion and then kept as it is. A migration therefore always installs the same Handtop packages, and the migrated card follows `trixie-stable` from its first update on.
 
 - `repo.sh publish <snapshot> trixie-bridge` takes only packages already published in `trixie-stable`, stages this checkout's `handtop-migrate` and the public key in `public/migrate/`, and writes the record `build/pkg/bridge.txt`: the snapshot, the SHA-256 of the bridge's two uncompressed `Packages` indexes and of `handtop-migrate`. The record is committed; from then on the script and the bridge change together or not at all.
-- `publish` never switches the bridge. `repo.sh bridge-replace <snapshot>` does (same rules, new record), and the bridge is then tested again in full, on hardware too. One replacement is already due: the script carries the archive key, so the bridge moves to the release that ships the next signing subkey before the current one expires.
-- A replacement is its own step, at the stable step of the release the bridge moves to. A new `handtop-migrate` stays on its own branch until then (no package contains it, so no build needs it): CI and every export keep checking the published pair against the committed record. Apply it to the release checkout, run `repo.sh bridge-replace <snapshot>` there, and commit the script and the new record together.
-- `repo.sh migrate` stages only the recorded script.
+- `publish` never switches the bridge. `repo.sh bridge-replace <snapshot>` does (same rules, new record), and the bridge is then tested again in full, on hardware too. The script carries the archive key. Move the bridge to the release that ships the next signing subkey before the current one expires.
+- A replacement is its own step, at the stable step of the release the bridge moves to. A new `handtop-migrate` stays on its own branch until then (no package contains it, so no build needs it): CI and every official export keep checking the published pair against the committed record. Apply it to the release checkout, run `repo.sh bridge-replace <snapshot>` there, and commit the script and the new record together.
+- Once the bridge exists, `repo.sh migrate` stages only its recorded script. A later bridge replacement leaves the frozen legacy installer in place. Plan legacy key rollover and bridge replacement before the signing subkey expires.
 - `sign.sh` re-signs the bridge with the other suites; only its `Date`, `Valid-Until` and signatures change.
-- With the record in the checkout, `export.sh` and `verify-tree.py` require the bridge to match it and the migration files to be there and signed, as if `--with-migrate` was given; a published bridge without a record in the checkout is refused. `client-test.sh` checks the bridge's signature with the other suites.
+- Every `official current` export requires the bridge record, its two indexes and the matching signed script. Legacy checks only its own record, even when the checkout contains both.
 
 ## Signing key
 
@@ -27,17 +35,15 @@ Part of updates without reflashing (since v0.5.0): Handtop's packages are publis
 - The passphrase is the maintainer's; no script stores it. Signing asks for it once per run.
 - **Trust boundary:** the signing subkey sits on the build server, so the archive is only as trustworthy as that machine. A compromised build server is outside what this design protects against.
 
-## Scripts (`tools/apt/`, run on the build server)
+## Delivery through the Worker
 
-| Script | What | Who |
-|---|---|---|
-| `repo.sh init` / `baseline` / `add` / `snapshot` / `publish <snapshot> <suite>` / `bridge-replace <snapshot>` / `migrate` / `list` | aptly state in `~/.handtop-apt` (`aptly/`, `public/`, `manifests/`). Publishes unsigned; `migrate` stages this checkout's `handtop-migrate` and the public key in `public/migrate/`, also unsigned; the bridge as above | Build operator |
-| `sign.sh` | sets `Date` and `Valid-Until`, writes `InRelease` and `Release.gpg` for each suite, and signs a staged `migrate/handtop-migrate` (detached `.asc`); checks all of them | the signer (passphrase) |
-| `export.sh [--with-migrate] [--nonempty SUITE]… <checkout>` | checks the signed tree with `verify-tree.py` (every suite, signatures, Release fields and at least 7 days of validity, every index and by-hash object, every pool package, nothing unlisted; `--with-migrate`: this checkout's `handtop-migrate`, signed; with the bridge record, always, and the bridge as recorded), copies it into a `handtop-apt` checkout (links as files, `.nojekyll`, public key, README; `.gitattributes` kept) and checks the checkout again | the build operator |
-| `client-test.sh <url> [SUITE packages.txt]` | `apt-get update` against the live URL with a throwaway state; fails on any signature or expiry error. With a suite and a build's `work/pkg/packages.txt`: every package downloaded from that suite alone at its exact version must be the tested bytes | after every push |
-| `key-ceremony.sh`, `key-ceremony-wipe.sh` | one-time key creation | the signer |
+The [Worker](../apt-worker/) lives with the source. In `apt-worker/`, run `node --test worker.test.mjs` before deploying with `npx wrangler deploy`. Its [Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) is `apt.handtop.org`. Leave both Pages sites on their default HTTPS hosts with no CNAME. An [organization Pages custom domain](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages) can also change project-site routing.
+
+The Worker maps archive paths to `https://handtop.github.io/handtop-apt`, keeps package-name escaping, forwards GET, HEAD, ranges and validators, drops credentials and query strings, and [requests uncached responses](https://developers.cloudflare.com/workers/runtime-apis/fetch/). Upstream redirects return 502. A 304 is a conditional response and passes through. Every official publication and renewal check fetches each upstream `InRelease` directly as well as through the Worker. Stop on a redirect, stale bytes or a TLS failure and check Pages routing before proceeding.
 
 ## Publishing
+
+Run the scripts in `tools/apt/` on the signing host as a normal user from the reviewed source checkout. State lives under `HANDTOP_APT_HOME` (default `~/.handtop-apt`). Keep two dedicated Pages clones on `main`. In the examples, `O` and `L` are the official and legacy checkout paths. Set `M62` and `M63` to the published v0.6.2 package manifest and the tested v0.6.3 `work/pkg/packages.txt`. Keep the latter as the v0.6.3 release manifest.
 
 On a server with an existing publication, run `tools/apt/repo.sh baseline` before the first add
 with this version of the tool. It compares each suite's indexes with its aptly snapshot and reads
@@ -46,11 +52,6 @@ or stale published manifests. Keep `manifests/` with the aptly database and the 
 backups. If the published bytes or indexes are damaged, restore them from a matching archive backup
 before rebuilding baselines. For unpublished packages left in the local repo by the older tool,
 include their exact `.deb` files in the next `add` so the whole set is validated.
-
-1. `repo.sh add …`, `repo.sh snapshot <name>`, `repo.sh publish <name> trixie-testing`.
-2. The signer runs `tools/apt/sign.sh` from the same checkout, on the build server.
-3. Export into a `handtop-apt` checkout (`tools/apt/export.sh`), commit and push; GitHub Pages deploys.
-4. `client-test.sh https://junsulee119.github.io/handtop-apt`.
 
 `add` compares each package to the highest lower Debian version of the same package and architecture
 in any published suite. List intentional drops in `build/pkg/removed-files.txt`, including paths
@@ -67,10 +68,81 @@ its published baseline. Keep the tested `handtop-profiles` deb in the batch with
 `handtop-platform-h700`. The metapackage requires profiles at its own version, and the H700 deb
 supplies the versioned virtual `handtop-platform` dependency.
 
-The `handtop-apt` checkout has `.gitattributes` `* -text`: any line-ending conversion would break the signatures.
+### Export and client checks
+
+`export.sh ROLE STAGE CHECKOUT` replaces the contents of a dedicated checkout with `rsync --delete`. It checks the root, branch and both fetch and push URLs of `origin` first. It keeps `.git` and `.gitattributes` (`* -text` prevents line-ending conversion), creates `.nojekyll`, the README and public key, and verifies the tree before and after copying. Keep Worker code out of both destinations.
+
+Keep GitHub credentials on the PC. For each publication, transfer the verified binary diff to the matching PC clone at the same base, review the staged changes and compare `git write-tree` with the server's export tree ID. Stop on any mismatch. Commit and push only from the PC.
+
+`client-test.sh ROLE STAGE STABLE TESTING [BRIDGE]` takes **one manifest per suite in that order**. Each check starts with the verified signing-host tree. It compares deployed metadata, strong by-hash indexes, all pool files including rollback versions, both public key paths and the signed migration files. It uses a fresh APT state with the card's pins for each suite and checks every listed candidate, download hash and architecture. The official probe also checks HEAD, a byte range, a conditional request and a missing path. Allow for Pages propagation. Retry stale responses before moving on.
+
+| Role and stage | Local tree | Expected suites and records |
+|---|---|---|
+| `official seed` | `public/` | Stable and Testing on v0.6.2, previous signed installer |
+| `official testing` or `legacy testing` | `public/` | Stable on v0.6.2, Testing on v0.6.3, previous signed installer |
+| `official current` | `public/` | Stable, Testing and `trixie-bridge` with `bridge.txt` |
+| `legacy current` | `legacy/` | Only Stable and Testing with `legacy.txt` |
+
+### One-time transition
+
+Run the following from `tools/apt/`. At each publication comment, publish the indicated export from the PC and wait for Pages. Proceed only when the following client check passes.
+
+```bash
+# Seed from the existing signed archive. Keep the original site serving throughout.
+./export.sh official seed "$O"
+# Publish O, enable Pages from main at / and deploy the Worker.
+./client-test.sh official seed "$M62" "$M62"
+```
+
+Require **25 candidates and matching downloads per suite** using `handtop-v0.6.2-packages.txt`. The seed check pins its published SHA-256. Also require the release build and checks before Testing. Add only new packages, reusing any already published FFmpeg bytes. Leave the previous signed installer in place throughout Testing.
+
+```bash
+./repo.sh snapshot v0.6.3
+./repo.sh publish v0.6.3 trixie-testing
+./sign.sh
+./export.sh official testing "$O"
+# Publish O.
+./client-test.sh official testing "$M62" "$M63"
+./export.sh legacy testing "$L"
+# Publish L.
+./client-test.sh legacy testing "$M62" "$M63"
+```
+
+Wait for all transition and device checks before promotion.
+
+```bash
+./repo.sh publish v0.6.3 trixie-stable
+./repo.sh publish v0.6.3 trixie-bridge
+./sign.sh
+./export.sh official current "$O"
+# Publish O and verify the bridge through the public address first.
+./client-test.sh official current "$M63" "$M63" "$M63"
+./repo.sh freeze
+./export.sh legacy current "$L"
+# Publish L.
+./client-test.sh legacy current "$M63" "$M63"
+```
+
+Confirm that the legacy Pages tree has no bridge suite. Commit both generated records to source after verification. Leave the release tag on the built commit.
+
+### Later releases
+
+Use `repo.sh add` and `snapshot`, publish Testing, sign with `sign.sh`, and export only `official current`. After the push run `client-test.sh official current "$STABLE" "$TESTING" "$BRIDGE"` with the respective release manifests. On promotion repeat for Stable with the tested snapshot and updated Stable manifest. Keep the bridge manifest fixed until a deliberate replacement.
 
 ## Monthly re-sign
 
-Steps 2–4 above, about five minutes. Start **7 days before** the deployed `Valid-Until` (check it in the live `dists/*/InRelease`), even without a new release.
+Renew **seven days before the earliest live Valid-Until across both sites**. Both sites get 30 days. Use the earlier of the two next-renewal times printed by the live checks, including after a release that renewed only official.
 
-Tested 2026-11-18: an empty repository signed with the real subkey passes the client test against the live Pages URL; a `Release` signed with an expiry in the past is refused (`is expired`).
+```bash
+./sign.sh renew "$O" "$L"
+# Transfer both exports and check their tree IDs on the PC. Publish official first.
+./client-test.sh official current "$STABLE" "$TESTING" "$BRIDGE"
+# After official passes, publish legacy from the PC.
+./client-test.sh legacy current "$M63" "$M63"
+```
+
+The signer reads the passphrase once. It preflights both checkouts and both records, allows an overdue renewal of otherwise valid signed trees, signs the five suites, then verifies and exports both trees. It prints the destination and Git tree ID for each site using temporary indexes, leaving both checkout indexes unchanged. The normal export requires at least seven days of validity, valid signatures, every listed package and matching indexes.
+
+If interrupted, keep serving the last verified publication. For a partial copy rerun `export.sh` for that destination and stage. For an interrupted push retry just that push. Keep the same signed bytes. If signing was interrupted between writes to a suite, restore the matching `Release`, `Release.gpg` and `InRelease` together from its last verified backup before repeating a joint renewal. Restore damaged frozen data from backup and verify against the committed record. Never switch a suite backwards or recreate legacy from a newer snapshot.
+
+Run `bash tools/apt/repo-test.sh` from the source root to rehearse with temporary archive homes, disposable keys, local checkouts and file-based APT sources. The separate Worker and probe tests run in CI.
