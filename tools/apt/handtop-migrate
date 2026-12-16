@@ -5,14 +5,17 @@
 # signature first), as root.
 #
 # It checks the card (Debian 13 arm64 on an RG35XX H, Handtop v0.4.x, no Handtop packages yet),
-# adds Handtop's archive key (the one inside this signed script), package source and FFmpeg pin (as
-# the handtop-keyring package ships them), takes the update worker out of the release's handtop-core
-# package and lets it plan, download and check the move. The packages are installed in the
+# adds Handtop's archive key (the one inside this signed script) and FFmpeg pin (as the
+# handtop-keyring package ships them) and a source for the bridge release only (trixie-bridge, which
+# never changes: docs/apt-repository.md), takes the update worker out of the bridge's handtop-core
+# package and lets it plan, download and check the move. The move installs handtop-keyring, whose
+# handtop.sources (trixie-stable) the card follows from then on; the worker deletes the bridge's
+# source once the move has succeeded. The packages are installed in the
 # maintenance boot (text on the screen, a few minutes; a power cut resumes at the next start).
 # If it doesn't get that far (No, Ctrl+C, an error), everything it changed is put back.
 # A move that failed in the maintenance boot keeps its plan: running this again resumes it.
 #
-# Tests only: HANDTOP_MIGRATE_SOURCE=<deb822 URIs/Suites lines> replaces Handtop's source (Trusted),
+# Tests only: HANDTOP_MIGRATE_SOURCE=<deb822 URIs/Suites lines> replaces the bridge's source (Trusted),
 # HANDTOP_MIGRATE_YES=1 skips the question, HANDTOP_MIGRATE_NO_RESTART=1 doesn't restart.
 set -euo pipefail
 FPR=EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF
@@ -20,12 +23,17 @@ LOG=/var/log/handtop-migrate.log
 W=/usr/local/sbin/handtop-update
 STATE=/var/lib/handtop-update
 KEYRING=/usr/share/keyrings/handtop-archive.asc
+BSRC=/etc/apt/sources.list.d/handtop-bridge.sources
+# handtop-keyring's source and the Update app's testing channel: never written by this script, but a
+# card without Handtop's packages can have them left from an earlier, unfinished move (an older
+# version of this script wrote handtop.sources). They go for the move, and come back if it doesn't happen.
 SRC=/etc/apt/sources.list.d/handtop.sources
+TSRC=/etc/apt/sources.list.d/handtop-testing.sources
 PREF=/etc/apt/preferences.d/handtop.pref
 UNIT=/etc/systemd/system/handtop-update-apply.service
 DROPIN=handtop-migrate-maintenance.conf
 DROPIN_UNITS="rg35xxh-bootlogo.service rg35xxh-bt-check.service"
-FILES="$KEYRING $SRC $PREF $UNIT /usr/local/sbin/handtop-run /usr/local/sbin/handtop-recovery $W"
+FILES="$KEYRING $BSRC $SRC $TSRC $PREF $UNIT /usr/local/sbin/handtop-run /usr/local/sbin/handtop-recovery $W"
 # What this script changes is recorded here before the first change and put back from here: also by
 # the next run, when a power cut came before the move was scheduled (review 2026-11-26 #73).
 U=$STATE/migrate-undo
@@ -121,6 +129,16 @@ if [ -x "$W" ] && [ "$(json "$STATE/plan.json" 'd.get("kind")')" = migrate ]; th
   echo "Restarting in 10 s."; sleep 10; systemctl reboot; exit 0
 fi
 ! installed || die "this card has Handtop's packages already: open Apps > Update instead"
+# The bridge must be the only Handtop source while the move is planned: with another one (same origin,
+# same pin) apt would pick a newer release than the bridge. What apt reads: sources.list and the .list and
+# .sources files (links followed), their active lines (one-line entries, deb822 URIs), not comments.
+other=""
+for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+  [ -f "$f" ] || continue
+  case "$f" in "$BSRC"|"$SRC"|"$TSRC") continue ;; esac
+  grep -Eqi '^[[:space:]]*(deb(-src)?[[:space:]]|URIs:).*junsulee119\.github\.io/handtop-apt' "$f" && other="$other $f"
+done
+[ -z "$other" ] || die "another source for Handtop's archive is set up:$other - remove it and run this again"
 
 # ---- from here on, everything this script changes is put back unless the move gets scheduled -----
 SCHEDULED=0
@@ -142,7 +160,7 @@ finish_or_undo() {
 trap finish_or_undo EXIT
 put() { cat > "$1.handtop-new"; mv -f "$1.handtop-new" "$1"; }   # whole file or nothing
 
-echo "1/4 Handtop's archive key, package source and FFmpeg pin"
+echo "1/4 Handtop's archive key, FFmpeg pin and the source for the bridge release"
 # The key apt will trust is the one inside this (signed) script: exactly one primary key, Handtop's.
 cat > "$T/key.asc" <<'KEY'
 -----BEGIN PGP PUBLIC KEY BLOCK-----
@@ -165,17 +183,18 @@ KEY
 keys=$(gpg --batch --show-keys --with-colons "$T/key.asc" 2>/dev/null | awk -F: '/^pub:/ {getline; print $10}')
 [ "$keys" = "$FPR" ] || die "the archive key inside this script is not Handtop's (found: ${keys:-none})"
 install -D -m644 "$T/key.asc" "$KEYRING"
+rm -f "$SRC" "$TSRC" "$STATE/bridge-drop.json"   # (the last: the worker's note to remove an older bridge source)
 if [ -n "${HANDTOP_MIGRATE_SOURCE:-}" ]; then
-  printf 'Types: deb\n%s\nTrusted: yes\n' "$HANDTOP_MIGRATE_SOURCE" | put "$SRC"
+  printf 'Types: deb\n%s\nTrusted: yes\n' "$HANDTOP_MIGRATE_SOURCE" | put "$BSRC"
 else
-  put "$SRC" <<'SOURCES'
-# Handtop's own packages (updates without reflashing). Signed by the Handtop archive key,
-# fingerprint EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF (README, release notes).
-# Shipped by the handtop-keyring package. Don't edit: the Update app's testing channel is a
-# separate file (handtop-testing.sources).
+  put "$BSRC" <<'SOURCES'
+# The bridge release this card moves to from Handtop v0.4.x (docs/migrate.md). Signed by the
+# Handtop archive key, fingerprint EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF. Written by
+# handtop-migrate; the update worker deletes it once the move has succeeded, and the card then
+# follows handtop.sources (trixie-stable), which the handtop-keyring package installs.
 Types: deb
 URIs: https://junsulee119.github.io/handtop-apt
-Suites: trixie-stable
+Suites: trixie-bridge
 Components: main
 Signed-By: /usr/share/keyrings/handtop-archive.asc
 SOURCES

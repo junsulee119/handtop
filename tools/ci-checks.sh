@@ -92,16 +92,28 @@ if command -v xvfb-run >/dev/null && /usr/bin/python3 -c 'import gi; gi.require_
 else
   echo "xvfb-run or GTK missing for /usr/bin/python3: reporter app test skipped"
 fi
-# handtop-migrate carries handtop-keyring's source, pin and key for cards that don't have the package yet
-python3 - <<'MIG' || bad "tools/apt/handtop-migrate: source, pin or key differs from the overlay"
-import re, sys
-s = open("tools/apt/handtop-migrate").read()
-for tag, path in (("SOURCES", "overlay/etc/apt/sources.list.d/handtop.sources"),
-                  ("PREF", "overlay/etc/apt/preferences.d/handtop.pref"),
-                  ("KEY", "overlay/usr/share/keyrings/handtop-archive.asc")):
+# handtop-migrate carries handtop-keyring's pin and key for cards that don't have the package yet, and
+# a source for the bridge release that matches handtop-keyring's in all but the suite. Once the bridge is
+# published (build/pkg/bridge.txt), the script is frozen with it: only bridge-replace changes it.
+python3 - <<'MIG' || bad "tools/apt/handtop-migrate: not the bridge's script, or its source, pin or key differs from the overlay"
+import hashlib, os, re, sys
+raw = open("tools/apt/handtop-migrate", "rb").read()
+if os.path.exists("build/pkg/bridge.txt"):
+    want = [l.split()[1] for l in open("build/pkg/bridge.txt") if l.startswith("handtop-migrate ")]
+    sys.exit(0 if want == [hashlib.sha256(raw).hexdigest()] else 1)
+s = raw.decode()
+def block(tag):
     m = re.search(r"<<'%s'\n(.*?)^%s$" % (tag, tag), s, re.S | re.M)
-    if not m or m.group(1) != open(path).read():
+    return m.group(1) if m else None
+for tag, path in (("PREF", "overlay/etc/apt/preferences.d/handtop.pref"),
+                  ("KEY", "overlay/usr/share/keyrings/handtop-archive.asc")):
+    if block(tag) != open(path).read():
         sys.exit(1)
+fields = lambda t: [l for l in (t or "").splitlines() if l and not l.startswith("#")]
+main = fields(open("overlay/etc/apt/sources.list.d/handtop.sources").read())
+if "Suites: trixie-stable" not in main or \
+        fields(block("SOURCES")) != [l.replace("Suites: trixie-stable", "Suites: trixie-bridge") for l in main]:
+    sys.exit(1)
 MIG
 if /usr/bin/python3 -c 'import gi; gi.require_version("GdkPixbuf", "2.0"); import pytest' 2>/dev/null; then
   /usr/bin/python3 -m pytest -q -p no:cacheprovider src/theme/tests/test_gdk.py || bad "pytest (src/theme, GdkPixbuf)"

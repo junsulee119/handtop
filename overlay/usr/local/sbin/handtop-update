@@ -77,6 +77,8 @@ FAT = "/boot/firmware"
 BOOT_ABI = "/etc/handtop/boot-abi"
 MAIN_SOURCES = "/etc/apt/sources.list.d/handtop.sources"             # handtop-keyring's; never edited
 CHANNEL_SOURCES = "/etc/apt/sources.list.d/handtop-testing.sources"  # 'channel testing'
+BRIDGE_SOURCES = "/etc/apt/sources.list.d/handtop-bridge.sources"   # handtop-migrate's, until the move ends
+BRIDGE_DROP = STATE + "/bridge-drop.json"   # a given-up move's bridge source still to remove (journal)
 TESTING_STANZA = """\
 # Written by 'handtop-update channel testing' (Update app); 'channel stable' removes it.
 # Packages from testing stay installed until stable has the same or newer versions.
@@ -100,6 +102,7 @@ MIN_BATTERY = 40          # to schedule without the charger
 STOP_BATTERY = 10         # the maintenance boot switches off below this and continues later
 CHECK_MAX_AGE = 24 * 3600
 APPLY_BUDGET = 100 * 60   # handtop-update-apply.service has TimeoutStartSec=120min
+APT_MARK_TIMEOUT = 300     # apt-mark may first rebuild the package cache from every list (slow cards, after a source change)
 CONTROLLER_UNITS = ("rg35xxh-btpad", "rg35xxh-btclassic", "rg35xxh-usbpad",
                     "rg35xxh-switchpad", "rg35xxh-switchbt")
 FFMPEG_FAMILY = ("ffmpeg", "libavcodec61", "libavdevice61", "libavfilter10", "libavformat61",
@@ -895,7 +898,7 @@ def debian_versions_pinned_out(policy, need_evidence=False):
 
 def held_ffmpeg():
     """Handtop's FFmpeg packages the user (or a v0.4.x image) holds; updates to them are skipped."""
-    held = set(run(["apt-mark", "showhold"], timeout=60).stdout.split())
+    held = set(run(["apt-mark", "showhold"], timeout=APT_MARK_TIMEOUT).stdout.split())
     return [n for n in FFMPEG_FAMILY + FFMPEG_DEV if n in held]
 
 
@@ -915,7 +918,7 @@ def release_legacy_holds():
                    "FFmpeg stays held and nothing was changed")
     prev = (read_json(MIGRATE_HOLDS) or {}).get("released", [])
     write_json(MIGRATE_HOLDS, {"released": sorted(set(prev) | set(rel))})
-    run(["apt-mark", "unhold"] + rel, timeout=60)
+    run(["apt-mark", "unhold"] + rel, timeout=APT_MARK_TIMEOUT)
 
 
 def restore_legacy_holds(keep_journal=False):
@@ -924,7 +927,7 @@ def restore_legacy_holds(keep_journal=False):
     rel = (read_json(MIGRATE_HOLDS) or {}).get("released", [])
     have = installed_any()
     rel = [n for n in rel if n in have]
-    if rel and run(["apt-mark", "hold"] + rel, timeout=60, check=False).returncode != 0:
+    if rel and run(["apt-mark", "hold"] + rel, timeout=APT_MARK_TIMEOUT, check=False).returncode != 0:
         return False
     if not keep_journal:
         unlink(MIGRATE_HOLDS)
@@ -1304,7 +1307,7 @@ def cmd_download():
             return 0
         opts = apt_opts(True, held)
         pkgs, total = fetch_plan(inst, opts, held)
-        autos = set(run(["apt-mark", "showauto"], timeout=60).stdout.split())
+        autos = set(run(["apt-mark", "showauto"], timeout=APT_MARK_TIMEOUT).stdout.split())
         plan = {"id": uuid.uuid4().hex[:12], "kind": "update", "created": int(time.time()),
                 "packages": pkgs, "handtop_held": held, "new_image_needed": bad,
                 "size_mb": round(total, 1),
@@ -2008,7 +2011,7 @@ def install_migrate(plan, log, budget):
             raise Fail("%s. %s" % (". ".join(warnings), e)) from e
         raise
     if plan.get("auto"):
-        run(["apt-mark", "auto"] + plan["auto"], timeout=120, log=log)
+        run(["apt-mark", "auto"] + plan["auto"], timeout=APT_MARK_TIMEOUT, log=log)
     have = installed()
     wrong = [p["name"] for p in plan["packages"] if have.get(p["name"]) != p["new"]]
     if wrong:
@@ -2134,7 +2137,7 @@ def cmd_migrate():
             raise Fail("the release's kernel modules don't fit this card's kernel (%s): flash the new image"
                        % ", ".join(bad))
         pkgs, total = fetch_plan(inst, opts, False, what=what)
-        autos = set(run(["apt-mark", "showauto"], timeout=60).stdout.split())
+        autos = set(run(["apt-mark", "showauto"], timeout=APT_MARK_TIMEOUT).stdout.split())
         plan = {"id": uuid.uuid4().hex[:12], "kind": "migrate", "created": int(time.time()),
                 "packages": pkgs, "handtop_held": False, "new_image_needed": [], "size_mb": round(total, 1),
                 "from": {"release": rel, "variant": var, "match": round(100 * share)},
@@ -2252,6 +2255,24 @@ def refuse_if_migration_kept():
                    "again); to give it up instead: sudo handtop-update abandon-migration (docs/migrate.md)")
 
 
+def drop_bridge():
+    """handtop-migrate's source for the bridge release goes when the move has succeeded or is given up:
+    the card follows handtop.sources (trixie-stable) from then on (docs/migrate.md). The last check was
+    made with the bridge's lists, so it no longer counts. Callers journal it first (the cleanup record,
+    or BRIDGE_DROP), so a cut or an error here is finished later."""
+    if os.path.lexists(BRIDGE_SOURCES):
+        unlink(BRIDGE_SOURCES)
+        fsync_dir(os.path.dirname(BRIDGE_SOURCES))
+    unlink(CHECKED)
+    unlink(BRIDGE_DROP)
+
+
+def finish_bridge_drop():
+    """A given-up move whose bridge source wasn't removed yet (a cut, or a failure after its plan went)."""
+    if os.path.exists(BRIDGE_DROP) and not kept_migration():
+        drop_bridge()
+
+
 def forget_plan():
     remove_marker()
     for p in (PLAN, SCHEDULE, CHANGED):
@@ -2264,14 +2285,19 @@ def cmd_cancel():
     with lock():
         if our_marker() is False:
             raise Fail("the scheduled offline update is not Handtop's; not touching it")
+        finish_bridge_drop()
         mig = kept_migration()
         if mig and plan_changed(mig):
             raise Fail("the move onto packages has started installing and can only be finished: resume it "
                        "(the same command again); to give it up: sudo handtop-update abandon-migration")
         migrating = bool(mig)
+        if migrating:
+            write_json(BRIDGE_DROP, {"plan": mig.get("id"), "time": int(time.time())})   # before the plan goes
         forget_plan()
         if (migrating or os.path.exists(MIGRATE_HOLDS)) and not restore_legacy_holds():
             raise Fail("could not hold FFmpeg's packages again (apt-mark): try again")   # (#98)
+        if migrating:
+            drop_bridge()
         out({"ok": True})
         return 0
 
@@ -2313,6 +2339,7 @@ def cmd_abandon_migration():
     the FFmpeg holds it released come back. Packages it already installed stay; reflash if the card
     doesn't work."""
     with lock():
+        finish_bridge_drop()
         mig = kept_migration()
         if not mig:
             raise Fail("no move onto packages is kept on this card")
@@ -2321,7 +2348,9 @@ def cmd_abandon_migration():
         started = plan_changed(mig)
         if os.path.exists(MIGRATE_HOLDS) and not restore_legacy_holds():   # first: a failure keeps the plan (#117)
             raise Fail("FFmpeg's packages could not be held again (apt-mark): nothing given up; run this again")
+        write_json(BRIDGE_DROP, {"plan": mig.get("id"), "time": int(time.time())})   # before the plan goes
         forget_plan()
+        drop_bridge()
         out({"ok": True, "abandoned": mig["id"], "had_started": started,
              "note": "packages it already installed stay; if the card doesn't work, flash v0.5.0" if started else ""})
         return 0
@@ -2556,7 +2585,7 @@ def install_update(plan, log, budget):
     # Naming packages makes apt mark them manually installed: give back the marks of the plan
     # (dependencies stay removable by autoremove).
     if plan.get("auto"):
-        run(["apt-mark", "auto"] + plan["auto"], timeout=120, log=log)
+        run(["apt-mark", "auto"] + plan["auto"], timeout=APT_MARK_TIMEOUT, log=log)
     have = installed()
     wrong = [p["name"] for p in plan["packages"] if have.get(p["name"]) != p["new"]]
     if wrong:
@@ -2646,7 +2675,10 @@ def finish(plan, ok, message, log, resume=False, extra=None):
                 restore_legacy_holds(keep_journal=True)
             except Exception as e:      # noqa: BLE001 - never stops the finish
                 log("could not hold FFmpeg again: %r" % e)
-        complete(ok, keep_plan=not ok and (plan or {}).get("kind") == "migrate")
+        try:
+            complete(ok, keep_plan=not ok and (plan or {}).get("kind") == "migrate")
+        except Exception as e:      # noqa: BLE001 - the result stands; cleanup.json finishes it next time
+            log("cleanup interrupted (%r): finished at the next start" % e)
     power(action)
 
 
@@ -2654,7 +2686,8 @@ def complete(ok, keep_plan=False):
     """The plan's files and the link go. Recorded first (cleanup.json: plan id and the schedule's gen),
     so a cut in the middle is finished at the next start (review #91)."""
     plan, sched = read_json(PLAN) or {}, read_json(SCHEDULE) or {}
-    c = {"plan": plan.get("id"), "gen": sched.get("gen"), "ok": ok, "keep_plan": keep_plan}
+    c = {"plan": plan.get("id"), "gen": sched.get("gen"), "ok": ok, "keep_plan": keep_plan,
+         "migrate": plan.get("kind") == "migrate"}
     write_json(CLEANUP, c)
     _cleanup(c)
 
@@ -2662,6 +2695,8 @@ def complete(ok, keep_plan=False):
 def _cleanup(c):
     """Delete what still belongs to the plan and scheduling c names, nothing else (#104, #113)."""
     plan, sched = read_json(PLAN) or {}, read_json(SCHEDULE) or {}
+    if c.get("ok") and c.get("migrate") and plan.get("id") in (None, c.get("plan")):
+        drop_bridge()            # this move succeeded: before its plan goes (a cut repeats this record)
     if plan.get("id") and plan["id"] != c.get("plan"):
         mine_plan = False                        # another plan was made since: none of it is touched
     else:
@@ -2740,7 +2775,10 @@ def cmd_apply():
                 settle_previous(plan, res.get("ok"))
                 if not res.get("ok") and plan.get("kind") == "migrate":
                     restore_legacy_holds(keep_journal=True)        # as finish() does (#92)
-                complete(res.get("ok"), keep_plan=not res.get("ok") and plan.get("kind") == "migrate")
+                try:
+                    complete(res.get("ok"), keep_plan=not res.get("ok") and plan.get("kind") == "migrate")
+                except Exception as e:      # noqa: BLE001 - never turns the recorded result into a failure
+                    log("cleanup interrupted (%r): finished at the next start" % e)
                 power(res.get("action", "reboot"))
                 return 0
             if not plan or not sched or sched.get("plan") != plan.get("id"):
@@ -2856,15 +2894,18 @@ def cmd_boot_check():
         repair_previous()
         if not our_marker():
             finish_cleanup()                   # a cleanup a cut interrupted (#91)
+            finish_bridge_drop()
             if kept_migration() and os.path.exists(MIGRATE_HOLDS):
                 restore_legacy_holds(keep_journal=True)   # a kept move: FFmpeg stays held meanwhile (#92)
         prog = read_json(INPROGRESS)
         res = read_json(RESULT) or {}
         if prog and not our_marker() and res.get("final") and res.get("plan") == prog.get("plan") and (
                 res.get("gen") == prog["gen"] if prog.get("gen") else res.get("time", 0) >= prog.get("started", 0)):
-            unlink(INPROGRESS)        # the result was written, then a cut: keep it (and the plan's cleanup)
+            # The result was written, then a cut: keep it, finish the plan's cleanup (journalled: a cut here
+            # repeats it), and only then drop the in-progress record (a kept move stays kept).
             if res.get("ok") or (read_json(PLAN) or {}).get("kind") != "migrate":
                 complete(res.get("ok"))
+            unlink(INPROGRESS)
             prog = None
         if prog and not our_marker():
             log = Log("update")
