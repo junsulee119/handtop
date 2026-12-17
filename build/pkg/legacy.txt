@@ -1,0 +1,8 @@
+# Frozen Stable and Testing. SHA-256, excluding dates and signatures.
+snapshot v0.6.3
+handtop-migrate 694bc82bd0e50ddf4c267987adb9054adb5e3797d95620a21da0fd066e4adeb1
+trixie-stable/main/binary-all/Packages 48e2002c1aed083310872c0a6722e6f292d5b5b647aee3ec0959ad20cbb10022
+trixie-stable/main/binary-arm64/Packages b28345cf5d7c981854e58376172ce726d60cbc988b9d8c9a9eb00088c3ad7f6d
+trixie-testing/main/binary-all/Packages 48e2002c1aed083310872c0a6722e6f292d5b5b647aee3ec0959ad20cbb10022
+trixie-testing/main/binary-arm64/Packages b28345cf5d7c981854e58376172ce726d60cbc988b9d8c9a9eb00088c3ad7f6d
+inventory 45467ae13eb1c263f87ae1cedaee33dbc398cd58bd0588882a5f3cddb8be6965
