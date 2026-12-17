@@ -29,7 +29,7 @@ units, which the move links again so recovery works without a screen), your own 
 Copy it from the release notes, or type it as is (one line):
 
 ```sh
-sudo bash -euc 'trap "echo Download or signature check failed: nothing was changed." ERR; d=$(mktemp -d /run/handtop-migrate.XXXXXX); cd "$d"; for f in handtop-migrate handtop-migrate.asc handtop-archive.asc; do curl -fsSL --proto =https -o "$f" "https://junsulee119.github.io/handtop-apt/migrate/$f"; done; s=$(sqv --keyring handtop-archive.asc handtop-migrate.asc handtop-migrate); [ "$s" = EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF ]; trap - ERR; bash ./handtop-migrate'
+sudo bash -euc 'trap "echo Download or signature check failed: nothing was changed." ERR; d=$(mktemp -d /run/handtop-migrate.XXXXXX); cd "$d"; for f in handtop-migrate handtop-migrate.asc handtop-archive.asc; do curl -fsSL --proto =https -o "$f" "https://apt.handtop.org/migrate/$f"; done; s=$(sqv --keyring handtop-archive.asc handtop-migrate.asc handtop-migrate); [ "$s" = EF04B02F6569FB6FC8EAF9C5F5962C429E9C69FF ]; trap - ERR; bash ./handtop-migrate'
 ```
 
 `sudo` asks for your password first. The rest runs as root in a new private folder under `/run`, so
