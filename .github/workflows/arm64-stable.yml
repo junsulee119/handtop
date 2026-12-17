@@ -1,0 +1,97 @@
+name: Stable update on arm64
+on:
+  push:
+    branches: [ci/arm64-stable-probe]
+    paths: [.github/workflows/arm64-stable.yml]
+
+permissions: {}
+
+jobs:
+  stable:
+    if: github.repository == 'Handtop/handtop'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Check runner and pinned public inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          sudo -n true
+          sudo -n unshare --mount --propagation private --pid --fork --mount-proc true
+          sudo -n losetup --find >/dev/null
+          python3 -c 'import sys; assert sys.version_info >= (3,11)'
+          for dep in sfdisk rsync xz dpkg-deb git systemd-run; do command -v "$dep"; done
+          echo "CPU count $(nproc)"
+          grep MemTotal /proc/meminfo
+          df -h .
+          test "$(df --output=avail -B1 . | tail -1)" -gt 9663676416
+          commit=7eec171813e76b72b7f96c94c036155fde8070bf
+          git init -q source
+          git -C source fetch --depth 1 https://github.com/Handtop/handtop.git "$commit"
+          git -C source checkout -q --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$commit"
+          mkdir images
+          base=https://github.com/Handtop/handtop/releases/download
+          img=handtop-20261126-v0.5.0.img.xz
+          fetch() { curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -fsSL "$1" -o "$2"; }
+          fetch "$base/v0.5.0/$img" "images/$img"
+          fetch "$base/v0.5.0/$img.sha256" "images/$img.sha256"
+          fetch "$base/v0.6.3/handtop-v0.6.3-packages.txt" packages.txt
+          sha256sum -c --strict - <<SUMS
+          c629875740487b9c233dd71c70a215dfe731af05ac755f4590c617838faca086  images/$img
+          db48de6fcfaebadb136a9809fc947dffca8629ae382649611f66da716f9499b6  images/$img.sha256
+          d3acb7a3f4947495e02d9af3216bb3787624d13e106def0f2fca671f1db0394a  packages.txt
+          SUMS
+          for site in https://junsulee119.github.io/handtop-apt https://apt.handtop.org; do
+            curl --proto '=https' --retry 2 --max-time 30 -fsS "$site/dists/trixie-stable/InRelease" | sha256sum
+          done
+
+      - name: Measure one legacy Stable upgrade and verify the official check
+        shell: bash
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          rc=0
+          sudo -n systemd-run --wait --pipe --collect --quiet \
+            -p CPUAccounting=yes -p MemoryAccounting=yes \
+            /bin/bash -c '
+              set -uo pipefail
+              start=$(date +%s)
+              bash "$1" stable "$2" https://junsulee119.github.io/handtop-apt https://apt.handtop.org
+              rc=$?
+              cg=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)
+              cpu=$(awk "/^usage_usec/ {print \$2}" "$cg/cpu.stat")
+              peak=$(cat "$cg/memory.peak")
+              echo "METRICS $(( $(date +%s) - start )) $cpu $peak"
+              exit "$rc"
+            ' stable "$PWD/source/tools/transition-test.sh" "$PWD/images" >"$RUNNER_TEMP/transition.log" 2>&1 || rc=$?
+          echo "Service elapsed $(( $(date +%s) - start )) s, exit $rc"
+          df -h .
+          if (( rc )); then
+            echo '::error::Stable test failed. Review the failing stage before expanding this experiment.'
+            grep -E '^(Unpacking handtop-[0-9.v-]+img.xz|[0-9]{2}-[a-z-]+|FAIL stable \([0-9]+s\))$' "$RUNNER_TEMP/transition.log" | tail -10 || true
+            exit "$rc"
+          fi
+          python3 - "$RUNNER_TEMP/transition.log" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          log = Path(sys.argv[1]).read_text()
+          (wall, cpu, peak), = re.findall(r"^METRICS (\d+) (\d+) (\d+)$",log,re.M)
+          result, = Path("source/work").glob("transition-stable.*/results.json")
+          row, = json.loads(result.read_text())
+          assert (row["case"],row["image"],row["worker"],row["candidate"],row["installed"],
+                  row["result"],row["check"]) == ("stable","0.5.0","0.5.0","0.6.3","0.6.3","PASS","official")
+          expected = {n:h for n,v,a,h in (s.split() for s in Path("packages.txt").read_text().splitlines())
+                      if n.startswith("handtop")}
+          assert len(expected)==8 and row["hashes"]==expected
+          assert row["coverage"]["verified"] is True and row["check_again"] is False
+          folder=result.parent/"stable-0.5.0"
+          for file, prefix in (("before-lists","junsulee119.github.io_handtop-apt"),
+                               ("first-checked-lists","apt.handtop.org")):
+              lists=json.loads((folder/(file+".json")).read_text())
+              for arch, h in (("all","48e2002c1aed083310872c0a6722e6f292d5b5b647aee3ec0959ad20cbb10022"),
+                              ("arm64","b28345cf5d7c981854e58376172ce726d60cbc988b9d8c9a9eb00088c3ad7f6d")):
+                  assert lists[f"{prefix}_dists_trixie-stable_main_binary-{arch}_Packages"] == h
+          print(f"PASS stable. Wall {wall} s, CPU {int(cpu)/1e6:.2f} s, peak {int(peak)/2**20:.1f} MiB.")
+          PY
