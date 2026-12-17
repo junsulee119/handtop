@@ -1,6 +1,7 @@
 """One row per disposable card, even if a previous card failed."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -24,6 +25,24 @@ def matrix(mode):
     cases.extend((name, "0.6.2") for name in ("edited", "held", "rollback", "coverage"))
     cases.append(("fresh", "0.6.3"))
     return cases
+
+
+def select(cases, names):
+    """HANDTOP_TRANSITION_CASES: a comma list of case or case@image names, in any order. Runs only
+    those, in the round's order. Empty: the whole round."""
+    wanted = [n.strip() for n in names.split(",") if n.strip()]
+    if not wanted:
+        if names.strip():
+            raise ValueError("empty case selection: " + repr(names))
+        return cases
+    known = {c for c, _ in cases} | {f"{c}@{v}" for c, v in cases}
+    unknown = [n for n in wanted if n not in known]
+    if unknown:
+        raise ValueError("unknown case: " + ", ".join(unknown))
+    chosen = [(c, v) for c, v in cases if c in wanted or f"{c}@{v}" in wanted]
+    if any(c == "cut-stable-isolated" for c, _ in chosen) and not any(c == "cut-testing" for c, _ in chosen):
+        raise ValueError("cut-stable-isolated needs cut-testing's authenticated snapshot from the same round")
+    return chosen
 
 
 def endpoint(url):
@@ -62,7 +81,13 @@ def main(out, mode, images, legacy, official, fresh=None):
         raise ValueError("the transition requires distinct endpoints")
     target = "0.6.2" if mode == "dry-run" else "0.6.3"
     rows = []
-    cases = matrix(mode)
+    full = matrix(mode)
+    cases = select(full, os.environ.get("HANDTOP_TRANSITION_CASES", ""))
+    partial = cases != full
+    if partial:
+        names = ", ".join(f"{c}@{v}" for c, v in cases)
+        print(f"PARTIAL ROUND: {names} only. The other cases keep their earlier results.", flush=True)
+        (out / "selection.txt").write_text(names + "\n")
     for i, (case, version) in enumerate(cases, 1):
         folder = out / f"{case}-{version}"
         folder.mkdir()
@@ -98,10 +123,12 @@ def main(out, mode, images, legacy, official, fresh=None):
         (out / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
         print(result, case, f"({row['seconds']}s)")
     fields = ("case", "image", "worker", "candidate", "resume_worker", "resume", "installed",
-              "check", "result", "seconds")
+              "check", "notes", "result", "seconds")
     lines = [" | ".join(fields), " | ".join("---" for _ in fields)]
     lines += [" | ".join(str(r.get(k, "-")) for k in fields) for r in rows]
     table = "\n".join(lines) + "\n"
+    if partial:
+        table = f"Partial round: {', '.join(f'{c}@{v}' for c, v in cases)}\n\n" + table
     print("\n" + table)
     (out / "results.md").write_text(table)
     if any(r["result"] != "PASS" for r in rows):
@@ -109,6 +136,8 @@ def main(out, mode, images, legacy, official, fresh=None):
         return 1
     if mode == "dry-run":
         print("Rehearsal only. Both releases use the legacy address.")
+    if partial:
+        print("Selected cases passed. Combine with the earlier round's results for the full matrix.")
     return 0
 
 

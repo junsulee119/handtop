@@ -1,5 +1,6 @@
 """Run with python3 -m unittest discover -s tools/transition."""
 from contextlib import redirect_stdout
+import os
 import hashlib
 import io
 import json
@@ -8,12 +9,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from case import Card
+from case import Card, needs_warm_cache
 from evidence import (KEY, LISTS, SOURCE, STATE, STOCK_TESTING, SUMMARY, TESTING, WORKER, check_coverage,
                       check_status, expected_testing, failed_check, fingerprint, save, signed_summary,
                       stable_only, stage_stable, stem, stock_bytes, validate_cut, validate_source,
                       worker_version)
-from run import VERSIONS, digest, endpoint, image, main, matrix
+from run import VERSIONS, digest, endpoint, image, main, matrix, select
 
 
 class Transition(unittest.TestCase):
@@ -54,6 +55,40 @@ class Transition(unittest.TestCase):
         rows = json.loads((self.root / "results.json").read_text())
         self.assertEqual([(r["case"], r["image"]) for r in rows], matrix("testing"))
         self.assertEqual([r["result"] for r in rows], ["FAIL"] * 2 + ["PASS"] * 10)
+
+    def test_case_selection(self):
+        full = matrix("testing")
+        self.assertEqual(select(full, ""), full)
+        self.assertEqual(select(full, "rollback"), [("rollback", "0.6.2")])
+        self.assertEqual(select(full, "rollback, testing@0.5.1"), [("testing", "0.5.1"), ("rollback", "0.6.2")])
+        self.assertEqual(select(full, "cut-stable-isolated,cut-testing"), full[:2])
+        for bad in ("rollbak", "testing@0.4.1", "cut-stable-isolated", ",", " , ,"):
+            with self.assertRaises(ValueError):
+                select(full, bad)
+
+    def test_partial_round_is_marked(self):
+        def simulate(cmd, check):
+            folder, case, version, target = cmd[3:7]
+            save(folder / "row.json", dict(worker=version, installed=target, candidate=target,
+                                           hashes={"handtop": "a"}, check="official"))
+
+        with patch.dict(os.environ, {"HANDTOP_TRANSITION_CASES": "rollback"}), \
+                patch("run.image", return_value=(self.stable, "digest")), \
+                patch("run.subprocess.run", side_effect=simulate), redirect_stdout(io.StringIO()) as log:
+            rc = main(self.root, "testing", self.root, self.url, "https://new.example.org")
+        self.assertEqual(rc, 0)
+        rows = json.loads((self.root / "results.json").read_text())
+        self.assertEqual([(r["case"], r["image"], r["result"]) for r in rows], [("rollback", "0.6.2", "PASS")])
+        self.assertEqual((self.root / "selection.txt").read_text(), "rollback@0.6.2\n")
+        self.assertTrue((self.root / "results.md").read_text().startswith("Partial round: rollback@0.6.2"))
+        self.assertIn("PARTIAL ROUND", log.getvalue())
+
+    def test_warm_cache_only_for_the_emulated_rollback(self):
+        self.assertTrue(needs_warm_cache("rollback", True, True))
+        self.assertFalse(needs_warm_cache("rollback", False, True))
+        self.assertFalse(needs_warm_cache("rollback", True, False))
+        for case in ("cut-testing", "cut-stable-isolated", "testing", "edited", "held", "coverage", "stable"):
+            self.assertFalse(needs_warm_cache(case, True, True))
 
     def test_round_requires_both_resumes(self):
         def simulate(cmd, check):

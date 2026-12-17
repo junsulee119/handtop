@@ -55,6 +55,24 @@ must see the expected active targets. The rollback case uses
 enable legacy Testing again. Checks cover worker responses. Screen behaviour
 and physical boots need separate tests.
 
+## Running selected cases
+
+`HANDTOP_TRANSITION_CASES` (a comma list of `case` or `case@image`, for example `rollback` or
+`testing@0.5.1`) runs only those cases, in the round's order, into a new evidence directory. The
+table and `selection.txt` mark it as a partial round; combine it with the earlier round's results.
+`cut-stable-isolated` needs `cut-testing` in the same selection (it uses that card's authenticated
+Testing snapshot).
+
+## Accommodations
+
+Under emulation only, the `rollback` case rebuilds apt's binary cache (`apt-cache gencaches`, from
+the card's existing lists: no refresh) after the old worker's channel switches and before its
+forward check. After `handtop=previous`, the old worker's first apt call rebuilds that cache from
+the full package lists; under QEMU this takes about as long as the 0.6.2 worker's 60 s `apt-mark`
+limit, on the handheld seconds. The worker, its limits and every assertion stay as they are. The
+case records `accommodation.json` (time, list digest, worker) and a note in the table. On a native
+arm64 host nothing is warmed up.
+
 ## Worker checks
 
 Only require the new fields from v0.6.3. The original worker enables

@@ -17,6 +17,26 @@ from maintenance import ENV, apply
 from run import digest
 
 
+def emulated():
+    return os.uname().machine not in ("aarch64", "arm64")
+
+
+def needs_warm_cache(case, forward, machine_emulated):
+    """Test accommodation, under emulation only. After handtop=previous the old worker's first apt
+    call (apt-mark showhold) rebuilds apt's binary cache from the card's full package lists. Under
+    QEMU that takes about as long as the 0.6.2 worker's 60 s limit; on the handheld, seconds."""
+    return case == "rollback" and forward and machine_emulated
+
+
+def list_digest(path):
+    h = hashlib.sha256()
+    for p in sorted(path.iterdir()):
+        if p.is_file() and p.name != "lock":
+            h.update(p.name.encode() + b"\0")
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
 class Card:
     def __init__(self, root, folder, case, old, target, legacy, official):
         self.r, self.out = root, folder
@@ -146,6 +166,8 @@ class Card:
             self.repaired = expected_testing(self.stock, self.legacy, self.new)
         else:
             stable_only(self.r)
+        if needs_warm_cache(self.case, forward, emulated()):
+            self.warm_cache()
         data = self.hu("check")
         indexes = self.indexes(label, self.new if forward else self.legacy,
                                self.legacy if self.testing else None)
@@ -166,6 +188,22 @@ class Card:
         self.record(candidate=self.target, origin="isolated" if self.isolated else self.legacy)
         print("Candidate", self.target, flush=True)
         return indexes
+
+    def warm_cache(self):
+        """The existing lists only: no refresh, no change to sources, worker or time limits."""
+        lists = self.r / "var/lib/apt/lists"
+        before = list_digest(lists)
+        start = time.monotonic()
+        self.cmd("apt-cache", "gencaches")
+        seconds = round(time.monotonic() - start, 1)
+        require(list_digest(lists) == before, "the warm-up changed the package lists")
+        save(self.out / "accommodation.json", dict(
+            accommodation="apt binary cache rebuilt before the old worker's forward check",
+            reason="emulation: the rebuild takes about as long as the 0.6.2 worker's 60 s apt-mark limit",
+            command="apt-cache gencaches", seconds=seconds, lists_sha256=before,
+            worker_sha256=digest(self.r / WORKER)))
+        self.record(notes=f"cache warm-up (emulation), {seconds} s")
+        print(f"Accommodation: apt cache rebuilt in {seconds} s before the old worker's check", flush=True)
 
     def schedule(self, label, indexes, change_key):
         result = self.hu("download")
