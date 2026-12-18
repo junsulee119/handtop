@@ -51,6 +51,8 @@ Installed as `/usr/lib/modules/7.2.0/extra/sunxi-cedrus.ko`.
 
 The wired Xbox 360 controller interface needs a 17-byte class descriptor (type 0x21) that the kernel's FunctionFS rejects (it only knows 0x21 as the 9-byte HID descriptor). `06c-ffs-xinput.sh` generates a renamed copy of the kernel's own `f_fs.c` (filesystem `functionfs_xinput`, USB function `ffsxi`, exports dropped so it sits next to the built-in FunctionFS) that also accepts class descriptors on vendor-specific interfaces. The generator stops if `f_fs.c` changes upstream. Installed as `extra/usb_f_fs_xinput.ko`; used only by Wired Controller mode and Switch Controller mode over USB. [apps/external-controller.md](apps/external-controller.md).
 
+The compiler maps the kernel source directory to `.` with `-ffile-prefix-map`. This keeps the header names in kernel warning messages readable without embedding the build host's absolute paths.
+
 ### `uhid.ko` (added)
 
 BlueZ hands Bluetooth LE input devices (HID over GATT, "HoG": most current Bluetooth mice and keyboards, many gamepads) to the kernel through `/dev/uhid`. ROCKNIX's kernel is built without it (`# CONFIG_UHID is not set`), so such a device paired and connected but no input device ever appeared; bluetoothd logged `input-hog profile accept failed` on every connection. Classic Bluetooth HID goes through `hidp` (a module ROCKNIX does build), which is why classic mice, keyboards and the Xbox controller worked.

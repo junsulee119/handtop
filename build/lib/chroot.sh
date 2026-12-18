@@ -28,7 +28,8 @@ chroot_mount() {
   chroot_dev_private || die "chroot /dev mounts still propagate to the host"
   mountpoint -q "$ROOTFS/dev/shm" || mount -t tmpfs -o mode=1777 shm "$ROOTFS/dev/shm"
   mountpoint -q "$ROOTFS/run"     || mount -t tmpfs tmpfs "$ROOTFS/run"
-  cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+  # Use the host resolver only during the build. Never follow a rootfs symlink on the host.
+  cp -L --remove-destination -T /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
   # Build hosts behind a TLS-inspecting proxy: trust its CA during the build only.
   if [ -n "${BUILD_EXTRA_CA:-}" ] && [ -f "$BUILD_EXTRA_CA" ]; then
     cp "$BUILD_EXTRA_CA" "$ROOTFS/etc/ssl/build-extra-ca.crt"

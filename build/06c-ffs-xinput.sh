@@ -46,6 +46,8 @@ cat > "$M/Makefile" <<'MK'
 obj-m := usb_f_fs_xinput.o
 usb_f_fs_xinput-y := f_fs_xinput.o
 ccflags-y += -I$(srctree)/drivers/usb/gadget -I$(srctree)/drivers/usb/gadget/function
+# Keep kernel header names in diagnostics relative to the kernel tree.
+ccflags-y += -ffile-prefix-map=$(srctree)=.
 MK
 make -C "$T" -s M="$M" modules
 KO="$M/usb_f_fs_xinput.ko"

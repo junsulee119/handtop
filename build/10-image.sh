@@ -97,6 +97,13 @@ for key in "$ROOTFS"/etc/ssh/ssh_host_*; do
   if [[ -e "$key" || -L "$key" ]]; then safe_rm "$key"; fi
 done
 
+# NetworkManager writes the active connection's DNS settings on the device.
+# Drop the build resolver even when reusing a rootfs made by an older build.
+safe_rm "$ROOTFS/etc/resolv.conf"
+install -m 0644 /dev/null "$ROOTFS/etc/resolv.conf"
+# debootstrap records paths on the host. Never ship its build log.
+safe_rm "$ROOTFS/var/log/bootstrap.log"
+
 # Start from /etc/skel because tests in the build rootfs can leave state behind.
 home="$ROOTFS/home/$USER_NAME"
 if [[ -e "$home" || -L "$home" ]]; then safe_rm -r "$home"; fi
@@ -126,6 +133,14 @@ ROOT_SIZE_MIB=$(( (ROOT_USED_MIB * 125 / 100 + 300 + 63) / 64 * 64 ))   # +25 % 
 TOTAL_MIB=$(( BOOT_START_MIB + BOOT_SIZE_MIB + ROOT_SIZE_MIB + 1 ))
 echo "rootfs ${ROOT_USED_MIB} MiB -> root partition ${ROOT_SIZE_MIB} MiB, image ${TOTAL_MIB} MiB"
 mkfs.ext4 -q -F -L "$ROOT_LABEL" -d "$ROOTFS" -E root_owner=0:0 "$P/root.ext4" "${ROOT_SIZE_MIB}M"
+
+# debugfs can exit successfully on a failed lookup. Require a real, empty file.
+resolver_stat=$(LC_ALL=C debugfs -R 'stat /etc/resolv.conf' "$P/root.ext4" 2>/dev/null)
+grep -Eq 'Type:[[:space:]]+regular([[:space:]]|$)' <<< "$resolver_stat" &&
+  grep -Eq '^User:.*[[:space:]]Size:[[:space:]]+0[[:space:]]*$' <<< "$resolver_stat" ||
+  die "image resolver must be an empty regular file"
+bootstrap_stat=$(LC_ALL=C debugfs -R 'stat /var/log/bootstrap.log' "$P/root.ext4" 2>&1)
+grep -Fq 'File not found' <<< "$bootstrap_stat" || die "check for the build log failed"
 
 # ROCKNIX's built-in initramfs needs /root for the kernel to mount root= itself (docs/boot-method.md).
 # shellcheck disable=SC2174  # only root/ goes into the cpio, so only it needs 0700

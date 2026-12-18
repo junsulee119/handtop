@@ -50,6 +50,8 @@ platform file in `build/platforms/` supplies the ROCKNIX version, toolchain, CMA
 | `RAM_TYPES` | All RAM types listed by each selected model | Space-separated RAM types for `10-image.sh`. A model is built for the selected types listed in its profile. |
 | `KEEP_RAW_IMAGES` | `0` | `1` keeps the uncompressed `.img` next to each `.img.xz` in `work/out` (about 3 GB each). |
 
+The chroot uses the build host's DNS settings during package installation. Image assembly replaces `/etc/resolv.conf` with an empty regular file and checks it in the shared root partition. NetworkManager writes the DNS settings when the handheld connects to a network. Image assembly also removes the debootstrap log, which can contain build paths.
+
 Run `build/10-image.sh --list` to print the planned `.img.xz` names without root or a built rootfs.
 After building the rootfs, build just the RG40XX V for DDR4, for example.
 
