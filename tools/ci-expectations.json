@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "checks": {
+    "update-h700": {
+      "count": 102,
+      "sha256": "f47f8662a703bd57b151648ce4375343e2515936770c76b4d19a803a66147ffe"
+    },
+    "jump-v0.6.3": {
+      "count": 21,
+      "sha256": "0000c1cc65dbeba0d6b52b75fd230b62d738d5bf072a840d027ad59a0a3e7912"
+    },
+    "migration-v0.4.0": {
+      "count": 65,
+      "sha256": "262d2ec88263a470794cc900c9d4780c9d69d0843a83c7717ad126c006ddad92"
+    },
+    "migration-v0.4.1": {
+      "count": 64,
+      "sha256": "320ad66f597c1dbd98192d2b0a7e83bce3e73bd218432aa956d705a1379bd35c"
+    }
+  }
+}

@@ -23,6 +23,23 @@ It needs bash, dash, shellcheck, Python 3 with pytest, git, dpkg and flock; no r
 
 Files sourced by other scripts have no shebang; they carry a `# shellcheck shell=bash` (or `sh`) line near the top so that shellcheck and this script know their shell.
 
+## Candidate suite expectations
+
+[The expectations file](../tools/ci-expectations.json) records the number and SHA-256 of the ordered `PASS: ` lines for Update, Jump and each stock migration. Keep these values alongside the tests so a change to the assertions can be reviewed in the same commit. Push CI checks the file format and the proposal helper. The separate [candidate checks](https://github.com/Handtop/handtop-ci) compare actual results against the reviewed values.
+
+Before preparing a release, run each affected suite on a development build of the proposed source and check that it exited successfully. Include the reviewed entry in the same change as the tests. A stale entry found after the release build requires a new commit and rebuild to repeat the comparison. Review the individual checks in its complete local log, including any removals or changes in order. To print a proposed entry, use the case ID from the file, the exact candidate package version (without a leading `v`) and that log. For an H700 Update log from version `0.6.4`, run
+
+```sh
+python3 tools/ci-expectations.py --propose update-h700 0.6.4 update.log
+```
+
+The helper keeps line feeds and substitutes `@candidate` for the candidate version. Update applies that substitution only after `Handtop at ` and keeps the `+t2` suffix. An FFmpeg version change in a `PASS` line also changes the digest and needs review. The helper never edits files. Copy only the reviewed entry into the JSON and explain any coverage change in the commit. Keep local logs private.
+
+Changes to the test interface also need a [runner review](https://github.com/Handtop/handtop-ci). Check these dependencies before changing them.
+
+- Update uses the exact `09b-packages.sh` invocation in `tools/update-test.sh` to insert payload verification. The runner checks its own `Update payloads verified` marker and the suite's `update-test: N passed, 0 failed` summary. Development runs reproduce the package timestamp at the `date -u +%Y%m%d%H%M` call.
+- Jump and migration checks depend on their version-specific target lines and final summary labels. Changing the Jump starting image also changes the reviewed image and case ID in the runner and the OS validator.
+
 ## What it does not cover
 
 - **The image build** (root, qemu, about 1.5 hours): build it as in [building.md](building.md).

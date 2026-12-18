@@ -70,6 +70,7 @@ python3 -m pytest -q -p no:cacheprovider src/controls/tests || bad "pytest (src/
 python3 -m pytest -q -p no:cacheprovider src/media/tests || bad "pytest (src/media)"
 python3 -m pytest -q -p no:cacheprovider src/update/tests || bad "pytest (src/update)"
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_release_data.py || bad "pytest (release data)"
+python3 -IB tools/tests/test_ci_expectations.py || bad "candidate suite expectations"
 python3 -m pytest -q -p no:cacheprovider tools/tests/test_image_diff.py || bad "pytest (image diff)"
 python3 -m pytest -q -p no:cacheprovider src/bootsplash/tests || bad "pytest (src/bootsplash)"
 # handtop-seasonal: skips itself without the Wayland development files (wayland-scanner, pkg-config)
