@@ -74,15 +74,39 @@ packages, so testers update through the same archive.
 ## Build (build server, on the tagged commit)
 - [ ] Clean build from an empty `work/` (no reused rootfs), with `HANDTOP_RELEASE=1`: `09b` refuses an untagged commit, checks every Handtop package carries the version, and writes `work/pkg/packages.txt` (package, version, architecture, SHA-256 of Handtop's and Handtop's FFmpeg packages). This is the **manifest**: the bytes in the image, which the archive must serve too.
 - [ ] Images for **every model** (default `MODELS`: one root filesystem, then each model's DDR4 and DDR3 image); `.sha256` files next to them; keep `packages.txt` with them. Supported models' images go into the release, the others into the "Test required" pre-release (above).
-- [ ] RG35XX H regression check against the previous release's image (DDR4 and DDR3): `tools/image-diff.py <old> <new> --allow ports/testing/rg35xx-h-allow.txt --package-updates`. Every `[unallowed]` line is explained before going on (fixed, or added to the allow list with a reason); the "Package updates" summary goes into the notes' "what was tested" if it carries security fixes.
+- [ ] Compare each RG35XX H image (DDR4 and DDR3) with its predecessor using
+  `tools/image-diff.py <old> <new> --allow ports/testing/rg35xx-h-allow.txt --package-updates`.
+  Keep both reports. Include security fixes from the package summary in the release notes.
+- [ ] Resolve every `[unallowed]` change. Fix unexpected changes. For an intentional one-off change,
+  record its path, type, reported values and reason. Tie the review to the release commit and the
+  SHA-256 hashes of both images and the report. Review again if any of them changes.
+  Reserve the allow list for recurring differences and explain each entry.
+- [ ] Keep each run's build and test commits, input versions, exit codes and results together.
+  Verify that both checkouts have the same commit and local release tag. Hold publication if a required
+  check failed, was skipped or has no result, or if a required review is open. Check for leftover
+  mounts and loop devices after the tests.
 - [ ] Virtual test on the release rootfs, as root on the build host ([virtual-test.md](virtual-test.md)): `sudo tools/virtual-test.sh --model all --all-themes` passes (every model, every theme); this is all the testing a "Test required" model gets before release.
 - [ ] The build's own gates passed (every step stops on a failed check; read the end of the log). `09b` checked each diverted file's Debian copy (`<path>.debian`).
-- [ ] Root test round on the release commit: `tools/update-device-archive.sh`, `tools/migrate-test.sh` (v0.4.0, v0.4.1; once the bridge is published, onto it with `HANDTOP_ARCHIVE_TREE=<published tree>`, then an update to this release), `tools/update-test.sh` (includes `divert-test.sh`), from v0.6.4 on `tools/jump-test.sh <v0.6.3 image>` (the update every migrated card makes first, back and forward again); `tools/apt/repo-test.sh`.
+- [ ] Run `tools/update-device-archive.sh` for device testing and `tools/update-test.sh` (including
+  `divert-test.sh`) on scratch copies of the finished build. Run `tools/apt/repo-test.sh` as an
+  unprivileged user.
+- [ ] For migration and Jump, make a separate flat APT archive from the original release packages.
+  Verify every package against `packages.txt` and record the manifest's SHA-256 for the published
+  archive checks. Set `HANDTOP_TEST_ARCHIVE` to this directory and `HANDTOP_ARCHIVE_TREE` to a
+  verified copy of the published archive for both tests.
+- [ ] Run `tools/migrate-test.sh` on stock v0.4.0 and v0.4.1 images. Check the move to the
+  published bridge and the subsequent update to this release.
+- [ ] From v0.6.4 on, run `tools/jump-test.sh` on the verified v0.6.3 RG35XX H DDR4 image.
+  Check the direct update, rollback and second update. Keep this image and its checksum even
+  when the previous release used for image comparisons changes.
 
 ## Testing suite
 - [ ] `repo.sh add` the packages in `packages.txt` that the archive doesn't have yet: Handtop's, and FFmpeg's only when this build made them (`04c`'s log says "not published yet: building it"). A published FFmpeg version is downloaded by the build, so it is already in the archive with these bytes, and adding it again is refused.
 - [ ] `repo.sh snapshot`, `repo.sh publish <snapshot> trixie-testing`; the signer runs `sign.sh`; `export.sh official current <checkout>` into the official site's checkout ([apt-repository.md](apt-repository.md#export-and-client-checks): the export checks the bridge and the migration files against `bridge.txt` by itself); move the verified export to the clone that pushes, compare the tree ID, commit and push; wait for Pages.
-- [ ] `client-test.sh official current <stable manifest> <testing manifest> <bridge manifest>`, one manifest per suite: every package downloads from its suite through `apt.handtop.org` and is the published bytes, and the origin answers without a redirect.
+- [ ] Check the testing manifest against the SHA-256 recorded during the build. Run
+  `client-test.sh official current <stable manifest> <testing manifest> <bridge manifest>`.
+  Verify that each suite serves the expected package bytes through `apt.handtop.org` and
+  that the origin answers without a redirect.
 - [ ] Record the snapshot name and the `handtop-apt` commit.
 
 ## On the device (from testing)
@@ -93,7 +117,8 @@ packages, so testers update through the same archive.
 
 ## Stable suite
 - [ ] `repo.sh publish <same snapshot> trixie-stable`; only when the bridge is made (below), also `repo.sh publish <same snapshot> trixie-bridge`; the signer runs `sign.sh`; `export.sh official current <checkout>`; move, compare, commit and push as for testing; wait for Pages.
-- [ ] `client-test.sh official current …` with this release's manifest for stable.
+- [ ] Run `client-test.sh official current …` with this release's verified manifest for Stable.
+  Confirm its SHA-256 still matches the one used for Testing.
 - [ ] The original address (`junsulee119.github.io/handtop-apt`) is a frozen copy since v0.6.3 and gets no release. Only renewals change it (below).
 
 ## The bridge (only when it is made, v0.6.3, or replaced)
