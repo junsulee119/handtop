@@ -128,6 +128,16 @@ mount --bind "$rootfs" "$jail"
 mount -o remount,bind,ro,nosuid,nodev "$jail"
 mount -t proc -o nosuid,nodev,noexec proc "$jail/proc"
 mount -t tmpfs -o mode=755,nosuid,nodev tmpfs "$jail/run"
+# Thunar reports space on the backing filesystem. Keep a real volume and folder grid
+# in the full Virtual session without exposing host storage figures.
+if [ "$id" != focused ]; then
+  files="$jail/run/Files"
+  mkdir "$files"
+  mount -t tmpfs -o size=16m,mode=755,nodev,nosuid,noexec tmpfs "$files"
+  mkdir "$files"/{Books,Documents,Downloads,Games,Music,Pictures,Projects,Recordings,Videos}
+  ln -s Documents "$files/Notes"
+  mount -o remount,ro,nodev,nosuid,noexec "$files"
+fi
 mount -t tmpfs -o mode=755,nosuid,noexec tmpfs "$jail/dev"
 mount --bind "$scratch/tmp" "$jail/tmp"
 mknod -m 666 "$jail/dev/null" c 1 3
@@ -192,7 +202,7 @@ VIEWS = {
     "update": (("update", "env", "HANDTOP_UPDATE_FAKE=uptodate", "rg35xxh-update"),),
     "videos": (("videos", "rg35xxh-videos"),),
     "music": (("music", "rg35xxh-music"),),
-    "files": (("files", "thunar"),),
+    "files": (("files", "thunar", "/run/Files"),),
     "reporter": (("reporter", "handtop-report"),),
     "doom": (("doom", "handtop-doom", "--preview", "installed"),),
     "doom-missing": (("doom-missing", "handtop-doom", "--preview", "missing"),),
@@ -314,6 +324,43 @@ def stop(apps):
             process.wait(timeout=3)
 
 
+def seasonal_motion(apps, output, width, height):
+    """Require a fresh seasonal buffer commit and visible motion away from the panel."""
+    def sample():
+        running(apps)
+        data = subprocess.run(["grim", "-o", output, "-t", "ppm", "-"], check=True,
+                              stdout=subprocess.PIPE, timeout=15).stdout
+        running(apps)
+        header = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+        if (not header or tuple(map(int, header.groups())) != (width, height)
+                or len(data) - header.end() != width * height * 3):
+            raise RuntimeError("invalid seasonal motion sample")
+        start = header.end()
+        return data[start + (height // 4) * width * 3:start + (height * 3 // 4) * width * 3]
+
+    first = sample()
+    deadline = time.monotonic() + 5
+    with apps[0][2].open("rb") as trace:
+        trace.seek(0, os.SEEK_END)
+        attached = set()
+        while time.monotonic() < deadline:
+            running(apps)
+            time.sleep(0.25)
+            for line in trace.read().decode(errors="replace").splitlines():
+                message = MESSAGE.search(line)
+                if not message or message[2] != "wl_surface":
+                    continue
+                surface, _, request, args = message.groups()
+                if request == "attach" and args.startswith(("wl_buffer@", "wl_buffer#")):
+                    attached.add(surface)
+                elif request == "commit" and surface in attached:
+                    if sample() != first:
+                        return
+                    attached.clear()
+                    break
+    raise RuntimeError("seasonal animation did not move")
+
+
 def configure_session():
     # Only the disposable Virtual home uses a fixed clock label and static GTK frames.
     config = Path.home() / ".config"
@@ -366,6 +413,8 @@ def run():
                                 raise
                         apps.append((component, process, log))
                     sizes = wait_for_windows(apps)
+                    if name == "seasonal":
+                        seasonal_motion(apps, output, width, height)
                     tmp = out / f"{name}.part"
                     subprocess.run(["grim", "-o", output, str(tmp)], check=True, timeout=15)
                     running(apps)
