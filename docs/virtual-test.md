@@ -31,6 +31,11 @@ D-Bus session and a private `/dev` with only basic devices and pseudo-terminals.
 It opens the keyboard through its GTK window, shows the controller status
 screen in demo mode and gives Update canned worker responses.
 
+The seasonal view checks the running client on Christmas Eve. After its window
+settles, the test waits for a new buffer commit and visible motion in the
+middle half of the display, away from the panel. It then saves a full PNG.
+Snow and sleigh positions can differ between runs.
+
 Look in `work/screens/<model>/<theme>/` for the PNGs, app logs, compositor log
 and report. A run exits with an error if a session or capture fails, or a
 settled window exceeds the output size. The check uses committed Wayland
@@ -43,3 +48,10 @@ regression checklist for physical input, displays, radios and power states.
 The focused tests keep their numbered screenshots in `work/screens/`. The
 QEMU boot test sets the GPU resolution and records the selected identity in
 its copied root filesystem.
+
+## Files view
+
+The Files view opens a read-only 16 MiB temporary volume in the private mount
+namespace. Its folders and symbolic link exercise Thunar's listing and link
+icons. The status bar shows the volume's available space on both test hosts.
+The volume disappears with the session.
