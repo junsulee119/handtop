@@ -175,7 +175,9 @@ import time
 
 
 VIEWS = {
-    "desktop": (("swaybg", "rg35xxh-themed", "swaybg"), ("waybar", "rg35xxh-themed", "waybar")),
+    # The wallpaper helper forwards the Wayland trace through sys.stderr.buffer.
+    "desktop": (("swaybg", "env", "PYTHONUNBUFFERED=1", "rg35xxh-themed", "swaybg"),
+                ("waybar", "rg35xxh-themed", "waybar")),
     # Christmas Eve evening with the sleigh on its way (src/seasonal, pretended date)
     "seasonal": (("seasonal", "env", "HANDTOP_SEASONAL_NOW=2026-12-24 21:00", "HANDTOP_SEASONAL_SLEIGH=1",
                   "handtop-seasonal"),),
