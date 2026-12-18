@@ -196,9 +196,10 @@ VIEWS = {
     "reporter": (("reporter", "handtop-report"),),
     "doom": (("doom", "handtop-doom", "--preview", "installed"),),
     "doom-missing": (("doom-missing", "handtop-doom", "--preview", "missing"),),
-    "datetime": (("datetime", "handtop-datetime", "--preview", "home"),
+    # Open the fixed-time home preview last. Check the other two windows too.
+    "datetime": (("datetime-cities", "handtop-datetime", "--preview", "cities"),
                  ("datetime-regions", "handtop-datetime", "--preview", "regions"),
-                 ("datetime-cities", "handtop-datetime", "--preview", "cities")),
+                 ("datetime", "handtop-datetime", "--preview", "home")),
 }
 MESSAGE = re.compile(r"-> ((\w+)[@#]\d+)\.(\w+)\((.*)\)$")
 TRACE = re.compile(r"^\[\s*\d+\.\d+\]")
@@ -219,6 +220,7 @@ def window_sizes(log):
     """Read committed window sizes from the app's Wayland trace at output scale 1."""
     xdg, xdg_geometry, roles, buffers, attached, mapped = {}, {}, {}, {}, {}, {}
     viewports, destinations, scales = {}, {}, {}
+    pending = set()
     for line in log.splitlines():
         match = MESSAGE.search(line)
         if not match:
@@ -231,6 +233,11 @@ def window_sizes(log):
             xdg_geometry.pop(surface, None)
         elif interface == "xdg_surface" and request == "get_toplevel":
             roles[xdg[obj]] = obj
+        elif interface == "xdg_surface" and request == "ack_configure":
+            # labwc can maximize a mapped window before its next frame is ready.
+            # The old dimensions may stay unchanged for seconds under emulation.
+            if obj in xdg and xdg[obj] in mapped:
+                pending.add(xdg[obj])
         elif interface == "xdg_surface" and request == "set_window_geometry":
             xdg_geometry[obj] = tuple(map(int, args[2:4]))
         elif interface == "zwlr_layer_shell_v1" and request == "get_layer_surface":
@@ -247,9 +254,11 @@ def window_sizes(log):
             elif request == "set_buffer_scale":
                 scales[obj] = int(args[0])
             elif request == "destroy":
+                pending.discard(obj)
                 for table in (roles, attached, mapped, destinations, scales):
                     table.pop(obj, None)
             elif request == "commit" and obj in roles and obj in attached:
+                pending.discard(obj)
                 buffer_id, size = attached[obj]
                 if not buffer_id.startswith(("wl_buffer@", "wl_buffer#")):
                     mapped.pop(obj, None)
@@ -262,7 +271,7 @@ def window_sizes(log):
                     mapped[obj] = destination
                 elif size:
                     mapped[obj] = tuple(dim // scales.get(obj, 1) for dim in size)
-    return tuple(sorted(mapped.values()))
+    return () if pending else tuple(sorted(mapped.values()))
 
 
 def running(apps):
@@ -305,12 +314,34 @@ def stop(apps):
             process.wait(timeout=3)
 
 
+def configure_session():
+    # Only the disposable Virtual home uses a fixed clock label and static GTK frames.
+    config = Path.home() / ".config"
+    bar = config / "waybar"
+    bar.mkdir(parents=True, exist_ok=True)
+    (bar / "config.jsonc").write_text(
+        '{"include":"/etc/xdg/waybar/config.jsonc","clock":{"format":"12:34"}}\n')
+    import configparser
+    ini = config / "gtk-3.0/settings.ini"
+    settings = configparser.ConfigParser(interpolation=None)
+    settings.optionxform = str
+    settings.read(ini)
+    if not settings.has_section("Settings"):
+        ini.parent.mkdir(parents=True, exist_ok=True)
+        settings.add_section("Settings")
+    settings["Settings"]["gtk-enable-animations"] = "false"
+    settings["Settings"]["gtk-cursor-blink"] = "false"
+    with ini.open("w") as stream:
+        settings.write(stream, space_around_delimiters=False)
+
+
 def run():
     out = Path(os.environ["HANDTOP_TEST_OUT"])
     output = os.environ["HANDTOP_INTERNAL_OUTPUT"]
     mode = os.environ["HANDTOP_TEST_MODE"]
     width, height = map(int, mode.split("x"))
     env = dict(os.environ, WAYLAND_DEBUG="client")
+    configure_session()
     desktop = []
     failed = False
     with (out / "report.txt").open("w", buffering=1) as report:
@@ -322,6 +353,9 @@ def run():
                     subprocess.run(["wlr-randr", "--output", output, "--on",
                                     "--custom-mode", mode, "--scale", "1"], check=True, timeout=15)
                     for component, *argv in commands:
+                        if name == "datetime" and apps:
+                            # Keep preview stacking independent of how fast each process starts.
+                            wait_for_windows(apps)
                         log = out / f"{component}.log"
                         with log.open("w") as stream:
                             try:
